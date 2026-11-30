@@ -123,7 +123,7 @@ NEXUS/
 
 ## 65 Implementation Phases
 
-The project is organized into 65 detailed phases across 9 tiers (currently completed through **Phase 2**):
+The project is organized into 65 detailed phases across 9 tiers (currently completed through **Phase 3**):
 
 1. **Foundation & Infrastructure** (Phases 1-7)
 2. **Backend Core & Durable Execution** (Phases 8-13)
@@ -156,20 +156,28 @@ cd NEXUS
 # 2. Install workspace dependencies
 npm install
 
-# 3. Verify TypeScript, linting, formatting, and project build
+# 3. Configure environment variables
+cp .env.example .env
+# Edit .env with your MongoDB Atlas URI
+
+# 4. Verify TypeScript, linting, formatting, tests, and build
 npm run type-check
 npm run lint
 npm run format:check
+npm test
 npm run build
 
-# 4. Run API and Frontend in development mode
+# 5. Verify MongoDB Atlas connectivity & collections
+npx tsx scripts/verify-mongo.ts
+
+# 6. Run API and Frontend in development mode
 npm run dev
 # Or run individually:
 npm run dev:api
 npm run dev:web
 ```
 
-> **Note:** Docker Compose (`docker-compose up -d`) and `.env.example` are introduced in Phases 3–5.
+> **Note:** PostgreSQL (`DATABASE_URL`) and Docker Compose (`docker-compose up -d`) are introduced in Phases 4–5.
 
 ## Environment Variables
 

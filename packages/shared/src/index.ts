@@ -106,3 +106,6 @@ export interface HealthStatus {
   readonly timestamp: Date;
   readonly checks: Record<string, boolean>;
 }
+
+export * from './database/mongo';
+export * from './database/collections';

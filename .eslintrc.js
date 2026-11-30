@@ -8,7 +8,7 @@ module.exports = {
 
   parser: '@typescript-eslint/parser',
   parserOptions: {
-    project: './tsconfig.json',
+    project: ['./tsconfig.json', './tsconfig.test.json'],
     tsconfigRootDir: __dirname,
     sourceType: 'module',
   },
@@ -41,6 +41,7 @@ module.exports = {
     '*.config.js',
     '*.config.ts',
     'vite.config.*',
+    'vitest.config.*',
     'next.config.*',
     'tailwind.config.*',
     'postcss.config.*',
@@ -126,6 +127,10 @@ module.exports = {
         '@typescript-eslint/no-explicit-any': 'off',
         '@typescript-eslint/explicit-module-boundary-types': 'off',
         '@typescript-eslint/no-floating-promises': 'off',
+        'import/no-extraneous-dependencies': [
+          'error',
+          { devDependencies: true, packageDir: [__dirname] },
+        ],
       },
     },
   ],
