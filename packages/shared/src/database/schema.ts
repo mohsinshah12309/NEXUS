@@ -1,0 +1,188 @@
+/**
+ * @nexus/shared - PostgreSQL Relational Schema (Drizzle ORM)
+ * Phase 4: PostgreSQL Setup for Temporal & Relational Data
+ *
+ * Defines `organizations`, `users`, `roles`, `agent_versions`, and
+ * `workflow_versions` with tenant isolation and type-safe Drizzle inference.
+ */
+
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+
+import type { AgentStatus, ModelConfig } from '../index';
+
+export interface OrganizationSettings {
+  readonly monthlyBudgetUsd?: number;
+  readonly retentionDays?: number;
+  readonly allowedRegions?: readonly string[];
+}
+
+export interface AgentEvaluationSummary {
+  readonly passRate?: number;
+  readonly promptInjectionPassed?: boolean;
+  readonly readinessScore?: number;
+}
+
+export interface WorkflowVersionDefinition {
+  readonly name: string;
+  readonly description: string;
+  readonly steps: readonly Record<string, unknown>[];
+  readonly triggers: readonly Record<string, unknown>[];
+}
+
+export const organizations = pgTable(
+  'organizations',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    name: text('name').notNull(),
+    slug: text('slug').notNull(),
+    plan: text('plan')
+      .$type<'free' | 'starter' | 'professional' | 'enterprise'>()
+      .notNull()
+      .default('free'),
+    settings: jsonb('settings').$type<OrganizationSettings>().notNull().default({}),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    slugUniqueIdx: uniqueIndex('idx_pg_org_slug_unique').on(table.slug),
+  })
+);
+
+export const users = pgTable(
+  'users',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    email: text('email').notNull(),
+    passwordHash: text('password_hash').notNull(),
+    role: text('role')
+      .$type<'admin' | 'developer' | 'viewer' | 'approver'>()
+      .notNull()
+      .default('viewer'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  },
+  (table) => ({
+    orgEmailUniqueIdx: uniqueIndex('idx_pg_user_org_email_unique').on(
+      table.organizationId,
+      table.email
+    ),
+    orgIdx: index('idx_pg_user_org').on(table.organizationId),
+  })
+);
+
+export const roles = pgTable(
+  'roles',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    permissions: jsonb('permissions').$type<readonly string[]>().notNull().default([]),
+    isSystem: boolean('is_system').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    orgRoleUniqueIdx: uniqueIndex('idx_pg_role_org_name_unique').on(
+      table.organizationId,
+      table.name
+    ),
+  })
+);
+
+export const agentVersions = pgTable(
+  'agent_versions',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    agentId: uuid('agent_id').notNull(),
+    versionNumber: integer('version_number').notNull(),
+    status: text('status').$type<AgentStatus>().notNull().default('draft'),
+    prompt: text('prompt').notNull(),
+    modelConfig: jsonb('model_config').$type<ModelConfig>().notNull(),
+    toolPermissions: jsonb('tool_permissions').$type<readonly string[]>().notNull().default([]),
+    budgetLimit: numeric('budget_limit', { precision: 12, scale: 4 }).notNull(),
+    evaluationSummary: jsonb('evaluation_summary')
+      .$type<AgentEvaluationSummary>()
+      .notNull()
+      .default({}),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    agentVersionUniqueIdx: uniqueIndex('idx_pg_agent_ver_unique').on(
+      table.organizationId,
+      table.agentId,
+      table.versionNumber
+    ),
+    agentStatusIdx: index('idx_pg_agent_ver_status').on(table.organizationId, table.status),
+  })
+);
+
+export const workflowVersions = pgTable(
+  'workflow_versions',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    workflowId: uuid('workflow_id').notNull(),
+    versionNumber: integer('version_number').notNull(),
+    definition: jsonb('definition').$type<WorkflowVersionDefinition>().notNull(),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    workflowVersionUniqueIdx: uniqueIndex('idx_pg_workflow_ver_unique').on(
+      table.organizationId,
+      table.workflowId,
+      table.versionNumber
+    ),
+    workflowOrgIdx: index('idx_pg_workflow_ver_org').on(table.organizationId, table.workflowId),
+  })
+);
+
+export const relationalSchema = {
+  organizations,
+  users,
+  roles,
+  agentVersions,
+  workflowVersions,
+} as const;
+
+export type OrganizationRow = typeof organizations.$inferSelect;
+export type NewOrganizationRow = typeof organizations.$inferInsert;
+
+export type UserRow = typeof users.$inferSelect;
+export type NewUserRow = typeof users.$inferInsert;
+
+export type RoleRow = typeof roles.$inferSelect;
+export type NewRoleRow = typeof roles.$inferInsert;
+
+export type AgentVersionRow = typeof agentVersions.$inferSelect;
+export type NewAgentVersionRow = typeof agentVersions.$inferInsert;
+
+export type WorkflowVersionRow = typeof workflowVersions.$inferSelect;
+export type NewWorkflowVersionRow = typeof workflowVersions.$inferInsert;

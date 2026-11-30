@@ -8,12 +8,16 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "lint": "eslint src --ext .ts",
-    "type-check": "tsc --noEmit -p tsconfig.json"
+    "type-check": "tsc --noEmit -p tsconfig.json",
+    "db:generate": "drizzle-kit generate"
   },
   "devDependencies": {
+    "drizzle-kit": "^0.31.11",
     "typescript": "^5.4.0"
   },
   "dependencies": {
-    "mongoose": "^9.13.1"
+    "drizzle-orm": "^0.45.4",
+    "mongoose": "^9.13.1",
+    "pg": "^8.23.1"
   }
 }

@@ -109,3 +109,6 @@ export interface HealthStatus {
 
 export * from './database/mongo';
 export * from './database/collections';
+export * from './database/postgres';
+export * from './database/schema';
+export * from './database/uri';

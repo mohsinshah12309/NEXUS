@@ -8,6 +8,8 @@
 
 import mongoose, { type ConnectOptions, type Connection, type Mongoose } from 'mongoose';
 
+import { maskConnectionUri } from './uri';
+
 export const DEFAULT_MONGODB_DB_NAME = 'nexus';
 export const DEFAULT_MAX_POOL_SIZE = 10;
 export const DEFAULT_MIN_POOL_SIZE = 2;
@@ -53,7 +55,7 @@ const READY_STATE_MAP: Record<number, MongoConnectionState> = {
  * Redact credentials from a MongoDB URI before logging or throwing errors.
  */
 export function maskMongoUri(uri: string): string {
-  return uri.replace(/(mongodb(?:\+srv)?:\/\/)([^/@]+)@/i, '$1***:***@');
+  return maskConnectionUri(uri);
 }
 
 /**

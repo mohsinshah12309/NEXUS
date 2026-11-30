@@ -42,6 +42,7 @@ module.exports = {
     '*.config.ts',
     'vite.config.*',
     'vitest.config.*',
+    'drizzle.config.*',
     'next.config.*',
     'tailwind.config.*',
     'postcss.config.*',

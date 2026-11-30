@@ -27,8 +27,8 @@ describe('MongoDB helper', () => {
     });
 
     it('should mask credentials in mongodb+srv URIs', () => {
-      const masked = maskMongoUri('mongodb+srv://alice:pass@cluster0.mongodb.net/nexus');
-      expect(masked).toBe('mongodb+srv://***:***@cluster0.mongodb.net/nexus');
+      const masked = maskMongoUri('mongodb+srv://testuser:testpass@cluster0.example.invalid/nexus');
+      expect(masked).toBe('mongodb+srv://***:***@cluster0.example.invalid/nexus');
     });
 
     it('should leave URIs without credentials unchanged', () => {
@@ -40,7 +40,7 @@ describe('MongoDB helper', () => {
   describe('buildMongoConnectOptions', () => {
     it('should apply Atlas M0 pooling defaults (maxPoolSize=10, minPoolSize=2)', () => {
       const options = buildMongoConnectOptions({
-        uri: 'mongodb+srv://user:pass@cluster.mongodb.net/nexus',
+        uri: 'mongodb+srv://testuser:testpass@cluster.example.invalid/nexus',
       });
 
       expect(options).toMatchObject({
@@ -116,12 +116,12 @@ describe('MongoDB helper', () => {
       await expect(
         connectMongo(
           {
-            uri: 'mongodb://secretUser:secretPass@cluster.mongodb.net/nexus',
+            uri: 'mongodb://testuser:testpass@cluster.example.invalid/nexus',
             logger: silentLogger,
           },
           fakeInstance
         )
-      ).rejects.toThrow('mongodb://***:***@cluster.mongodb.net/nexus');
+      ).rejects.toThrow('mongodb://***:***@cluster.example.invalid/nexus');
     });
 
     it('should skip disconnect when already disconnected and map readyState cleanly', async () => {

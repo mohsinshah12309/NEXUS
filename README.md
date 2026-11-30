@@ -170,14 +170,17 @@ npm run build
 # 5. Verify MongoDB Atlas connectivity & collections
 npx tsx scripts/verify-mongo.ts
 
-# 6. Run API and Frontend in development mode
+# 6. Verify PostgreSQL connectivity & run Drizzle migrations (once DATABASE_URL is configured)
+npx tsx scripts/verify-postgres.ts
+
+# 7. Run API and Frontend in development mode
 npm run dev
 # Or run individually:
 npm run dev:api
 npm run dev:web
 ```
 
-> **Note:** PostgreSQL (`DATABASE_URL`) and Docker Compose (`docker-compose up -d`) are introduced in Phases 4–5.
+> **Note:** PostgreSQL schemas and migrations live in `packages/shared/drizzle`. Docker Compose (`docker-compose up -d`) is introduced in Phase 5.
 
 ## Environment Variables
 
