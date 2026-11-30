@@ -1,0 +1,11 @@
+# Local development overrides automatically loaded by `docker compose up`.
+services:
+  postgres:
+    command: ['postgres', '-c', 'max_connections=100', '-c', 'log_statement=none']
+
+  redis:
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory', '256mb', '--maxmemory-policy', 'allkeys-lru']
+
+  temporal-ui:
+    environment:
+      TEMPORAL_CSRF_COOKIE_INSECURE: 'true'

@@ -156,21 +156,24 @@ cd NEXUS
 # 2. Install workspace dependencies
 npm install
 
-# 3. Configure environment variables
-cp .env.example .env
-# Edit .env with your MongoDB Atlas URI
+# 3. Start local infrastructure (optional if using Atlas + Supabase; requires Docker Desktop)
+npm run dev:infrastructure
+# Or include local Ollama LLM: npm run dev:infrastructure:llm
+# Or via bash/Makefile: ./scripts/start-local.sh  |  make infra
 
-# 4. Verify TypeScript, linting, formatting, tests, and build
+# 4. Configure environment variables
+cp .env.example .env
+# Or for local Docker services: cp .env.local.example .env.local
+
+# 5. Verify TypeScript, linting, formatting, tests, and build
 npm run type-check
 npm run lint
 npm run format:check
 npm test
 npm run build
 
-# 5. Verify MongoDB Atlas connectivity & collections
+# 6. Verify MongoDB & PostgreSQL connectivity
 npx tsx scripts/verify-mongo.ts
-
-# 6. Verify PostgreSQL connectivity & run Drizzle migrations (once DATABASE_URL is configured)
 npx tsx scripts/verify-postgres.ts
 
 # 7. Run API and Frontend in development mode
@@ -180,7 +183,7 @@ npm run dev:api
 npm run dev:web
 ```
 
-> **Note:** PostgreSQL schemas and migrations live in `packages/shared/drizzle`. Docker Compose (`docker-compose up -d`) is introduced in Phase 5.
+> **Note:** Local Docker services expose PostgreSQL (`5432` with `nexus_relational` & `nexus_temporal`), Temporal (`7233`), Temporal UI (`8080`), Redis (`6379`), MongoDB (`27017`), and optional Ollama (`11434`, `--profile llm`).
 
 ## Environment Variables
 

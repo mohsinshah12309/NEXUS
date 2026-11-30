@@ -13,6 +13,10 @@
     "dev": "concurrently \"npm:dev:api\" \"npm:dev:web\"",
     "dev:api": "cd apps/api && npm run dev",
     "dev:web": "cd apps/web && npm run dev",
+    "dev:infrastructure": "docker compose up -d --wait",
+    "dev:infrastructure:llm": "docker compose --profile llm up -d --wait",
+    "dev:infrastructure:down": "docker compose down",
+    "dev:infrastructure:logs": "docker compose logs -f",
     "build": "tsc -b tsconfig.build.json",
     "lint": "eslint . --ext .ts,.tsx",
     "lint:fix": "eslint . --ext .ts,.tsx --fix",
@@ -25,6 +29,7 @@
     "test:integration": "vitest run tests/integration"
   },
   "devDependencies": {
+    "@types/js-yaml": "^4.0.9",
     "@types/pg": "^8.23.1",
     "@typescript-eslint/eslint-plugin": "^7.0.0",
     "@typescript-eslint/parser": "^7.0.0",
@@ -36,6 +41,7 @@
     "eslint-import-resolver-typescript": "^3.6.1",
     "eslint-plugin-import": "^2.29.0",
     "husky": "^9.0.0",
+    "js-yaml": "^5.5.0",
     "lint-staged": "^15.2.0",
     "prettier": "^3.2.5",
     "tsx": "^4.7.0",
