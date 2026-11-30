@@ -1,0 +1,19 @@
+{
+  "name": "@nexus/tool-registry",
+  "version": "1.0.0",
+  "private": true,
+  "description": "NEXUS Tool Registry & Execution",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "lint": "eslint src --ext .ts",
+    "type-check": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "zod": "^3.22.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.4.0"
+  }
+}

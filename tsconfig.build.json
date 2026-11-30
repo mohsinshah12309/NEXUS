@@ -1,0 +1,17 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/shared" },
+    { "path": "packages/contracts" },
+    { "path": "packages/ai-core" },
+    { "path": "packages/agent-runtime" },
+    { "path": "packages/tool-registry" },
+    { "path": "packages/policy-engine" },
+    { "path": "packages/observability" },
+    { "path": "packages/evaluations" },
+    { "path": "apps/api" },
+    { "path": "apps/web" },
+    { "path": "apps/worker" },
+    { "path": "apps/mcp-server" }
+  ]
+}

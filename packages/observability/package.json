@@ -1,0 +1,19 @@
+{
+  "name": "@nexus/observability",
+  "version": "1.0.0",
+  "private": true,
+  "description": "NEXUS OpenTelemetry Tracing & Metrics",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "lint": "eslint src --ext .ts",
+    "type-check": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@opentelemetry/api": "^1.8.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.4.0"
+  }
+}
