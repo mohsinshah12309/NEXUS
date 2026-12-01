@@ -4,5 +4,8 @@
 SELECT 'CREATE DATABASE nexus_temporal'
 WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'nexus_temporal')\gexec
 
+SELECT 'CREATE DATABASE nexus_temporal_visibility'
+WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'nexus_temporal_visibility')\gexec
+
 \connect nexus_relational
 CREATE EXTENSION IF NOT EXISTS vector;
