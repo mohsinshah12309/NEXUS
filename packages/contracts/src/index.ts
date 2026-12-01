@@ -6,6 +6,31 @@
 
 import { z } from 'zod';
 
+import type {
+  AgentStatus,
+  ApprovalStatus,
+  ExecutionStatus,
+  ModelProvider,
+  ToolRiskLevel,
+} from '@nexus/shared';
+
+const MODEL_PROVIDERS = ['ollama', 'groq', 'openai'] as const satisfies readonly ModelProvider[];
+const AGENT_STATUSES = ['draft', 'staging', 'production'] as const satisfies readonly AgentStatus[];
+const EXECUTION_STATUSES = [
+  'pending',
+  'running',
+  'completed',
+  'failed',
+  'cancelled',
+] as const satisfies readonly ExecutionStatus[];
+const RISK_LEVELS = ['low', 'medium', 'high'] as const satisfies readonly ToolRiskLevel[];
+const APPROVAL_STATUSES = [
+  'pending',
+  'approved',
+  'rejected',
+  'expired',
+] as const satisfies readonly ApprovalStatus[];
+
 // ── Common ──
 export const UUIDSchema = z.string().uuid();
 export const NonEmptyString = z.string().min(1);
@@ -15,7 +40,7 @@ export const CreateAgentRequest = z.object({
   name: NonEmptyString,
   description: z.string().max(500),
   modelConfig: z.object({
-    provider: z.enum(['ollama', 'groq', 'openai']),
+    provider: z.enum(MODEL_PROVIDERS),
     model: NonEmptyString,
     temperature: z.number().min(0).max(2),
     maxTokens: z.number().int().positive().max(128000),
@@ -31,10 +56,10 @@ export const AgentResponse = z.object({
   organizationId: UUIDSchema,
   name: NonEmptyString,
   description: z.string(),
-  status: z.enum(['draft', 'staging', 'production']),
+  status: z.enum(AGENT_STATUSES),
   version: z.number(),
   modelConfig: z.object({
-    provider: z.enum(['ollama', 'groq', 'openai']),
+    provider: z.enum(MODEL_PROVIDERS),
     model: z.string(),
     temperature: z.number(),
     maxTokens: z.number(),
@@ -99,7 +124,7 @@ export const ExecutionResponse = z.object({
   id: UUIDSchema,
   workflowVersionId: UUIDSchema,
   organizationId: UUIDSchema,
-  status: z.enum(['pending', 'running', 'completed', 'failed', 'cancelled']),
+  status: z.enum(EXECUTION_STATUSES),
   startedAt: z.string().datetime(),
   completedAt: z.string().datetime().optional(),
   totalCost: z.number(),
@@ -117,8 +142,8 @@ export const ApprovalRequestSchema = z.object({
   executionId: UUIDSchema,
   action: z.string(),
   reason: z.string(),
-  riskLevel: z.enum(['low', 'medium', 'high']),
-  status: z.enum(['pending', 'approved', 'rejected', 'expired']),
+  riskLevel: z.enum(RISK_LEVELS),
+  status: z.enum(APPROVAL_STATUSES),
   proposedBy: UUIDSchema,
 });
 

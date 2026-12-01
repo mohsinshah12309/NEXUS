@@ -1071,8 +1071,8 @@ NEXUS/
 | 2     | Strict TypeScript Config       | Completed | 4498f17    | 2026-12-01 |
 | 3     | MongoDB Atlas Setup            | Completed | daaace5    | 2026-12-01 |
 | 4     | PostgreSQL Setup               | Completed | 1d732c8    | 2026-12-01 |
-| 5     | Docker Compose                 | Completed | 69a6ae1    | 2026-12-01 |
-| 6     | Shared Types Package           | Planned   | -          | -          |
+| 5     | Docker Compose                 | Completed | a18563a    | 2026-12-01 |
+| 6     | Shared Types Package           | Completed | -          | 2026-12-01 |
 | 7     | Zod Contracts Package          | Planned   | -          | -          |
 | 8     | NestJS API Init                | Planned   | -          | -          |
 | 9     | Health Check & Env Validation  | Planned   | -          | -          |

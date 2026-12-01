@@ -19,7 +19,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 
-import type { AgentStatus, ModelConfig } from '../index';
+import type { AgentStatus, ModelConfig } from '../types/index';
 
 export interface OrganizationSettings {
   readonly monthlyBudgetUsd?: number;

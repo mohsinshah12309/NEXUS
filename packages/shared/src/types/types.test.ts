@@ -1,0 +1,224 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  NEXUS_DOMAIN_JSON_SCHEMAS,
+  ROLE_DEFAULT_PERMISSIONS,
+  asAgentId,
+  asAgentVersionId,
+  asApprovalRequestId,
+  asBudgetLimitId,
+  asEvaluationCaseId,
+  asEvaluationRunId,
+  asExecutionId,
+  asExecutionStepId,
+  asOrganizationId,
+  asRoleId,
+  asToolId,
+  asUserId,
+  asWorkflowId,
+  asWorkflowVersionId,
+  canTransitionAgentStatus,
+  canTransitionApprovalStatus,
+  canTransitionExecutionStatus,
+  canTransitionWorkflowStatus,
+  transitionAgentStatus,
+  transitionApprovalStatus,
+  transitionExecutionStatus,
+  transitionWorkflowStatus,
+} from './index';
+
+describe('@nexus/shared domain types & transitions', () => {
+  describe('branded ID helpers', () => {
+    it('should trim and brand non-empty identifiers', () => {
+      expect(asOrganizationId(' org-1 ')).toBe('org-1');
+      expect(asUserId('user-1')).toBe('user-1');
+      expect(asRoleId('role-1')).toBe('role-1');
+      expect(asAgentId('agent-1')).toBe('agent-1');
+      expect(asAgentVersionId('av-1')).toBe('av-1');
+      expect(asToolId('tool-1')).toBe('tool-1');
+      expect(asWorkflowId('wf-1')).toBe('wf-1');
+      expect(asWorkflowVersionId('wfv-1')).toBe('wfv-1');
+      expect(asExecutionId('exec-1')).toBe('exec-1');
+      expect(asExecutionStepId('step-1')).toBe('step-1');
+      expect(asApprovalRequestId('appr-1')).toBe('appr-1');
+      expect(asEvaluationCaseId('case-1')).toBe('case-1');
+      expect(asEvaluationRunId('run-1')).toBe('run-1');
+      expect(asBudgetLimitId('budget-1')).toBe('budget-1');
+    });
+
+    it('should reject empty or whitespace-only identifiers', () => {
+      expect(() => asOrganizationId('')).toThrow('OrganizationId');
+      expect(() => asAgentId('   ')).toThrow('AgentId');
+      expect(() => asExecutionId('\t\n')).toThrow('ExecutionId');
+    });
+  });
+
+  describe('RBAC default permissions', () => {
+    it('should grant viewer read-only permissions and approver approval permissions', () => {
+      expect(ROLE_DEFAULT_PERMISSIONS.viewer).toEqual([
+        'agents:read',
+        'executions:read',
+        'workflows:read',
+      ]);
+      expect(ROLE_DEFAULT_PERMISSIONS.approver).toContain('executions:approve');
+      expect(ROLE_DEFAULT_PERMISSIONS.developer).not.toContain('settings:write');
+      expect(ROLE_DEFAULT_PERMISSIONS.admin).toContain('settings:write');
+      expect(ROLE_DEFAULT_PERMISSIONS.admin).toContain('agents:delete');
+    });
+  });
+
+  describe('Agent status transitions', () => {
+    const now = new Date('2026-12-01T00:00:00.000Z');
+    const approver = asUserId('user-admin-1');
+
+    it('should promote draft -> staging -> production with approver', () => {
+      const staged = transitionAgentStatus({ status: 'draft', editable: true }, 'staging', {
+        timestamp: now,
+      });
+      expect(staged.ok).toBe(true);
+      if (!staged.ok) throw new Error('Expected staged transition');
+      expect(staged.state).toEqual({ status: 'staging', editable: false, promotedAt: now });
+
+      const prod = transitionAgentStatus(staged.state, 'production', {
+        timestamp: now,
+        approvedBy: approver,
+      });
+      expect(prod.ok).toBe(true);
+      if (!prod.ok) throw new Error('Expected production transition');
+      expect(prod.state).toEqual({
+        status: 'production',
+        editable: false,
+        promotedAt: now,
+        approvedBy: approver,
+      });
+    });
+
+    it('should block direct draft -> production and missing approvedBy', () => {
+      expect(canTransitionAgentStatus('draft', 'production')).toBe(false);
+      const direct = transitionAgentStatus({ status: 'draft', editable: true }, 'production', {
+        timestamp: now,
+        approvedBy: approver,
+      });
+      expect(direct.ok).toBe(false);
+
+      const missingApprover = transitionAgentStatus(
+        { status: 'staging', editable: false, promotedAt: now },
+        'production',
+        { timestamp: now }
+      );
+      expect(missingApprover.ok).toBe(false);
+    });
+  });
+
+  describe('Workflow status transitions', () => {
+    const now = new Date('2026-12-01T00:00:00.000Z');
+
+    it('should allow draft -> active -> archived -> draft and block active -> draft', () => {
+      const active = transitionWorkflowStatus({ status: 'draft', editable: true }, 'active', now);
+      expect(active.ok).toBe(true);
+      if (!active.ok) throw new Error('Expected active transition');
+
+      expect(canTransitionWorkflowStatus('active', 'draft')).toBe(false);
+      const backToDraft = transitionWorkflowStatus(active.state, 'draft', now);
+      expect(backToDraft.ok).toBe(false);
+
+      const archived = transitionWorkflowStatus(active.state, 'archived', now);
+      expect(archived.ok).toBe(true);
+    });
+  });
+
+  describe('Execution status transitions', () => {
+    const t1 = new Date('2026-12-01T00:00:00.000Z');
+    const t2 = new Date('2026-12-01T00:00:05.000Z');
+
+    it('should transition pending -> running -> completed and block terminal transitions', () => {
+      const running = transitionExecutionStatus({ status: 'pending', queuedAt: t1 }, 'running', {
+        timestamp: t1,
+      });
+      expect(running.ok).toBe(true);
+      if (!running.ok) throw new Error('Expected running transition');
+
+      const completed = transitionExecutionStatus(running.state, 'completed', { timestamp: t2 });
+      expect(completed.ok).toBe(true);
+      if (!completed.ok) throw new Error('Expected completed transition');
+      expect(completed.state).toEqual({
+        status: 'completed',
+        startedAt: t1,
+        completedAt: t2,
+      });
+
+      expect(canTransitionExecutionStatus('completed', 'failed')).toBe(false);
+      expect(
+        transitionExecutionStatus(completed.state, 'failed', { timestamp: t2, error: 'late' }).ok
+      ).toBe(false);
+    });
+
+    it('should reject pending -> completed directly and record error on failed transition', () => {
+      expect(canTransitionExecutionStatus('pending', 'completed')).toBe(false);
+      const failed = transitionExecutionStatus({ status: 'pending', queuedAt: t1 }, 'failed', {
+        timestamp: t2,
+        error: 'Validation error',
+      });
+      expect(failed.ok).toBe(true);
+      if (failed.ok && failed.state.status === 'failed') {
+        expect(failed.state.error).toBe('Validation error');
+      }
+    });
+  });
+
+  describe('Approval status transitions', () => {
+    const t1 = new Date('2026-12-01T00:00:00.000Z');
+    const approver = asUserId('user-approver-1');
+
+    it('should transition pending -> approved/rejected/expired and reject terminal re-decisions', () => {
+      const approved = transitionApprovalStatus({ status: 'pending', expiresAt: t1 }, 'approved', {
+        timestamp: t1,
+        decidedBy: approver,
+        comment: 'Verified rollback plan',
+      });
+      expect(approved.ok).toBe(true);
+      if (!approved.ok) throw new Error('Expected approved transition');
+
+      expect(canTransitionApprovalStatus('approved', 'rejected')).toBe(false);
+      expect(
+        transitionApprovalStatus(approved.state, 'rejected', {
+          timestamp: t1,
+          decidedBy: approver,
+        }).ok
+      ).toBe(false);
+
+      const expired = transitionApprovalStatus({ status: 'pending', expiresAt: t1 }, 'expired', {
+        timestamp: t1,
+      });
+      expect(expired.ok).toBe(true);
+    });
+
+    it('should require decidedBy for approve or reject decisions', () => {
+      const missingDecider = transitionApprovalStatus(
+        { status: 'pending', expiresAt: t1 },
+        'approved',
+        { timestamp: t1 }
+      );
+      expect(missingDecider.ok).toBe(false);
+    });
+  });
+
+  describe('JSON Schema OpenAPI compatibility', () => {
+    it('should expose object schemas with required fields for core domain entities', () => {
+      for (const name of [
+        'Organization',
+        'User',
+        'Agent',
+        'Execution',
+        'ApprovalRequest',
+        'CostRecord',
+      ]) {
+        const schema = NEXUS_DOMAIN_JSON_SCHEMAS[name];
+        expect(schema).toBeDefined();
+        expect(schema?.type).toBe('object');
+        expect(schema?.properties).toBeDefined();
+        expect((schema?.required?.length ?? 0) > 0).toBe(true);
+      }
+    });
+  });
+});

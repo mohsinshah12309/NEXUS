@@ -1,22 +1,29 @@
 /**
  * @nexus/tool-registry - Tool Registry & Execution
- * Phase 2: Strict TypeScript Configuration
+ * Phase 6: Integrated with @nexus/shared domain types
  */
 
-export interface Tool {
-  readonly id: string;
-  readonly name: string;
-  execute(input: unknown): Promise<unknown>;
+import type { Tool, ToolCall, ToolId, ToolResult } from '@nexus/shared';
+
+export type { Tool, ToolCall, ToolId, ToolResult };
+
+export interface RegisteredTool {
+  readonly definition: Tool;
+  execute(call: ToolCall): Promise<ToolResult>;
 }
 
 export class ToolRegistry {
-  private readonly tools: Map<string, Tool> = new Map();
+  private readonly tools: Map<string, RegisteredTool> = new Map();
 
-  register(tool: Tool): void {
-    this.tools.set(tool.id, tool);
+  register(tool: RegisteredTool): void {
+    this.tools.set(tool.definition.id, tool);
   }
 
-  get(id: string): Tool | undefined {
+  get(id: ToolId | string): RegisteredTool | undefined {
     return this.tools.get(id);
+  }
+
+  list(): readonly Tool[] {
+    return Array.from(this.tools.values(), (entry) => entry.definition);
   }
 }

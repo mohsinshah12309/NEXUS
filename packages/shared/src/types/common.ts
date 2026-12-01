@@ -1,0 +1,119 @@
+/**
+ * @nexus/shared - Common Domain Primitives, Branded IDs, & JSON Schema Types
+ * Phase 6: Shared TypeScript Types Package
+ */
+
+export type OrganizationId = string & { readonly __brand: 'OrganizationId' };
+export type UserId = string & { readonly __brand: 'UserId' };
+export type RoleId = string & { readonly __brand: 'RoleId' };
+export type AgentId = string & { readonly __brand: 'AgentId' };
+export type AgentVersionId = string & { readonly __brand: 'AgentVersionId' };
+export type ToolId = string & { readonly __brand: 'ToolId' };
+export type WorkflowId = string & { readonly __brand: 'WorkflowId' };
+export type WorkflowVersionId = string & { readonly __brand: 'WorkflowVersionId' };
+export type ExecutionId = string & { readonly __brand: 'ExecutionId' };
+export type ExecutionStepId = string & { readonly __brand: 'ExecutionStepId' };
+export type ApprovalRequestId = string & { readonly __brand: 'ApprovalRequestId' };
+export type EvaluationCaseId = string & { readonly __brand: 'EvaluationCaseId' };
+export type EvaluationRunId = string & { readonly __brand: 'EvaluationRunId' };
+export type BudgetLimitId = string & { readonly __brand: 'BudgetLimitId' };
+
+function requireNonEmptyId(id: string, label: string): string {
+  const trimmed = id.trim();
+  if (trimmed.length === 0) {
+    throw new Error(`${label} must be a non-empty identifier.`);
+  }
+  return trimmed;
+}
+
+export function asOrganizationId(id: string): OrganizationId {
+  return requireNonEmptyId(id, 'OrganizationId') as OrganizationId;
+}
+
+export function asUserId(id: string): UserId {
+  return requireNonEmptyId(id, 'UserId') as UserId;
+}
+
+export function asRoleId(id: string): RoleId {
+  return requireNonEmptyId(id, 'RoleId') as RoleId;
+}
+
+export function asAgentId(id: string): AgentId {
+  return requireNonEmptyId(id, 'AgentId') as AgentId;
+}
+
+export function asAgentVersionId(id: string): AgentVersionId {
+  return requireNonEmptyId(id, 'AgentVersionId') as AgentVersionId;
+}
+
+export function asToolId(id: string): ToolId {
+  return requireNonEmptyId(id, 'ToolId') as ToolId;
+}
+
+export function asWorkflowId(id: string): WorkflowId {
+  return requireNonEmptyId(id, 'WorkflowId') as WorkflowId;
+}
+
+export function asWorkflowVersionId(id: string): WorkflowVersionId {
+  return requireNonEmptyId(id, 'WorkflowVersionId') as WorkflowVersionId;
+}
+
+export function asExecutionId(id: string): ExecutionId {
+  return requireNonEmptyId(id, 'ExecutionId') as ExecutionId;
+}
+
+export function asExecutionStepId(id: string): ExecutionStepId {
+  return requireNonEmptyId(id, 'ExecutionStepId') as ExecutionStepId;
+}
+
+export function asApprovalRequestId(id: string): ApprovalRequestId {
+  return requireNonEmptyId(id, 'ApprovalRequestId') as ApprovalRequestId;
+}
+
+export function asEvaluationCaseId(id: string): EvaluationCaseId {
+  return requireNonEmptyId(id, 'EvaluationCaseId') as EvaluationCaseId;
+}
+
+export function asEvaluationRunId(id: string): EvaluationRunId {
+  return requireNonEmptyId(id, 'EvaluationRunId') as EvaluationRunId;
+}
+
+export function asBudgetLimitId(id: string): BudgetLimitId {
+  return requireNonEmptyId(id, 'BudgetLimitId') as BudgetLimitId;
+}
+
+export type JsonPrimitive = string | number | boolean | null;
+export type JsonValue =
+  JsonPrimitive | readonly JsonValue[] | { readonly [key: string]: JsonValue };
+export type JsonObject = { readonly [key: string]: JsonValue };
+
+export type JsonSchemaPrimitiveType =
+  'string' | 'number' | 'integer' | 'boolean' | 'array' | 'object' | 'null';
+
+export interface JsonSchemaObject {
+  readonly $schema?: string;
+  readonly title?: string;
+  readonly description?: string;
+  readonly type: JsonSchemaPrimitiveType;
+  readonly format?: 'uuid' | 'email' | 'date-time' | 'uri';
+  readonly enum?: readonly string[];
+  readonly minimum?: number;
+  readonly maximum?: number;
+  readonly minLength?: number;
+  readonly maxLength?: number;
+  readonly nullable?: boolean;
+  readonly items?: JsonSchemaObject;
+  readonly properties?: Readonly<Record<string, JsonSchemaObject>>;
+  readonly required?: readonly string[];
+  readonly additionalProperties?: boolean | JsonSchemaObject;
+}
+
+export type TransitionResult<TState> =
+  { readonly ok: true; readonly state: TState } | { readonly ok: false; readonly reason: string };
+
+export interface HealthStatus {
+  readonly status: 'ok' | 'degraded' | 'down';
+  readonly service: string;
+  readonly timestamp: Date;
+  readonly checks: Record<string, boolean>;
+}

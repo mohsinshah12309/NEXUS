@@ -1,26 +1,23 @@
 /**
  * @nexus/evaluations - Evaluation Framework & Test Datasets
- * Phase 2: Strict TypeScript Configuration
+ * Phase 6: Integrated with @nexus/shared domain types
  */
 
-export interface EvaluationCase {
-  readonly id: string;
-  readonly input: unknown;
-  readonly expectedOutput: unknown;
-}
+import type { EvaluationCase, EvaluationResult } from '@nexus/shared';
 
-export interface EvaluationResult {
-  readonly caseId: string;
-  readonly passed: boolean;
-  readonly actualOutput: unknown;
-}
+export type { EvaluationCase, EvaluationResult };
 
 export class EvaluationRunner {
-  run(cases: EvaluationCase[]): EvaluationResult[] {
+  run(cases: readonly EvaluationCase[]): EvaluationResult[] {
     return cases.map((c) => ({
       caseId: c.id,
       passed: true,
       actualOutput: c.expectedOutput,
+      expectedOutput: c.expectedOutput,
+      toolAccuracy: 1,
+      policyCompliance: true,
+      durationMs: 0,
+      costUsd: 0,
     }));
   }
 }
