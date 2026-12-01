@@ -1,0 +1,226 @@
+/**
+ * @nexus/contracts - Zod Validation Schemas & Inferred DTO Types
+ * Phase 7: Zod Validation Contracts Package
+ */
+
+import { z } from 'zod';
+
+import type {
+  AgentStatus,
+  ApprovalStatus,
+  EvaluationRunStatus,
+  ExecutionStatus,
+  ModelProvider,
+  ToolRiskLevel,
+} from '@nexus/shared';
+
+const MODEL_PROVIDERS = ['ollama', 'groq', 'openai'] as const satisfies readonly ModelProvider[];
+const AGENT_STATUSES = ['draft', 'staging', 'production'] as const satisfies readonly AgentStatus[];
+const EXECUTION_STATUSES = [
+  'pending',
+  'running',
+  'completed',
+  'failed',
+  'cancelled',
+] as const satisfies readonly ExecutionStatus[];
+const RISK_LEVELS = ['low', 'medium', 'high'] as const satisfies readonly ToolRiskLevel[];
+const APPROVAL_STATUSES = [
+  'pending',
+  'approved',
+  'rejected',
+  'expired',
+] as const satisfies readonly ApprovalStatus[];
+const EVALUATION_RUN_STATUSES = [
+  'pending',
+  'running',
+  'completed',
+  'failed',
+] as const satisfies readonly EvaluationRunStatus[];
+
+// ── Common ──
+export const UUIDSchema = z.string().uuid();
+export const NonEmptyString = z.string().min(1);
+
+export const ZodValidationIssueSchema = z.object({
+  path: z.string(),
+  message: z.string(),
+  code: z.string(),
+});
+
+export const ApiErrorResponseSchema = z.object({
+  status: z.literal('error'),
+  message: z.string(),
+  code: z.string().optional(),
+  details: z.unknown().optional(),
+});
+
+// ── Agent Schemas ──
+export const ModelConfigSchema = z.object({
+  provider: z.enum(MODEL_PROVIDERS),
+  model: NonEmptyString,
+  temperature: z.number().min(0).max(2),
+  maxTokens: z.number().int().positive().max(128000),
+});
+
+export const CreateAgentRequest = z.object({
+  name: NonEmptyString,
+  description: z.string().max(500),
+  modelConfig: ModelConfigSchema,
+  toolPermissions: z.array(NonEmptyString).default([]),
+  budgetLimit: z.number().positive(),
+});
+
+export const UpdateAgentRequest = CreateAgentRequest.partial();
+
+export const AgentResponse = z.object({
+  id: UUIDSchema,
+  organizationId: UUIDSchema,
+  name: NonEmptyString,
+  description: z.string(),
+  status: z.enum(AGENT_STATUSES),
+  version: z.number().int().positive(),
+  modelConfig: ModelConfigSchema,
+  toolPermissions: z.array(z.string()),
+  budgetLimit: z.number().positive(),
+  createdBy: UUIDSchema,
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+
+// ── Workflow Schemas ──
+export const WorkflowStepSchema = z.object({
+  stepId: NonEmptyString,
+  agentId: UUIDSchema,
+  toolId: UUIDSchema.optional(),
+  inputMapping: z.record(z.string()).default({}),
+  outputMapping: z.record(z.string()).default({}),
+  dependsOn: z.array(NonEmptyString).default([]),
+  retryPolicy: z
+    .object({
+      maximumAttempts: z.number().int().positive().max(10),
+      initialInterval: NonEmptyString,
+      backoffCoefficient: z.number().positive(),
+    })
+    .default({ maximumAttempts: 5, initialInterval: '1s', backoffCoefficient: 2 }),
+  timeout: NonEmptyString,
+  compensationAction: z.string().optional(),
+});
+
+export const WorkflowTriggerSchema = z.object({
+  type: z.enum(['webhook', 'schedule', 'manual']),
+  config: z.record(z.string()),
+});
+
+export const CreateWorkflowRequest = z.object({
+  name: NonEmptyString,
+  description: z.string().max(500),
+  steps: z.array(WorkflowStepSchema).min(1),
+  triggers: z.array(WorkflowTriggerSchema).min(1),
+});
+
+export const WorkflowResponse = z.object({
+  id: UUIDSchema,
+  organizationId: UUIDSchema,
+  name: NonEmptyString,
+  description: z.string(),
+  steps: z.array(WorkflowStepSchema),
+  triggers: z.array(WorkflowTriggerSchema),
+  version: z.number().int().positive(),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+
+// ── Execution Schemas ──
+export const CreateExecutionRequest = z.object({
+  workflowVersionId: UUIDSchema,
+  input: z.record(z.string(), z.unknown()).default({}),
+});
+
+export const ExecutionResponse = z.object({
+  id: UUIDSchema,
+  workflowVersionId: UUIDSchema,
+  organizationId: UUIDSchema,
+  status: z.enum(EXECUTION_STATUSES),
+  startedAt: z.string().datetime(),
+  completedAt: z.string().datetime().optional(),
+  totalCost: z.number().nonnegative(),
+  totalTokens: z.number().int().nonnegative(),
+});
+
+// ── Approval Schemas ──
+export const ApprovalDecisionSchema = z.object({
+  decision: z.enum(['approve', 'reject']),
+  comment: z.string().max(1000).optional(),
+});
+
+export const ApprovalRequestSchema = z.object({
+  id: UUIDSchema,
+  executionId: UUIDSchema,
+  action: NonEmptyString,
+  reason: NonEmptyString,
+  riskLevel: z.enum(RISK_LEVELS),
+  status: z.enum(APPROVAL_STATUSES),
+  proposedBy: UUIDSchema,
+});
+
+// ── Evaluation Schemas ──
+export const EvaluationCaseSchema = z.object({
+  id: NonEmptyString,
+  workflowId: UUIDSchema,
+  input: z.record(z.string(), z.unknown()),
+  expectedOutput: z.record(z.string(), z.unknown()),
+  expectedTools: z.array(NonEmptyString).default([]),
+  riskLevel: z.enum(RISK_LEVELS),
+  tags: z.array(NonEmptyString).default([]),
+});
+
+export const EvaluationResultSchema = z.object({
+  caseId: NonEmptyString,
+  passed: z.boolean(),
+  actualOutput: z.unknown(),
+  expectedOutput: z.unknown(),
+  toolAccuracy: z.number().min(0).max(1),
+  policyCompliance: z.boolean(),
+  durationMs: z.number().nonnegative(),
+  costUsd: z.number().nonnegative(),
+});
+
+export const EvaluationRunSchema = z.object({
+  id: UUIDSchema,
+  organizationId: UUIDSchema,
+  agentVersionId: UUIDSchema,
+  status: z.enum(EVALUATION_RUN_STATUSES),
+  caseIds: z.array(NonEmptyString),
+  results: z.array(EvaluationResultSchema),
+  passRate: z.number().min(0).max(1),
+  startedAt: z.string().datetime(),
+  completedAt: z.string().datetime().optional(),
+});
+
+// ── Health ──
+export const HealthResponse = z.object({
+  status: z.enum(['ok', 'degraded', 'down']),
+  service: z.string(),
+  timestamp: z.string().datetime(),
+  checks: z.record(z.boolean()),
+});
+
+// ── Exported Types ──
+export type ZodValidationIssueDTO = z.infer<typeof ZodValidationIssueSchema>;
+export type ApiErrorResponseDTO = z.infer<typeof ApiErrorResponseSchema>;
+export type ModelConfigDTO = z.infer<typeof ModelConfigSchema>;
+export type CreateAgentRequestDTO = z.infer<typeof CreateAgentRequest>;
+export type UpdateAgentRequestDTO = z.infer<typeof UpdateAgentRequest>;
+export type AgentResponseDTO = z.infer<typeof AgentResponse>;
+export type WorkflowStepDTO = z.infer<typeof WorkflowStepSchema>;
+export type WorkflowTriggerDTO = z.infer<typeof WorkflowTriggerSchema>;
+export type CreateWorkflowRequestDTO = z.infer<typeof CreateWorkflowRequest>;
+export type WorkflowResponseDTO = z.infer<typeof WorkflowResponse>;
+export type CreateExecutionRequestDTO = z.infer<typeof CreateExecutionRequest>;
+export type ExecutionResponseDTO = z.infer<typeof ExecutionResponse>;
+export type ApprovalDecisionDTO = z.infer<typeof ApprovalDecisionSchema>;
+export type ApprovalRequestDTO = z.infer<typeof ApprovalRequestSchema>;
+export type EvaluationCaseDTO = z.infer<typeof EvaluationCaseSchema>;
+export type EvaluationResultDTO = z.infer<typeof EvaluationResultSchema>;
+export type EvaluationRunDTO = z.infer<typeof EvaluationRunSchema>;
+export type HealthResponseDTO = z.infer<typeof HealthResponse>;

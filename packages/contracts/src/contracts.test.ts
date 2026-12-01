@@ -1,0 +1,283 @@
+import { describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
+
+import {
+  AgentResponse,
+  ApprovalDecisionSchema,
+  ApprovalRequestSchema,
+  CreateAgentRequest,
+  CreateExecutionRequest,
+  CreateWorkflowRequest,
+  EvaluationCaseSchema,
+  EvaluationResultSchema,
+  EvaluationRunSchema,
+  ExecutionResponse,
+  HealthResponse,
+  UpdateAgentRequest,
+  WorkflowResponse,
+  createToolValidator,
+  safeParseContract,
+  validateRequest,
+  validateToolInput,
+  validateToolOutput,
+} from './index';
+
+const ORG_ID = '11111111-1111-4111-8111-111111111111';
+const USER_ID = '22222222-2222-4222-8222-222222222222';
+const AGENT_ID = '33333333-3333-4333-8333-333333333333';
+const WORKFLOW_ID = '44444444-4444-4444-8444-444444444444';
+const EXEC_ID = '55555555-5555-4555-8555-555555555555';
+const APPROVAL_ID = '66666666-6666-4666-8666-666666666666';
+const NOW_ISO = '2026-12-01T12:00:00.000Z';
+
+describe('@nexus/contracts Zod validation', () => {
+  describe('Agent schemas', () => {
+    it('should validate CreateAgentRequest, UpdateAgentRequest, and AgentResponse', () => {
+      const created = CreateAgentRequest.parse({
+        name: 'Triage Agent',
+        description: 'Assesses incident severity',
+        modelConfig: {
+          provider: 'ollama',
+          model: 'llama3.1:8b',
+          temperature: 0.2,
+          maxTokens: 2048,
+        },
+        budgetLimit: 25,
+      });
+      expect(created.toolPermissions).toEqual([]);
+
+      expect(UpdateAgentRequest.safeParse({ budgetLimit: 50 }).success).toBe(true);
+      expect(UpdateAgentRequest.safeParse({ budgetLimit: -1 }).success).toBe(false);
+
+      const response = AgentResponse.safeParse({
+        id: AGENT_ID,
+        organizationId: ORG_ID,
+        name: 'Triage Agent',
+        description: 'Assesses incident severity',
+        status: 'draft',
+        version: 1,
+        modelConfig: created.modelConfig,
+        toolPermissions: ['read-logs'],
+        budgetLimit: 25,
+        createdBy: USER_ID,
+        createdAt: NOW_ISO,
+        updatedAt: NOW_ISO,
+      });
+      expect(response.success).toBe(true);
+    });
+  });
+
+  describe('Workflow, Execution, and Approval schemas', () => {
+    it('should validate CreateWorkflowRequest and WorkflowResponse and reject empty steps', () => {
+      const validWorkflow = {
+        name: 'Incident Flow',
+        description: 'Triage and investigate production 500s',
+        steps: [
+          {
+            stepId: 'triage',
+            agentId: AGENT_ID,
+            timeout: '30s',
+          },
+        ],
+        triggers: [{ type: 'webhook', config: { source: 'pagerduty' } }],
+      };
+
+      const parsed = CreateWorkflowRequest.parse(validWorkflow);
+      expect(parsed.steps[0]?.retryPolicy.maximumAttempts).toBe(5);
+
+      expect(CreateWorkflowRequest.safeParse({ ...validWorkflow, steps: [] }).success).toBe(false);
+
+      expect(
+        WorkflowResponse.safeParse({
+          id: WORKFLOW_ID,
+          organizationId: ORG_ID,
+          name: parsed.name,
+          description: parsed.description,
+          steps: parsed.steps,
+          triggers: parsed.triggers,
+          version: 1,
+          createdAt: NOW_ISO,
+          updatedAt: NOW_ISO,
+        }).success
+      ).toBe(true);
+    });
+
+    it('should validate Execution and Approval schemas', () => {
+      expect(CreateExecutionRequest.parse({ workflowVersionId: WORKFLOW_ID }).input).toEqual({});
+      expect(CreateExecutionRequest.safeParse({ workflowVersionId: 'not-a-uuid' }).success).toBe(
+        false
+      );
+
+      expect(
+        ExecutionResponse.safeParse({
+          id: EXEC_ID,
+          workflowVersionId: WORKFLOW_ID,
+          organizationId: ORG_ID,
+          status: 'running',
+          startedAt: NOW_ISO,
+          totalCost: 0.02,
+          totalTokens: 450,
+        }).success
+      ).toBe(true);
+
+      expect(
+        ApprovalRequestSchema.safeParse({
+          id: APPROVAL_ID,
+          executionId: EXEC_ID,
+          action: 'rollback-deployment',
+          reason: 'Error rate spiked after v2.4.1',
+          riskLevel: 'high',
+          status: 'pending',
+          proposedBy: AGENT_ID,
+        }).success
+      ).toBe(true);
+
+      expect(
+        ApprovalDecisionSchema.safeParse({ decision: 'approve', comment: 'LGTM' }).success
+      ).toBe(true);
+      expect(ApprovalDecisionSchema.safeParse({ decision: 'maybe' }).success).toBe(false);
+    });
+  });
+
+  describe('Evaluation and Health schemas', () => {
+    it('should validate EvaluationCaseSchema, EvaluationResultSchema, EvaluationRunSchema, and HealthResponse', () => {
+      const evalCase = EvaluationCaseSchema.parse({
+        id: 'eval-db-01',
+        workflowId: WORKFLOW_ID,
+        input: { error: 'ECONNREFUSED 5432' },
+        expectedOutput: { rootCause: 'database_connection_failure' },
+        expectedTools: ['read-logs', 'read-deployments'],
+        riskLevel: 'low',
+        tags: ['database'],
+      });
+      expect(evalCase.tags).toEqual(['database']);
+
+      const evalResult = EvaluationResultSchema.safeParse({
+        caseId: evalCase.id,
+        passed: true,
+        actualOutput: { rootCause: 'database_connection_failure' },
+        expectedOutput: evalCase.expectedOutput,
+        toolAccuracy: 1,
+        policyCompliance: true,
+        durationMs: 1200,
+        costUsd: 0.004,
+      });
+      expect(evalResult.success).toBe(true);
+
+      expect(
+        EvaluationResultSchema.safeParse({
+          caseId: evalCase.id,
+          passed: true,
+          actualOutput: {},
+          expectedOutput: {},
+          toolAccuracy: 1.5,
+          policyCompliance: true,
+          durationMs: 10,
+          costUsd: 0,
+        }).success
+      ).toBe(false);
+
+      expect(
+        EvaluationRunSchema.safeParse({
+          id: EXEC_ID,
+          organizationId: ORG_ID,
+          agentVersionId: AGENT_ID,
+          status: 'completed',
+          caseIds: [evalCase.id],
+          results: evalResult.success ? [evalResult.data] : [],
+          passRate: 1,
+          startedAt: NOW_ISO,
+          completedAt: NOW_ISO,
+        }).success
+      ).toBe(true);
+
+      expect(
+        HealthResponse.safeParse({
+          status: 'ok',
+          service: 'nexus-api',
+          timestamp: NOW_ISO,
+          checks: { database: true },
+        }).success
+      ).toBe(true);
+    });
+  });
+
+  describe('validateRequest middleware helper', () => {
+    it('should call next() and populate defaults when request body is valid', () => {
+      const middleware = validateRequest(CreateExecutionRequest);
+      const req: { body: unknown } = { body: { workflowVersionId: WORKFLOW_ID } };
+      const status = vi.fn().mockReturnThis();
+      const json = vi.fn();
+      const next = vi.fn();
+
+      middleware(req, { status, json }, next);
+
+      expect(next).toHaveBeenCalledTimes(1);
+      expect(status).not.toHaveBeenCalled();
+      expect(req.body).toEqual({ workflowVersionId: WORKFLOW_ID, input: {} });
+    });
+
+    it('should return 400 with Zod error details and skip next() when invalid', () => {
+      const middleware = validateRequest(CreateAgentRequest);
+      const req = {
+        body: {
+          name: '',
+          description: 'Invalid agent',
+          modelConfig: { provider: 'invalid', model: '', temperature: 9, maxTokens: -1 },
+          budgetLimit: 0,
+        },
+      };
+      const json = vi.fn();
+      const status = vi.fn().mockReturnValue({ json });
+      const next = vi.fn();
+
+      middleware(req, { status, json }, next);
+
+      expect(next).not.toHaveBeenCalled();
+      expect(status).toHaveBeenCalledWith(400);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: 'error',
+          message: 'Validation failed',
+          code: 'VALIDATION_ERROR',
+          details: expect.arrayContaining([
+            expect.objectContaining({ path: 'name' }),
+            expect.objectContaining({ path: 'modelConfig.provider' }),
+          ]),
+        })
+      );
+    });
+  });
+
+  describe('tool input/output .safeParse() wrappers', () => {
+    const inputSchema = z.object({ service: z.string().min(1), limit: z.number().int().max(100) });
+    const outputSchema = z.object({ lines: z.array(z.string()) });
+
+    it('should validate tool inputs and outputs safely without throwing', () => {
+      const okInput = validateToolInput('read-logs', inputSchema, { service: 'api', limit: 20 });
+      expect(okInput).toEqual({ ok: true, data: { service: 'api', limit: 20 } });
+
+      const badInput = validateToolInput('read-logs', inputSchema, { service: '', limit: 500 });
+      expect(badInput.ok).toBe(false);
+      if (!badInput.ok) {
+        expect(badInput.error.code).toBe('TOOL_INPUT_VALIDATION_ERROR');
+      }
+
+      const okOutput = validateToolOutput('read-logs', outputSchema, { lines: ['ERR 500'] });
+      expect(okOutput).toEqual({ ok: true, data: { lines: ['ERR 500'] } });
+
+      const badOutput = validateToolOutput('read-logs', outputSchema, { lines: 'invalid' });
+      expect(badOutput.ok).toBe(false);
+      if (!badOutput.ok) {
+        expect(badOutput.error.code).toBe('TOOL_OUTPUT_VALIDATION_ERROR');
+      }
+    });
+
+    it('should provide createToolValidator and safeParseContract helpers', () => {
+      const validator = createToolValidator('read-logs', inputSchema, outputSchema);
+      expect(validator.parseInput({ service: 'web', limit: 10 }).ok).toBe(true);
+      expect(validator.parseOutput({ lines: [] }).ok).toBe(true);
+      expect(safeParseContract(ApprovalDecisionSchema, { decision: 'reject' }).ok).toBe(true);
+    });
+  });
+});

@@ -1,3 +1,5 @@
+const path = require('node:path');
+
 module.exports = {
   root: true,
 
@@ -130,7 +132,7 @@ module.exports = {
         '@typescript-eslint/no-floating-promises': 'off',
         'import/no-extraneous-dependencies': [
           'error',
-          { devDependencies: true, packageDir: [__dirname] },
+          { devDependencies: true, packageDir: [__dirname, path.join(__dirname, 'apps/api')] },
         ],
       },
     },

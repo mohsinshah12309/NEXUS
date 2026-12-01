@@ -1,12 +1,11 @@
 /**
  * @nexus/api - Health Controller
- * Phase 2: Strict TypeScript Configuration
- * Demonstrates explicit return types, dependency injection, typed responses.
+ * Phase 7: Response validated against @nexus/contracts HealthResponse
  */
 
 import { Controller, Get, Inject } from '@nestjs/common';
 
-import type { HealthResponseDTO } from '@nexus/contracts';
+import { HealthResponse, type HealthResponseDTO } from '@nexus/contracts';
 
 import { HealthService } from './health.service';
 
@@ -16,6 +15,7 @@ export class HealthController {
 
   @Get()
   check(): Promise<HealthResponseDTO> {
-    return Promise.resolve(this.healthService.getHealth());
+    const payload = HealthResponse.parse(this.healthService.getHealth());
+    return Promise.resolve(payload);
   }
 }
