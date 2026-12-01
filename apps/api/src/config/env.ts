@@ -1,34 +1,71 @@
 /**
  * @nexus/api - Environment Validation
- * Phase 8: NestJS API Project Initialization
+ * Phase 9: Health Check & Environment Validation
+ *
+ * Enforces required configuration at startup and logs warnings for unset optional vars.
  */
 
 import { Logger } from '@nestjs/common';
 import { z } from 'zod';
 
-const optionalNonEmpty = z.preprocess(
-  (value: unknown): unknown =>
-    typeof value === 'string' && value.trim().length === 0 ? undefined : value,
-  z.string().min(1).optional()
-);
+const emptyToUndefined = (value: unknown): unknown =>
+  typeof value === 'string' && value.trim().length === 0 ? undefined : value;
+
+const requiredNonEmpty = (name: string): z.ZodType<string, z.ZodTypeDef, unknown> =>
+  z.preprocess(
+    emptyToUndefined,
+    z
+      .string({ required_error: `${name} is required` })
+      .trim()
+      .min(1, `${name} is required`)
+  );
+
+const optionalNonEmpty = z.preprocess(emptyToUndefined, z.string().trim().min(1).optional());
 
 export const ApiEnvSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
-  LOG_LEVEL: z.enum(['error', 'warn', 'info', 'debug']).default('info'),
-  CORS_ORIGINS: optionalNonEmpty,
-  MONGODB_URI: optionalNonEmpty,
-  DATABASE_URL: optionalNonEmpty,
-  JWT_SECRET: optionalNonEmpty,
+  MONGODB_URI: requiredNonEmpty('MONGODB_URI'),
+  DATABASE_URL: requiredNonEmpty('DATABASE_URL'),
+  JWT_SECRET: requiredNonEmpty('JWT_SECRET'),
   LLM_PROVIDER: z.preprocess(
-    (value: unknown): unknown =>
-      typeof value === 'string' && value.trim().length === 0 ? undefined : value,
-    z.enum(['ollama', 'groq', 'openai']).optional()
+    emptyToUndefined,
+    z.enum(['ollama', 'groq', 'openai'], {
+      required_error: 'LLM_PROVIDER is required (ollama, groq, or openai)',
+    })
   ),
-  TEMPORAL_ADDRESS: optionalNonEmpty,
+  TEMPORAL_ADDRESS: requiredNonEmpty('TEMPORAL_ADDRESS'),
+
+  NODE_ENV: z
+    .preprocess(emptyToUndefined, z.enum(['development', 'test', 'production']).optional())
+    .default('development'),
+  PORT: z
+    .preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(65535).optional())
+    .default(3000),
+  LOG_LEVEL: z
+    .preprocess(emptyToUndefined, z.enum(['error', 'warn', 'info', 'debug']).optional())
+    .default('info'),
+
+  CORS_ORIGINS: optionalNonEmpty,
+  MONGODB_DB_NAME: optionalNonEmpty,
+  OLLAMA_BASE_URL: optionalNonEmpty,
+  GROQ_API_KEY: optionalNonEmpty,
+  OPENAI_API_KEY: optionalNonEmpty,
 });
 
 export type ApiEnv = z.infer<typeof ApiEnvSchema>;
+
+export const REQUIRED_ENV_VARS = [
+  'MONGODB_URI',
+  'DATABASE_URL',
+  'JWT_SECRET',
+  'LLM_PROVIDER',
+  'TEMPORAL_ADDRESS',
+] as const;
+
+export const OPTIONAL_ENV_DEFAULTS = [
+  { key: 'PORT', defaultValue: '3000' },
+  { key: 'NODE_ENV', defaultValue: 'development' },
+  { key: 'LOG_LEVEL', defaultValue: 'info' },
+] as const;
 
 export const DEFAULT_CORS_ORIGINS: readonly string[] = [
   'https://nexus.vercel.app',
@@ -38,16 +75,9 @@ export const DEFAULT_CORS_ORIGINS: readonly string[] = [
   'http://127.0.0.1:3001',
 ];
 
-const UPCOMING_ENV_KEYS = [
-  'MONGODB_URI',
-  'DATABASE_URL',
-  'JWT_SECRET',
-  'LLM_PROVIDER',
-  'TEMPORAL_ADDRESS',
-] as const;
-
 /**
- * Validate startup environment variables using Zod and warn on unset optional integrations.
+ * Validate startup environment variables. Throws on missing/invalid required variables
+ * and logs warnings (never errors) for missing optional variables.
  */
 export function validateEnv(
   rawEnv: Readonly<Record<string, string | undefined>> = process.env,
@@ -55,16 +85,44 @@ export function validateEnv(
 ): ApiEnv {
   const parsed = ApiEnvSchema.safeParse(rawEnv);
   if (!parsed.success) {
-    const details = parsed.error.issues
+    const missingOrInvalid = parsed.error.issues
       .map((issue) => `${issue.path.join('.') || '<root>'}: ${issue.message}`)
       .join('; ');
-    throw new Error(`Invalid environment configuration: ${details}`);
+    throw new Error(
+      `Startup aborted — invalid or missing environment configuration: ${missingOrInvalid}`
+    );
   }
 
-  for (const key of UPCOMING_ENV_KEYS) {
-    if (parsed.data[key] === undefined) {
-      logger.warn(`Optional environment variable "${key}" is not set yet`);
+  for (const { key, defaultValue } of OPTIONAL_ENV_DEFAULTS) {
+    const rawValue = rawEnv[key];
+    if (rawValue === undefined || rawValue.trim().length === 0) {
+      logger.warn(
+        `Optional environment variable "${key}" is not set; using default "${defaultValue}"`
+      );
     }
+  }
+
+  if (parsed.data.JWT_SECRET.length < 32) {
+    if (parsed.data.NODE_ENV === 'production') {
+      throw new Error('Startup aborted — JWT_SECRET must be at least 32 characters in production');
+    }
+    logger.warn(
+      'JWT_SECRET is shorter than 32 characters; use a 32+ character secret in production'
+    );
+  }
+
+  if (parsed.data.LLM_PROVIDER === 'ollama' && parsed.data.OLLAMA_BASE_URL === undefined) {
+    logger.warn(
+      'Optional environment variable "OLLAMA_BASE_URL" is not set; using default "http://localhost:11434"'
+    );
+  }
+
+  if (parsed.data.LLM_PROVIDER === 'groq' && parsed.data.GROQ_API_KEY === undefined) {
+    logger.warn('LLM_PROVIDER is "groq" but GROQ_API_KEY is not set');
+  }
+
+  if (parsed.data.LLM_PROVIDER === 'openai' && parsed.data.OPENAI_API_KEY === undefined) {
+    logger.warn('LLM_PROVIDER is "openai" but OPENAI_API_KEY is not set');
   }
 
   return parsed.data;

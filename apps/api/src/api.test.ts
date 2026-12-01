@@ -12,27 +12,61 @@ import { registerApiShutdownHandlers } from './app';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { requestIdMiddleware, resolveRequestId } from './common/middleware/request-id.middleware';
-import { getAllowedCorsOrigins, validateEnv } from './config/env';
+import { REQUIRED_ENV_VARS, getAllowedCorsOrigins, validateEnv } from './config/env';
 
-describe('@nexus/api Phase 8 core components', () => {
+const BASE_REQUIRED_ENV: Readonly<Record<string, string>> = {
+  MONGODB_URI: 'mongodb://localhost:27017/nexus',
+  DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/nexus_relational',
+  JWT_SECRET: '0123456789abcdef0123456789abcdef',
+  LLM_PROVIDER: 'ollama',
+  TEMPORAL_ADDRESS: 'localhost:7233',
+};
+
+describe('@nexus/api core & Phase 9 env validation', () => {
   describe('validateEnv & CORS', () => {
-    it('should apply defaults and warn when optional infra vars are missing', () => {
+    it('should succeed with required vars, apply defaults, and log warnings for missing optional vars', () => {
       const warn = vi.fn();
-      const env = validateEnv({}, { warn });
+      const env = validateEnv(BASE_REQUIRED_ENV, { warn });
 
       expect(env.NODE_ENV).toBe('development');
       expect(env.PORT).toBe(3000);
       expect(env.LOG_LEVEL).toBe('info');
-      expect(warn).toHaveBeenCalledTimes(5);
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('Optional environment variable "PORT"')
+      );
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('Optional environment variable "NODE_ENV"')
+      );
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('Optional environment variable "LOG_LEVEL"')
+      );
     });
 
-    it('should reject invalid PORT or NODE_ENV values', () => {
+    it('should throw a clear error when any required environment variable is missing', () => {
       const warn = vi.fn();
-      expect(() => validateEnv({ PORT: 'not-a-number' }, { warn })).toThrow(
-        'Invalid environment configuration'
+      expect(() => validateEnv({}, { warn })).toThrow('Startup aborted');
+
+      for (const requiredKey of REQUIRED_ENV_VARS) {
+        const partial = { ...BASE_REQUIRED_ENV };
+        delete partial[requiredKey];
+        expect(() => validateEnv(partial, { warn })).toThrow(requiredKey);
+      }
+    });
+
+    it('should reject short JWT_SECRET in production and invalid PORT/NODE_ENV', () => {
+      const warn = vi.fn();
+      expect(() =>
+        validateEnv(
+          { ...BASE_REQUIRED_ENV, NODE_ENV: 'production', JWT_SECRET: 'too-short' },
+          { warn }
+        )
+      ).toThrow('at least 32 characters');
+
+      expect(() => validateEnv({ ...BASE_REQUIRED_ENV, PORT: 'not-a-number' }, { warn })).toThrow(
+        'invalid or missing environment configuration'
       );
-      expect(() => validateEnv({ NODE_ENV: 'staging' }, { warn })).toThrow(
-        'Invalid environment configuration'
+      expect(() => validateEnv({ ...BASE_REQUIRED_ENV, NODE_ENV: 'staging' }, { warn })).toThrow(
+        'invalid or missing environment configuration'
       );
     });
 

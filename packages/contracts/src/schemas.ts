@@ -198,11 +198,18 @@ export const EvaluationRunSchema = z.object({
 });
 
 // ── Health ──
+export const DependencyHealthSchema = z.object({
+  status: z.enum(['up', 'down', 'unconfigured']),
+  latencyMs: z.number().nonnegative(),
+  message: z.string(),
+});
+
 export const HealthResponse = z.object({
   status: z.enum(['ok', 'degraded', 'down']),
   service: z.string(),
   timestamp: z.string().datetime(),
   checks: z.record(z.boolean()),
+  dependencies: z.record(DependencyHealthSchema).optional(),
 });
 
 // ── Exported Types ──
@@ -223,4 +230,5 @@ export type ApprovalRequestDTO = z.infer<typeof ApprovalRequestSchema>;
 export type EvaluationCaseDTO = z.infer<typeof EvaluationCaseSchema>;
 export type EvaluationResultDTO = z.infer<typeof EvaluationResultSchema>;
 export type EvaluationRunDTO = z.infer<typeof EvaluationRunSchema>;
+export type DependencyHealthDTO = z.infer<typeof DependencyHealthSchema>;
 export type HealthResponseDTO = z.infer<typeof HealthResponse>;

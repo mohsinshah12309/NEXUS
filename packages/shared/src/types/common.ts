@@ -111,9 +111,18 @@ export interface JsonSchemaObject {
 export type TransitionResult<TState> =
   { readonly ok: true; readonly state: TState } | { readonly ok: false; readonly reason: string };
 
+export type DependencyStatus = 'up' | 'down' | 'unconfigured';
+
+export interface DependencyHealth {
+  readonly status: DependencyStatus;
+  readonly latencyMs: number;
+  readonly message: string;
+}
+
 export interface HealthStatus {
   readonly status: 'ok' | 'degraded' | 'down';
   readonly service: string;
   readonly timestamp: Date;
   readonly checks: Record<string, boolean>;
+  readonly dependencies?: Readonly<Record<string, DependencyHealth>>;
 }
