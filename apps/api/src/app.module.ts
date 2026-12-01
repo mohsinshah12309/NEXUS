@@ -1,15 +1,32 @@
 /**
- * @nexus/api - App Module
- * Phase 2: Strict TypeScript Configuration
+ * @nexus/api - Root Application Module
+ * Phase 8: NestJS API Project Initialization
  */
 
 import { Module } from '@nestjs/common';
 
 import { HealthController } from './health.controller';
 import { HealthService } from './health.service';
+import { AgentsModule } from './modules/agents/agents.module';
+import { AuditModule } from './modules/audit/audit.module';
+import { AuthModule } from './modules/auth/auth.module';
+import { EvaluationsModule } from './modules/evaluations/evaluations.module';
+import { ExecutionsModule } from './modules/executions/executions.module';
+import { OrganizationsModule } from './modules/organizations/organizations.module';
+import { UsersModule } from './modules/users/users.module';
+import { WorkflowsModule } from './modules/workflows/workflows.module';
 
 @Module({
-  imports: [],
+  imports: [
+    AuthModule,
+    OrganizationsModule,
+    UsersModule,
+    AgentsModule,
+    WorkflowsModule,
+    ExecutionsModule,
+    EvaluationsModule,
+    AuditModule,
+  ],
   controllers: [HealthController],
   providers: [HealthService],
 })

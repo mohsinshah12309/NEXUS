@@ -1,41 +1,35 @@
 /**
  * @nexus/api - Main Entry Point
- * Phase 2: Strict TypeScript Configuration
- * Demonstrates explicit return types, no `any`, typed contracts.
+ * Phase 8: NestJS API Project Initialization
  */
 
-import { ValidationPipe } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
+import 'reflect-metadata';
+import path from 'node:path';
 
-import { AppModule } from './app.module';
+import { Logger } from '@nestjs/common';
+import { config as loadEnv } from 'dotenv';
+
+import { createApiApp, registerApiShutdownHandlers } from './app';
+import { validateEnv } from './config/env';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule);
+  const logger = new Logger('Bootstrap');
 
-  // Global validation pipe using Zod-compatible schemas
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-      transformOptions: {
-        enableImplicitConversion: true,
-      },
-    })
-  );
+  loadEnv({ path: path.resolve(process.cwd(), '.env') });
+  loadEnv({ path: path.resolve(process.cwd(), '../../.env') });
 
-  // Global prefix
-  app.setGlobalPrefix('api/v1');
+  const env = validateEnv(process.env, logger);
+  const app = await createApiApp(env);
 
-  const port = process.env.PORT ?? 3000;
-  await app.listen(port);
+  registerApiShutdownHandlers(app, logger, true);
 
-  // eslint-disable-next-line no-console
-  console.log(`🚀 NEXUS API running on http://localhost:${port}`);
+  await app.listen(env.PORT);
+  logger.log(`NEXUS API listening on http://localhost:${env.PORT}`);
+  logger.log(`Swagger UI available at http://localhost:${env.PORT}/docs`);
 }
 
-bootstrap().catch((error: Error): void => {
-  // eslint-disable-next-line no-console
-  console.error('Failed to start NEXUS API:', error.message);
+bootstrap().catch((error: unknown): void => {
+  const message = error instanceof Error ? error.message : String(error);
+  console.error('Failed to start NEXUS API:', message);
   process.exit(1);
 });

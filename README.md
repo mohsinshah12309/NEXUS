@@ -123,7 +123,7 @@ NEXUS/
 
 ## 65 Implementation Phases
 
-The project is organized into 65 detailed phases across 9 tiers (currently completed through **Phase 7**):
+The project is organized into 65 detailed phases across 9 tiers (currently completed through **Phase 8**):
 
 1. **Foundation & Infrastructure** (Phases 1-7)
 2. **Backend Core & Durable Execution** (Phases 8-13)
@@ -179,8 +179,9 @@ npx tsx scripts/verify-postgres.ts
 # 7. Run API and Frontend in development mode
 npm run dev
 # Or run individually:
-npm run dev:api
+npm run dev:api        # or: cd apps/api && npm run start:dev
 npm run dev:web
+# API Health: http://localhost:3000/health | Swagger UI: http://localhost:3000/docs
 ```
 
 > **Note:** Local Docker services expose PostgreSQL (`5432` with `nexus_relational` & `nexus_temporal`), Temporal (`7233`), Temporal UI (`8080`), Redis (`6379`), MongoDB (`27017`), and optional Ollama (`11434`, `--profile llm`).

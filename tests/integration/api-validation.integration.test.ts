@@ -1,5 +1,7 @@
 import 'reflect-metadata';
 import type { AddressInfo } from 'node:net';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { BadRequestException } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
@@ -12,14 +14,24 @@ import {
   validateRequest,
 } from '@nexus/contracts';
 
-import { AppModule } from '../../apps/api/dist/app.module';
-import { ZodValidationPipe } from '../../apps/api/dist/common/zod-validation.pipe';
+import type * as AppModuleFile from '../../apps/api/src/app.module';
+import type * as ZodPipeModuleFile from '../../apps/api/src/common/zod-validation.pipe';
 
 describe('NestJS API Zod validation integration', () => {
   let baseUrl = '';
   let closeApp: (() => Promise<void>) | undefined;
 
   beforeAll(async () => {
+    const appModuleUrl = pathToFileURL(
+      path.resolve(process.cwd(), 'apps/api/dist/app.module.js')
+    ).href;
+    const pipeUrl = pathToFileURL(
+      path.resolve(process.cwd(), 'apps/api/dist/common/zod-validation.pipe.js')
+    ).href;
+
+    const { AppModule } = (await import(appModuleUrl)) as typeof AppModuleFile;
+    const { ZodValidationPipe } = (await import(pipeUrl)) as typeof ZodPipeModuleFile;
+
     const app = await NestFactory.create(AppModule, { logger: false });
     app.setGlobalPrefix('api/v1');
 

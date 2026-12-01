@@ -1,0 +1,182 @@
+import {
+  type ArgumentsHost,
+  BadRequestException,
+  type CallHandler,
+  type ExecutionContext,
+  type INestApplication,
+} from '@nestjs/common';
+import { of, throwError } from 'rxjs';
+import { describe, expect, it, vi } from 'vitest';
+
+import { registerApiShutdownHandlers } from './app';
+import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
+import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
+import { requestIdMiddleware, resolveRequestId } from './common/middleware/request-id.middleware';
+import { getAllowedCorsOrigins, validateEnv } from './config/env';
+
+describe('@nexus/api Phase 8 core components', () => {
+  describe('validateEnv & CORS', () => {
+    it('should apply defaults and warn when optional infra vars are missing', () => {
+      const warn = vi.fn();
+      const env = validateEnv({}, { warn });
+
+      expect(env.NODE_ENV).toBe('development');
+      expect(env.PORT).toBe(3000);
+      expect(env.LOG_LEVEL).toBe('info');
+      expect(warn).toHaveBeenCalledTimes(5);
+    });
+
+    it('should reject invalid PORT or NODE_ENV values', () => {
+      const warn = vi.fn();
+      expect(() => validateEnv({ PORT: 'not-a-number' }, { warn })).toThrow(
+        'Invalid environment configuration'
+      );
+      expect(() => validateEnv({ NODE_ENV: 'staging' }, { warn })).toThrow(
+        'Invalid environment configuration'
+      );
+    });
+
+    it('should include https://nexus.vercel.app, localhost, and custom CORS_ORIGINS', () => {
+      const origins = getAllowedCorsOrigins('https://admin.nexus.dev, http://localhost:4000');
+      expect(origins).toContain('https://nexus.vercel.app');
+      expect(origins).toContain('http://localhost:3000');
+      expect(origins).toContain('https://admin.nexus.dev');
+      expect(origins).toContain('http://localhost:4000');
+    });
+  });
+
+  describe('requestIdMiddleware', () => {
+    it('should reuse valid X-Request-Id header and echo it on response', () => {
+      const req: { headers: Record<string, string>; requestId?: string } = {
+        headers: { 'x-request-id': 'req-12345' },
+      };
+      const setHeader = vi.fn();
+      const next = vi.fn();
+
+      requestIdMiddleware(req, { setHeader }, next);
+
+      expect(req.requestId).toBe('req-12345');
+      expect(setHeader).toHaveBeenCalledWith('X-Request-Id', 'req-12345');
+      expect(next).toHaveBeenCalledTimes(1);
+    });
+
+    it('should generate a UUID when X-Request-Id is missing or blank', () => {
+      const id = resolveRequestId({ 'x-request-id': '   ' });
+      expect(id).toMatch(/^[0-9a-f-]{36}$/i);
+    });
+  });
+
+  describe('GlobalExceptionFilter', () => {
+    function createMockHost(requestId = 'req-err-1'): {
+      host: ArgumentsHost;
+      status: ReturnType<typeof vi.fn>;
+      json: ReturnType<typeof vi.fn>;
+    } {
+      const json = vi.fn();
+      const status = vi.fn().mockReturnValue({ json });
+      const host = {
+        switchToHttp: (): {
+          getRequest: () => { method: string; url: string; requestId: string };
+          getResponse: () => { status: typeof status; json: typeof json };
+        } => ({
+          getRequest: (): { method: string; url: string; requestId: string } => ({
+            method: 'GET',
+            url: '/api/v1/test',
+            requestId,
+          }),
+          getResponse: (): { status: typeof status; json: typeof json } => ({ status, json }),
+        }),
+      } as unknown as ArgumentsHost;
+
+      return { host, status, json };
+    }
+
+    it('should preserve structured validation error envelopes on HttpException', () => {
+      const filter = new GlobalExceptionFilter();
+      const { host, status, json } = createMockHost('req-400');
+
+      filter.catch(
+        new BadRequestException({
+          status: 'error',
+          message: 'Validation failed',
+          code: 'VALIDATION_ERROR',
+          details: [{ path: 'name', message: 'Required', code: 'too_small' }],
+        }),
+        host
+      );
+
+      expect(status).toHaveBeenCalledWith(400);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: 'error',
+          message: 'Validation failed',
+          code: 'VALIDATION_ERROR',
+          requestId: 'req-400',
+        })
+      );
+    });
+
+    it('should mask internal error stack traces behind HTTP 500', () => {
+      const filter = new GlobalExceptionFilter();
+      const { host, status, json } = createMockHost('req-500');
+
+      filter.catch(new Error('Sensitive database connection string leak'), host);
+
+      expect(status).toHaveBeenCalledWith(500);
+      expect(json).toHaveBeenCalledWith({
+        status: 'error',
+        message: 'Internal server error',
+        code: 'INTERNAL_SERVER_ERROR',
+        requestId: 'req-500',
+      });
+    });
+  });
+
+  describe('LoggingInterceptor', () => {
+    it('should pass through observable values and handle error streams', async () => {
+      const interceptor = new LoggingInterceptor();
+      const context = {
+        switchToHttp: (): {
+          getRequest: () => { method: string; url: string; requestId: string };
+          getResponse: () => { statusCode: number };
+        } => ({
+          getRequest: (): { method: string; url: string; requestId: string } => ({
+            method: 'GET',
+            url: '/health',
+            requestId: 'req-log-1',
+          }),
+          getResponse: (): { statusCode: number } => ({ statusCode: 200 }),
+        }),
+      } as unknown as ExecutionContext;
+
+      const okHandler: CallHandler = { handle: () => of({ ok: true }) };
+      await expect(
+        new Promise((resolve) => {
+          interceptor.intercept(context, okHandler).subscribe(resolve);
+        })
+      ).resolves.toEqual({ ok: true });
+
+      const errHandler: CallHandler = { handle: () => throwError(() => new Error('boom')) };
+      await expect(
+        new Promise((_resolve, reject) => {
+          interceptor.intercept(context, errHandler).subscribe({ error: reject });
+        })
+      ).rejects.toThrow('boom');
+    });
+  });
+
+  describe('registerApiShutdownHandlers', () => {
+    it('should close the NestJS application once on SIGTERM and clean up listeners', async () => {
+      const close = vi.fn().mockResolvedValue(undefined);
+      const fakeApp = { close } as unknown as INestApplication;
+      const logger = { log: vi.fn(), error: vi.fn() };
+
+      const cleanup = registerApiShutdownHandlers(fakeApp, logger, false);
+      process.emit('SIGTERM', 'SIGTERM');
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(close).toHaveBeenCalledTimes(1);
+      cleanup();
+    });
+  });
+});
