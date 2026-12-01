@@ -11,8 +11,16 @@ import type {
   EvaluationRunStatus,
   ExecutionStatus,
   ModelProvider,
+  RoleName,
   ToolRiskLevel,
 } from '@nexus/shared';
+
+const ROLE_NAMES = [
+  'admin',
+  'developer',
+  'viewer',
+  'approver',
+] as const satisfies readonly RoleName[];
 
 const MODEL_PROVIDERS = ['ollama', 'groq', 'openai'] as const satisfies readonly ModelProvider[];
 const AGENT_STATUSES = ['draft', 'staging', 'production'] as const satisfies readonly AgentStatus[];
@@ -212,6 +220,55 @@ export const HealthResponse = z.object({
   dependencies: z.record(DependencyHealthSchema).optional(),
 });
 
+// ── Auth Schemas ──
+export const RegisterRequest = z
+  .object({
+    email: z.string().trim().toLowerCase().email().max(255),
+    password: z.string().min(8).max(128),
+    organizationName: z.string().trim().min(2).max(100).optional(),
+    organizationId: UUIDSchema.optional(),
+  })
+  .refine((data) => !(data.organizationName !== undefined && data.organizationId !== undefined), {
+    message: 'Specify either organizationName or organizationId, not both',
+    path: ['organizationId'],
+  });
+
+export const LoginRequest = z.object({
+  email: z.string().trim().toLowerCase().email().max(255),
+  password: z.string().min(1).max(128),
+  organizationId: UUIDSchema.optional(),
+});
+
+export const RefreshTokenRequest = z.object({
+  refreshToken: NonEmptyString,
+});
+
+export const LogoutRequest = z.object({
+  refreshToken: NonEmptyString.optional(),
+});
+
+export const AuthUserResponse = z.object({
+  id: UUIDSchema,
+  organizationId: UUIDSchema,
+  email: z.string().email(),
+  role: z.enum(ROLE_NAMES),
+  createdAt: z.string().datetime(),
+});
+
+export const AuthTokenResponse = z.object({
+  accessToken: NonEmptyString,
+  refreshToken: NonEmptyString,
+  tokenType: z.literal('Bearer'),
+  expiresIn: z.number().int().positive(),
+  refreshExpiresIn: z.number().int().positive(),
+  user: AuthUserResponse,
+});
+
+export const LogoutResponse = z.object({
+  status: z.literal('ok'),
+  revokedCount: z.number().int().nonnegative(),
+});
+
 // ── Exported Types ──
 export type ZodValidationIssueDTO = z.infer<typeof ZodValidationIssueSchema>;
 export type ApiErrorResponseDTO = z.infer<typeof ApiErrorResponseSchema>;
@@ -232,3 +289,10 @@ export type EvaluationResultDTO = z.infer<typeof EvaluationResultSchema>;
 export type EvaluationRunDTO = z.infer<typeof EvaluationRunSchema>;
 export type DependencyHealthDTO = z.infer<typeof DependencyHealthSchema>;
 export type HealthResponseDTO = z.infer<typeof HealthResponse>;
+export type RegisterRequestDTO = z.infer<typeof RegisterRequest>;
+export type LoginRequestDTO = z.infer<typeof LoginRequest>;
+export type RefreshTokenRequestDTO = z.infer<typeof RefreshTokenRequest>;
+export type LogoutRequestDTO = z.infer<typeof LogoutRequest>;
+export type AuthUserResponseDTO = z.infer<typeof AuthUserResponse>;
+export type AuthTokenResponseDTO = z.infer<typeof AuthTokenResponse>;
+export type LogoutResponseDTO = z.infer<typeof LogoutResponse>;

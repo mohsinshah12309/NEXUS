@@ -5,6 +5,7 @@
 
 import { Module } from '@nestjs/common';
 
+import { DatabaseModule } from './database/database.module';
 import { HealthController } from './health.controller';
 import { HealthService } from './health.service';
 import { AgentsModule } from './modules/agents/agents.module';
@@ -18,6 +19,7 @@ import { WorkflowsModule } from './modules/workflows/workflows.module';
 
 @Module({
   imports: [
+    DatabaseModule,
     AuthModule,
     OrganizationsModule,
     UsersModule,

@@ -5,6 +5,8 @@ import {
   AgentResponse,
   ApprovalDecisionSchema,
   ApprovalRequestSchema,
+  AuthTokenResponse,
+  AuthUserResponse,
   CreateAgentRequest,
   CreateExecutionRequest,
   CreateWorkflowRequest,
@@ -13,6 +15,11 @@ import {
   EvaluationRunSchema,
   ExecutionResponse,
   HealthResponse,
+  LoginRequest,
+  LogoutRequest,
+  LogoutResponse,
+  RefreshTokenRequest,
+  RegisterRequest,
   UpdateAgentRequest,
   WorkflowResponse,
   createToolValidator,
@@ -278,6 +285,67 @@ describe('@nexus/contracts Zod validation', () => {
       expect(validator.parseInput({ service: 'web', limit: 10 }).ok).toBe(true);
       expect(validator.parseOutput({ lines: [] }).ok).toBe(true);
       expect(safeParseContract(ApprovalDecisionSchema, { decision: 'reject' }).ok).toBe(true);
+    });
+  });
+
+  describe('Auth schemas', () => {
+    it('should normalize emails and validate RegisterRequest, LoginRequest, RefreshTokenRequest, and LogoutRequest', () => {
+      const register = RegisterRequest.parse({
+        email: '  Admin@Nexus.DEV ',
+        password: 'StrongPassword!123',
+        organizationName: 'Acme Ops',
+      });
+      expect(register.email).toBe('admin@nexus.dev');
+
+      expect(
+        RegisterRequest.safeParse({
+          email: 'user@nexus.dev',
+          password: 'short',
+        }).success
+      ).toBe(false);
+
+      expect(
+        RegisterRequest.safeParse({
+          email: 'user@nexus.dev',
+          password: 'StrongPassword!123',
+          organizationName: 'Acme',
+          organizationId: ORG_ID,
+        }).success
+      ).toBe(false);
+
+      expect(
+        LoginRequest.parse({
+          email: ' DEV@nexus.dev ',
+          password: 'StrongPassword!123',
+        }).email
+      ).toBe('dev@nexus.dev');
+
+      expect(RefreshTokenRequest.safeParse({ refreshToken: 'tok-1' }).success).toBe(true);
+      expect(RefreshTokenRequest.safeParse({ refreshToken: '' }).success).toBe(false);
+      expect(LogoutRequest.safeParse({}).success).toBe(true);
+    });
+
+    it('should validate AuthUserResponse, AuthTokenResponse, and LogoutResponse', () => {
+      const user = AuthUserResponse.parse({
+        id: USER_ID,
+        organizationId: ORG_ID,
+        email: 'admin@nexus.dev',
+        role: 'admin',
+        createdAt: NOW_ISO,
+      });
+
+      expect(
+        AuthTokenResponse.safeParse({
+          accessToken: 'access-jwt',
+          refreshToken: 'refresh-jwt',
+          tokenType: 'Bearer',
+          expiresIn: 900,
+          refreshExpiresIn: 604800,
+          user,
+        }).success
+      ).toBe(true);
+
+      expect(LogoutResponse.safeParse({ status: 'ok', revokedCount: 1 }).success).toBe(true);
     });
   });
 });

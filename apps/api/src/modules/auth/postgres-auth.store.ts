@@ -1,0 +1,279 @@
+/**
+ * @nexus/api - PostgreSQL Auth Store (Drizzle ORM)
+ * Phase 10: Authentication & JWT Module
+ */
+
+import { ConflictException, Injectable } from '@nestjs/common';
+import { and, eq, isNull } from 'drizzle-orm';
+
+import { organizations, refreshTokens, users } from '@nexus/shared';
+
+import { DatabaseService } from '../../database/database.service';
+
+import {
+  type AuthOrganizationRecord,
+  type AuthRefreshTokenRecord,
+  AuthStore,
+  type AuthUserRecord,
+  type CreateOrgWithAdminInput,
+  type CreateUserInput,
+  type InsertRefreshTokenInput,
+  type RotateRefreshTokenInput,
+} from './auth.store';
+
+const USER_SELECT_COLUMNS = {
+  id: users.id,
+  organizationId: users.organizationId,
+  email: users.email,
+  passwordHash: users.passwordHash,
+  role: users.role,
+  createdAt: users.createdAt,
+  updatedAt: users.updatedAt,
+  deletedAt: users.deletedAt,
+} as const;
+
+const REFRESH_TOKEN_SELECT_COLUMNS = {
+  id: refreshTokens.id,
+  userId: refreshTokens.userId,
+  organizationId: refreshTokens.organizationId,
+  tokenFamily: refreshTokens.tokenFamily,
+  tokenHash: refreshTokens.tokenHash,
+  expiresAt: refreshTokens.expiresAt,
+  revokedAt: refreshTokens.revokedAt,
+  replacedByTokenId: refreshTokens.replacedByTokenId,
+  createdAt: refreshTokens.createdAt,
+} as const;
+
+function isUniqueViolationError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) {
+    return false;
+  }
+
+  const record = error as { readonly code?: unknown; readonly cause?: unknown };
+  if (record.code === '23505') {
+    return true;
+  }
+
+  if (typeof record.cause === 'object' && record.cause !== null) {
+    return (record.cause as { readonly code?: unknown }).code === '23505';
+  }
+
+  return false;
+}
+
+@Injectable()
+export class PostgresAuthStore extends AuthStore {
+  constructor(private readonly databaseService: DatabaseService) {
+    super();
+  }
+
+  async findOrganizationById(organizationId: string): Promise<AuthOrganizationRecord | undefined> {
+    const db = this.databaseService.getDb();
+    const rows = await db
+      .select({
+        id: organizations.id,
+        name: organizations.name,
+        slug: organizations.slug,
+      })
+      .from(organizations)
+      .where(eq(organizations.id, organizationId))
+      .limit(1);
+
+    return rows[0];
+  }
+
+  async createOrganizationWithAdminUser(input: CreateOrgWithAdminInput): Promise<AuthUserRecord> {
+    const db = this.databaseService.getDb();
+
+    try {
+      return await db.transaction(async (tx) => {
+        const [org] = await tx
+          .insert(organizations)
+          .values({
+            name: input.organizationName,
+            slug: input.organizationSlug,
+            plan: 'free',
+          })
+          .returning({
+            id: organizations.id,
+          });
+
+        if (org === undefined) {
+          throw new Error('Failed to create organization record');
+        }
+
+        const [createdUser] = await tx
+          .insert(users)
+          .values({
+            organizationId: org.id,
+            email: input.email,
+            passwordHash: input.passwordHash,
+            role: 'admin',
+          })
+          .returning(USER_SELECT_COLUMNS);
+
+        if (createdUser === undefined) {
+          throw new Error('Failed to create user record');
+        }
+
+        return createdUser;
+      });
+    } catch (error: unknown) {
+      if (isUniqueViolationError(error)) {
+        throw new ConflictException('Email or organization slug is already registered');
+      }
+      throw error;
+    }
+  }
+
+  async createUser(input: CreateUserInput): Promise<AuthUserRecord> {
+    const db = this.databaseService.getDb();
+
+    try {
+      const [createdUser] = await db
+        .insert(users)
+        .values({
+          organizationId: input.organizationId,
+          email: input.email,
+          passwordHash: input.passwordHash,
+          role: input.role,
+        })
+        .returning(USER_SELECT_COLUMNS);
+
+      if (createdUser === undefined) {
+        throw new Error('Failed to create user record');
+      }
+
+      return createdUser;
+    } catch (error: unknown) {
+      if (isUniqueViolationError(error)) {
+        throw new ConflictException(
+          'An account with this email already exists in this organization'
+        );
+      }
+      throw error;
+    }
+  }
+
+  async findUserById(userId: string): Promise<AuthUserRecord | undefined> {
+    const db = this.databaseService.getDb();
+    const rows = await db
+      .select(USER_SELECT_COLUMNS)
+      .from(users)
+      .where(and(eq(users.id, userId), isNull(users.deletedAt)))
+      .limit(1);
+
+    return rows[0];
+  }
+
+  async findActiveUsersByEmail(
+    email: string,
+    organizationId?: string
+  ): Promise<readonly AuthUserRecord[]> {
+    const db = this.databaseService.getDb();
+    const predicate =
+      organizationId !== undefined
+        ? and(
+            eq(users.email, email),
+            eq(users.organizationId, organizationId),
+            isNull(users.deletedAt)
+          )
+        : and(eq(users.email, email), isNull(users.deletedAt));
+
+    return db.select(USER_SELECT_COLUMNS).from(users).where(predicate);
+  }
+
+  async insertRefreshToken(input: InsertRefreshTokenInput): Promise<AuthRefreshTokenRecord> {
+    const db = this.databaseService.getDb();
+    const [created] = await db
+      .insert(refreshTokens)
+      .values({
+        userId: input.userId,
+        organizationId: input.organizationId,
+        tokenFamily: input.tokenFamily,
+        tokenHash: input.tokenHash,
+        expiresAt: input.expiresAt,
+      })
+      .returning(REFRESH_TOKEN_SELECT_COLUMNS);
+
+    if (created === undefined) {
+      throw new Error('Failed to persist refresh token');
+    }
+
+    return created;
+  }
+
+  async findRefreshTokenByHash(tokenHash: string): Promise<AuthRefreshTokenRecord | undefined> {
+    const db = this.databaseService.getDb();
+    const rows = await db
+      .select(REFRESH_TOKEN_SELECT_COLUMNS)
+      .from(refreshTokens)
+      .where(eq(refreshTokens.tokenHash, tokenHash))
+      .limit(1);
+
+    return rows[0];
+  }
+
+  async rotateRefreshToken(
+    input: RotateRefreshTokenInput
+  ): Promise<AuthRefreshTokenRecord | undefined> {
+    const db = this.databaseService.getDb();
+
+    return db.transaction(async (tx) => {
+      const revokedAt = new Date();
+      const [revokedRow] = await tx
+        .update(refreshTokens)
+        .set({ revokedAt })
+        .where(and(eq(refreshTokens.id, input.existingTokenId), isNull(refreshTokens.revokedAt)))
+        .returning({ id: refreshTokens.id });
+
+      if (revokedRow === undefined) {
+        return undefined;
+      }
+
+      const [nextToken] = await tx
+        .insert(refreshTokens)
+        .values({
+          userId: input.userId,
+          organizationId: input.organizationId,
+          tokenFamily: input.tokenFamily,
+          tokenHash: input.newTokenHash,
+          expiresAt: input.newExpiresAt,
+        })
+        .returning(REFRESH_TOKEN_SELECT_COLUMNS);
+
+      if (nextToken === undefined) {
+        throw new Error('Failed to issue rotated refresh token');
+      }
+
+      await tx
+        .update(refreshTokens)
+        .set({ replacedByTokenId: nextToken.id })
+        .where(eq(refreshTokens.id, input.existingTokenId));
+
+      return nextToken;
+    });
+  }
+
+  async revokeRefreshTokenFamily(tokenFamily: string): Promise<number> {
+    const db = this.databaseService.getDb();
+    const rows = await db
+      .update(refreshTokens)
+      .set({ revokedAt: new Date() })
+      .where(and(eq(refreshTokens.tokenFamily, tokenFamily), isNull(refreshTokens.revokedAt)))
+      .returning({ id: refreshTokens.id });
+
+    return rows.length;
+  }
+
+  async revokeAllUserRefreshTokens(userId: string): Promise<number> {
+    const db = this.databaseService.getDb();
+    const rows = await db
+      .update(refreshTokens)
+      .set({ revokedAt: new Date() })
+      .where(and(eq(refreshTokens.userId, userId), isNull(refreshTokens.revokedAt)))
+      .returning({ id: refreshTokens.id });
+
+    return rows.length;
+  }
+}

@@ -6,6 +6,7 @@
 export type OrganizationId = string & { readonly __brand: 'OrganizationId' };
 export type UserId = string & { readonly __brand: 'UserId' };
 export type RoleId = string & { readonly __brand: 'RoleId' };
+export type RefreshTokenId = string & { readonly __brand: 'RefreshTokenId' };
 export type AgentId = string & { readonly __brand: 'AgentId' };
 export type AgentVersionId = string & { readonly __brand: 'AgentVersionId' };
 export type ToolId = string & { readonly __brand: 'ToolId' };
@@ -36,6 +37,10 @@ export function asUserId(id: string): UserId {
 
 export function asRoleId(id: string): RoleId {
   return requireNonEmptyId(id, 'RoleId') as RoleId;
+}
+
+export function asRefreshTokenId(id: string): RefreshTokenId {
+  return requireNonEmptyId(id, 'RefreshTokenId') as RefreshTokenId;
 }
 
 export function asAgentId(id: string): AgentId {

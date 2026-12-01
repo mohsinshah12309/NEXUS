@@ -164,12 +164,37 @@ export const workflowVersions = pgTable(
   })
 );
 
+export const refreshTokens = pgTable(
+  'refresh_tokens',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    tokenFamily: uuid('token_family').notNull(),
+    tokenHash: text('token_hash').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    replacedByTokenId: uuid('replaced_by_token_id'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    tokenHashUniqueIdx: uniqueIndex('idx_pg_refresh_token_hash_unique').on(table.tokenHash),
+    userIdx: index('idx_pg_refresh_token_user').on(table.userId),
+    familyIdx: index('idx_pg_refresh_token_family').on(table.tokenFamily),
+  })
+);
+
 export const relationalSchema = {
   organizations,
   users,
   roles,
   agentVersions,
   workflowVersions,
+  refreshTokens,
 } as const;
 
 export type OrganizationRow = typeof organizations.$inferSelect;
@@ -186,3 +211,6 @@ export type NewAgentVersionRow = typeof agentVersions.$inferInsert;
 
 export type WorkflowVersionRow = typeof workflowVersions.$inferSelect;
 export type NewWorkflowVersionRow = typeof workflowVersions.$inferInsert;
+
+export type RefreshTokenRow = typeof refreshTokens.$inferSelect;
+export type NewRefreshTokenRow = typeof refreshTokens.$inferInsert;

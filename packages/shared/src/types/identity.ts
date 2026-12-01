@@ -3,7 +3,7 @@
  * Phase 6: Shared TypeScript Types Package
  */
 
-import type { OrganizationId, RoleId, UserId } from './common';
+import type { OrganizationId, RefreshTokenId, RoleId, UserId } from './common';
 
 export type OrganizationPlan = 'free' | 'starter' | 'professional' | 'enterprise';
 
@@ -48,6 +48,37 @@ export interface Role {
   readonly isSystem: boolean;
   readonly createdAt: Date;
   readonly updatedAt: Date;
+}
+
+export interface AuthenticatedUser {
+  readonly userId: UserId;
+  readonly organizationId: OrganizationId;
+  readonly email: string;
+  readonly role: RoleName;
+}
+
+export type JwtTokenType = 'access' | 'refresh';
+
+export interface AuthTokenPayload {
+  readonly sub: UserId;
+  readonly orgId: OrganizationId;
+  readonly email: string;
+  readonly role: RoleName;
+  readonly type: JwtTokenType;
+  readonly jti: string;
+  readonly familyId?: string;
+}
+
+export interface RefreshTokenRecord {
+  readonly id: RefreshTokenId;
+  readonly userId: UserId;
+  readonly organizationId: OrganizationId;
+  readonly tokenFamily: string;
+  readonly tokenHash: string;
+  readonly expiresAt: Date;
+  readonly revokedAt?: Date;
+  readonly replacedByTokenId?: RefreshTokenId;
+  readonly createdAt: Date;
 }
 
 export const ROLE_DEFAULT_PERMISSIONS: Readonly<Record<RoleName, readonly Permission[]>> = {
