@@ -57,6 +57,9 @@ describe.runIf(hasLivePostgresUri)('PostgreSQL live integration', () => {
       'role_permissions',
       'user_roles',
       'audit_logs',
+      'agents',
+      'agent_tool_permissions',
+      'agent_credentials',
     ]) {
       expect(tableNames.has(expectedTable)).toBe(true);
     }

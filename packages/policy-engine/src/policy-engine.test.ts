@@ -60,4 +60,43 @@ describe('@nexus/policy-engine cross-tenant isolation', () => {
       expect(decision.reason).toContain('Cross-tenant access denied');
     }
   });
+
+  it('should enforce least-privilege tool boundaries, reject impersonation, and reject admin scopes for agents', () => {
+    const allowed = engine.evaluateAgentToolAccess({
+      agentId: agentA,
+      organizationId: orgA,
+      actorAgentId: agentA,
+      toolName: 'read-logs',
+      toolPermissions: ['read-logs', 'read-runbooks'],
+    });
+    expect(allowed.allowed).toBe(true);
+
+    const outsideTool = engine.evaluateAgentToolAccess({
+      agentId: agentA,
+      organizationId: orgA,
+      actorAgentId: agentA,
+      toolName: 'restart-service',
+      toolPermissions: ['read-logs'],
+    });
+    expect(outsideTool.allowed).toBe(false);
+
+    const impersonation = engine.evaluateAgentToolAccess({
+      agentId: agentA,
+      organizationId: orgA,
+      actorAgentId: '44444444-4444-4444-8444-444444444444',
+      toolName: 'read-logs',
+      toolPermissions: ['read-logs'],
+    });
+    expect(impersonation.allowed).toBe(false);
+    if (!impersonation.allowed) {
+      expect(impersonation.reason).toContain('impersonation');
+    }
+
+    expect(engine.assertValidAgentScopes(['executions:write', 'executions:read']).allowed).toBe(
+      true
+    );
+    expect(engine.assertValidAgentScopes(['admin']).allowed).toBe(false);
+    expect(engine.assertValidAgentScopes(['settings:write']).allowed).toBe(false);
+    expect(engine.assertValidAgentScopes(['executions:approve']).allowed).toBe(false);
+  });
 });

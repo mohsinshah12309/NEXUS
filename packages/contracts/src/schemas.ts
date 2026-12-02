@@ -169,6 +169,7 @@ export const WorkflowResponse = z.object({
 export const CreateExecutionRequest = z.object({
   workflowVersionId: UUIDSchema,
   input: z.record(z.string(), z.unknown()).default({}),
+  agentId: UUIDSchema.optional(),
 });
 
 export const ExecutionResponse = z.object({
@@ -416,6 +417,57 @@ export const ApproveExecutionRequest = z.object({
   comment: z.string().max(1000).optional(),
 });
 
+// ── Agent Identity, Tool Permissions & Credentials Schemas ──
+export const UpdateAgentToolPermissionsRequest = z.object({
+  toolPermissions: z.array(NonEmptyString).max(100),
+});
+
+export const AgentToolPermissionResponse = z.object({
+  id: UUIDSchema,
+  agentId: UUIDSchema,
+  organizationId: UUIDSchema,
+  toolName: NonEmptyString,
+  allowed: z.boolean(),
+  grantedBy: UUIDSchema,
+  grantedAt: z.string().datetime(),
+});
+
+export const CreateAgentCredentialRequest = z.object({
+  scopes: z.array(NonEmptyString).min(1).max(20),
+  ttlSeconds: z.number().int().min(60).max(86400).default(3600),
+});
+
+export const AgentCredentialResponse = z.object({
+  id: UUIDSchema,
+  agentId: UUIDSchema,
+  organizationId: UUIDSchema,
+  scopes: z.array(NonEmptyString),
+  expiresAt: z.string().datetime(),
+  revokedAt: z.string().datetime().optional(),
+  createdBy: UUIDSchema,
+  createdAt: z.string().datetime(),
+});
+
+export const AgentCredentialCreatedResponse = AgentCredentialResponse.extend({
+  token: NonEmptyString,
+  tokenType: z.literal('Bearer'),
+  expiresIn: z.number().int().positive(),
+});
+
+export const AgentToolCheckRequest = z.object({
+  toolName: NonEmptyString,
+  targetAgentId: UUIDSchema.optional(),
+});
+
+export const AgentToolCheckResponse = z.object({
+  allowed: z.boolean(),
+  agentId: UUIDSchema,
+  organizationId: UUIDSchema,
+  toolName: NonEmptyString,
+  reason: NonEmptyString,
+  traceSpanId: NonEmptyString,
+});
+
 // ── Exported Types ──
 export type ZodValidationIssueDTO = z.infer<typeof ZodValidationIssueSchema>;
 export type ApiErrorResponseDTO = z.infer<typeof ApiErrorResponseSchema>;
@@ -463,3 +515,12 @@ export type UserRolesResponseDTO = z.infer<typeof UserRolesResponse>;
 export type UserPermissionsResponseDTO = z.infer<typeof UserPermissionsResponse>;
 export type AuditLogResponseDTO = z.infer<typeof AuditLogResponse>;
 export type ApproveExecutionRequestDTO = z.infer<typeof ApproveExecutionRequest>;
+export type UpdateAgentToolPermissionsRequestDTO = z.infer<
+  typeof UpdateAgentToolPermissionsRequest
+>;
+export type AgentToolPermissionResponseDTO = z.infer<typeof AgentToolPermissionResponse>;
+export type CreateAgentCredentialRequestDTO = z.infer<typeof CreateAgentCredentialRequest>;
+export type AgentCredentialResponseDTO = z.infer<typeof AgentCredentialResponse>;
+export type AgentCredentialCreatedResponseDTO = z.infer<typeof AgentCredentialCreatedResponse>;
+export type AgentToolCheckRequestDTO = z.infer<typeof AgentToolCheckRequest>;
+export type AgentToolCheckResponseDTO = z.infer<typeof AgentToolCheckResponse>;

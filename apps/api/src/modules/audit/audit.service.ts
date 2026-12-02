@@ -12,7 +12,7 @@ import { type AuditLogRecord, AuditStore } from './audit.store';
 
 export interface PermissionDeniedAuditInput {
   readonly organizationId: string;
-  readonly actorUserId: string;
+  readonly actorUserId?: string | null | undefined;
   readonly actorEmail?: string | undefined;
   readonly action: string;
   readonly resource: string;
@@ -60,7 +60,7 @@ export class AuditService {
 
     return this.auditStore.insertAuditLog({
       organizationId: input.organizationId,
-      actorUserId: input.actorUserId,
+      actorUserId: input.actorUserId ?? null,
       actorEmail: input.actorEmail ?? null,
       action: input.action,
       resource: input.resource,

@@ -3,7 +3,11 @@ import { z } from 'zod';
 
 import {
   AcceptOrganizationInviteRequest,
+  AgentCredentialCreatedResponse,
+  AgentCredentialResponse,
   AgentResponse,
+  AgentToolCheckRequest,
+  AgentToolPermissionResponse,
   ApprovalDecisionSchema,
   ApprovalRequestSchema,
   ApproveExecutionRequest,
@@ -11,6 +15,7 @@ import {
   AuditLogResponse,
   AuthTokenResponse,
   AuthUserResponse,
+  CreateAgentCredentialRequest,
   CreateAgentRequest,
   CreateExecutionRequest,
   CreateOrganizationRequest,
@@ -33,6 +38,7 @@ import {
   RefreshTokenRequest,
   RegisterRequest,
   UpdateAgentRequest,
+  UpdateAgentToolPermissionsRequest,
   UpdateOrganizationSettingsRequest,
   UserPermissionsResponse,
   UserRolesResponse,
@@ -508,6 +514,65 @@ describe('@nexus/contracts Zod validation', () => {
           requestId: 'req-123',
           ipAddress: '127.0.0.1',
           createdAt: NOW_ISO,
+        }).success
+      ).toBe(true);
+    });
+  });
+
+  describe('Agent Identity, Tool Permissions & Credentials schemas', () => {
+    it('should validate credential defaults (3600s), tool permission updates, and responses', () => {
+      const credReq = CreateAgentCredentialRequest.parse({
+        scopes: ['executions:write'],
+      });
+      expect(credReq.ttlSeconds).toBe(3600);
+
+      expect(
+        CreateAgentCredentialRequest.safeParse({
+          scopes: [],
+        }).success
+      ).toBe(false);
+
+      expect(
+        UpdateAgentToolPermissionsRequest.safeParse({
+          toolPermissions: ['read-logs', 'read-runbooks'],
+        }).success
+      ).toBe(true);
+
+      expect(
+        AgentToolCheckRequest.safeParse({
+          toolName: 'read-logs',
+          targetAgentId: AGENT_ID,
+        }).success
+      ).toBe(true);
+
+      const cred = AgentCredentialResponse.parse({
+        id: APPROVAL_ID,
+        agentId: AGENT_ID,
+        organizationId: ORG_ID,
+        scopes: ['executions:write'],
+        expiresAt: NOW_ISO,
+        createdBy: USER_ID,
+        createdAt: NOW_ISO,
+      });
+
+      expect(
+        AgentCredentialCreatedResponse.safeParse({
+          ...cred,
+          token: 'signed-agent-jwt',
+          tokenType: 'Bearer',
+          expiresIn: 3600,
+        }).success
+      ).toBe(true);
+
+      expect(
+        AgentToolPermissionResponse.safeParse({
+          id: APPROVAL_ID,
+          agentId: AGENT_ID,
+          organizationId: ORG_ID,
+          toolName: 'read-logs',
+          allowed: true,
+          grantedBy: USER_ID,
+          grantedAt: NOW_ISO,
         }).success
       ).toBe(true);
     });

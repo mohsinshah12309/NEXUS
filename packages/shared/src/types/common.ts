@@ -12,6 +12,7 @@ export type PermissionId = string & { readonly __brand: 'PermissionId' };
 export type RefreshTokenId = string & { readonly __brand: 'RefreshTokenId' };
 export type AgentId = string & { readonly __brand: 'AgentId' };
 export type AgentVersionId = string & { readonly __brand: 'AgentVersionId' };
+export type AgentCredentialId = string & { readonly __brand: 'AgentCredentialId' };
 export type ToolId = string & { readonly __brand: 'ToolId' };
 export type WorkflowId = string & { readonly __brand: 'WorkflowId' };
 export type WorkflowVersionId = string & { readonly __brand: 'WorkflowVersionId' };
@@ -64,6 +65,10 @@ export function asAgentId(id: string): AgentId {
 
 export function asAgentVersionId(id: string): AgentVersionId {
   return requireNonEmptyId(id, 'AgentVersionId') as AgentVersionId;
+}
+
+export function asAgentCredentialId(id: string): AgentCredentialId {
+  return requireNonEmptyId(id, 'AgentCredentialId') as AgentCredentialId;
 }
 
 export function asToolId(id: string): ToolId {

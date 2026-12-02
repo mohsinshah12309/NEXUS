@@ -325,6 +325,85 @@ export const auditLogs = pgTable(
   })
 );
 
+export const agents = pgTable(
+  'agents',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    status: text('status').$type<AgentStatus>().notNull().default('draft'),
+    version: integer('version').notNull().default(1),
+    modelConfig: jsonb('model_config').$type<ModelConfig>().notNull(),
+    toolPermissions: jsonb('tool_permissions').$type<readonly string[]>().notNull().default([]),
+    scopes: jsonb('scopes').$type<readonly string[]>().notNull().default([]),
+    budgetLimit: numeric('budget_limit', { precision: 12, scale: 4 }).notNull(),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  },
+  (table) => ({
+    agentOrgNameUniqueIdx: uniqueIndex('idx_pg_agent_org_name_unique').on(
+      table.organizationId,
+      table.name
+    ),
+    agentOrgStatusIdx: index('idx_pg_agent_org_status').on(table.organizationId, table.status),
+  })
+);
+
+export const agentToolPermissions = pgTable(
+  'agent_tool_permissions',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    agentId: uuid('agent_id')
+      .notNull()
+      .references(() => agents.id, { onDelete: 'cascade' }),
+    toolName: text('tool_name').notNull(),
+    allowed: boolean('allowed').notNull().default(true),
+    grantedBy: uuid('granted_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    grantedAt: timestamp('granted_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    agentToolUniqueIdx: uniqueIndex('idx_pg_agent_tool_unique').on(table.agentId, table.toolName),
+    orgAgentIdx: index('idx_pg_agent_tool_org_agent').on(table.organizationId, table.agentId),
+  })
+);
+
+export const agentCredentials = pgTable(
+  'agent_credentials',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    agentId: uuid('agent_id')
+      .notNull()
+      .references(() => agents.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull(),
+    scopes: jsonb('scopes').$type<readonly string[]>().notNull().default([]),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    tokenHashUniqueIdx: uniqueIndex('idx_pg_agent_cred_token_hash_unique').on(table.tokenHash),
+    orgAgentIdx: index('idx_pg_agent_cred_org_agent').on(table.organizationId, table.agentId),
+  })
+);
+
 export const relationalSchema = {
   organizations,
   users,
@@ -338,6 +417,9 @@ export const relationalSchema = {
   rolePermissions,
   userRoles,
   auditLogs,
+  agents,
+  agentToolPermissions,
+  agentCredentials,
 } as const;
 
 export type OrganizationRow = typeof organizations.$inferSelect;
@@ -375,3 +457,12 @@ export type NewUserRoleRow = typeof userRoles.$inferInsert;
 
 export type AuditLogRow = typeof auditLogs.$inferSelect;
 export type NewAuditLogRow = typeof auditLogs.$inferInsert;
+
+export type AgentRow = typeof agents.$inferSelect;
+export type NewAgentRow = typeof agents.$inferInsert;
+
+export type AgentToolPermissionRow = typeof agentToolPermissions.$inferSelect;
+export type NewAgentToolPermissionRow = typeof agentToolPermissions.$inferInsert;
+
+export type AgentCredentialRow = typeof agentCredentials.$inferSelect;
+export type NewAgentCredentialRow = typeof agentCredentials.$inferInsert;

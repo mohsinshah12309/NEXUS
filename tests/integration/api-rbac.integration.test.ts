@@ -242,7 +242,11 @@ describe.runIf(hasLivePostgres)(
         headers: { Authorization: `Bearer ${viewerReg.accessToken}` },
       });
       expect(rolesRes.status).toBe(200);
-      expect(UserRolesResponse.parse(await rolesRes.json()).roles).toEqual(['viewer', 'approver']);
+      expect(
+        UserRolesResponse.parse(await rolesRes.json())
+          .roles.slice()
+          .sort()
+      ).toEqual(['approver', 'viewer']);
 
       const permsRes = await fetch(`${baseUrl}/users/${viewerId}/permissions`, {
         headers: { Authorization: `Bearer ${viewerReg.accessToken}` },

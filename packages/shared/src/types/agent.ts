@@ -3,7 +3,16 @@
  * Phase 6: Shared TypeScript Types Package
  */
 
-import type { AgentId, AgentVersionId, OrganizationId, TransitionResult, UserId } from './common';
+import type {
+  AgentCredentialId,
+  AgentId,
+  AgentVersionId,
+  OrganizationId,
+  TransitionResult,
+  UserId,
+} from './common';
+
+export const DEFAULT_AGENT_CREDENTIAL_TTL_SECONDS = 3600;
 
 export type AgentStatus = 'draft' | 'staging' | 'production';
 
@@ -29,6 +38,36 @@ export interface Agent {
   readonly createdBy: UserId;
   readonly createdAt: Date;
   readonly updatedAt: Date;
+  readonly deletedAt?: Date | undefined;
+}
+
+export interface AgentToolPermission {
+  readonly id: string;
+  readonly agentId: AgentId;
+  readonly organizationId: OrganizationId;
+  readonly toolName: string;
+  readonly allowed: boolean;
+  readonly grantedBy: UserId;
+  readonly grantedAt: Date;
+}
+
+export interface AgentCredential {
+  readonly id: AgentCredentialId;
+  readonly agentId: AgentId;
+  readonly organizationId: OrganizationId;
+  readonly scopes: readonly string[];
+  readonly expiresAt: Date;
+  readonly revokedAt?: Date | undefined;
+  readonly createdBy: UserId;
+  readonly createdAt: Date;
+}
+
+export interface AgentIdentityContext {
+  readonly agentId: AgentId;
+  readonly organizationId: OrganizationId;
+  readonly credentialId: AgentCredentialId;
+  readonly scopes: readonly string[];
+  readonly toolPermissions: readonly string[];
 }
 
 export interface AgentVersion {

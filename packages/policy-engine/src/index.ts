@@ -3,9 +3,25 @@
  * Phase 11: Explicit cross-tenant denial in policy engine
  */
 
-import type { ActionRequest, OrganizationId, PolicyDecision } from '@nexus/shared';
+import type { ActionRequest, AgentId, OrganizationId, PolicyDecision } from '@nexus/shared';
 
 export type { ActionRequest, PolicyDecision };
+
+export const AGENT_FORBIDDEN_SCOPES = new Set<string>([
+  'admin',
+  'settings:write',
+  'agents:delete',
+  'executions:approve',
+]);
+
+export interface AgentToolAccessRequest {
+  readonly agentId: AgentId | string;
+  readonly organizationId: OrganizationId | string;
+  readonly actorAgentId?: AgentId | string | undefined;
+  readonly toolName: string;
+  readonly toolPermissions: readonly string[];
+  readonly inheritedAdminRequested?: boolean | undefined;
+}
 
 export interface PolicyEvaluationContext {
   readonly actorOrganizationId?: OrganizationId | string | undefined;
@@ -58,6 +74,67 @@ export class PolicyEngine {
     return {
       allowed: true,
       reason: `Tenant access permitted within organization "${request.targetOrganizationId}"`,
+    };
+  }
+
+  /**
+   * Validate that an agent identity never holds or inherits admin/approval permissions.
+   */
+  assertValidAgentScopes(scopes: readonly string[]): PolicyDecision {
+    for (const scope of scopes) {
+      if (AGENT_FORBIDDEN_SCOPES.has(scope.trim().toLowerCase())) {
+        return {
+          allowed: false,
+          reason: `Agent privilege escalation denied: scope "${scope}" is forbidden for agent identities`,
+        };
+      }
+    }
+
+    return { allowed: true };
+  }
+
+  /**
+   * Enforce least-privilege tool boundaries and anti-impersonation for agent execution.
+   */
+  evaluateAgentToolAccess(request: AgentToolAccessRequest): PolicyDecision {
+    if (!hasNonEmptyId(request.organizationId) || !hasNonEmptyId(request.agentId)) {
+      return {
+        allowed: false,
+        reason: 'Agent identity check failed: missing agentId or organizationId',
+      };
+    }
+
+    if (request.actorAgentId !== undefined && request.actorAgentId !== request.agentId) {
+      return {
+        allowed: false,
+        reason: `Agent impersonation denied: actor agent "${request.actorAgentId}" cannot act as "${request.agentId}"`,
+      };
+    }
+
+    if (request.inheritedAdminRequested === true) {
+      return {
+        allowed: false,
+        reason: 'Agent privilege escalation denied: agents cannot inherit admin permissions',
+      };
+    }
+
+    if (!hasNonEmptyId(request.toolName)) {
+      return {
+        allowed: false,
+        reason: 'Tool access denied: missing tool name',
+      };
+    }
+
+    if (!request.toolPermissions.includes(request.toolName)) {
+      return {
+        allowed: false,
+        reason: `Tool access denied: tool "${request.toolName}" is outside agent "${request.agentId}" toolPermissions`,
+      };
+    }
+
+    return {
+      allowed: true,
+      reason: `Agent "${request.agentId}" permitted to invoke tool "${request.toolName}"`,
     };
   }
 
