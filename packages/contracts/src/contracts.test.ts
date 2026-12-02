@@ -5,6 +5,8 @@ import {
   AcceptOrganizationInviteRequest,
   AgentCredentialCreatedResponse,
   AgentCredentialResponse,
+  AgentDetailsResponse,
+  AgentReadinessScorecardSchema,
   AgentResponse,
   AgentToolCheckRequest,
   AgentToolPermissionResponse,
@@ -20,12 +22,14 @@ import {
   CreateExecutionRequest,
   CreateOrganizationRequest,
   CreateWorkflowRequest,
+  EvaluateAgentRequest,
   EvaluationCaseSchema,
   EvaluationResultSchema,
   EvaluationRunSchema,
   ExecutionResponse,
   HealthResponse,
   InviteMemberRequest,
+  ListAgentsQuery,
   LoginRequest,
   LogoutRequest,
   LogoutResponse,
@@ -34,7 +38,9 @@ import {
   OrganizationMemberResponse,
   OrganizationResponse,
   OrganizationSettingsSchema,
+  PaginatedAgentsResponse,
   PermissionSchema,
+  PromoteAgentRequest,
   RefreshTokenRequest,
   RegisterRequest,
   UpdateAgentRequest,
@@ -573,6 +579,90 @@ describe('@nexus/contracts Zod validation', () => {
           allowed: true,
           grantedBy: USER_ID,
           grantedAt: NOW_ISO,
+        }).success
+      ).toBe(true);
+    });
+  });
+
+  describe('Phase 14 Agent CRUD, Pagination, Evaluation & Promotion schemas', () => {
+    it('should validate ListAgentsQuery defaults, PromoteAgentRequest, EvaluateAgentRequest, scorecard, and paginated/details responses', () => {
+      const query = ListAgentsQuery.parse({});
+      expect(query.page).toBe(1);
+      expect(query.limit).toBe(20);
+
+      expect(PromoteAgentRequest.parse({ targetStatus: 'staging' }).targetStatus).toBe('staging');
+      expect(PromoteAgentRequest.safeParse({ targetStatus: 'archived' }).success).toBe(false);
+
+      expect(
+        EvaluateAgentRequest.safeParse({ passRate: 0.9, promptInjectionPassed: true }).success
+      ).toBe(true);
+      expect(EvaluateAgentRequest.safeParse({}).success).toBe(false);
+
+      const scorecard = AgentReadinessScorecardSchema.parse({
+        status: 'ready_for_staging',
+        evaluationPassed: true,
+        promptInjectionPassed: true,
+        passRate: 0.9,
+        readinessScore: 100,
+        checks: {
+          hasModelConfig: true,
+          hasPositiveBudget: true,
+          hasEvaluationPass: true,
+          hasPromptInjectionPass: true,
+        },
+        blockers: [],
+      });
+
+      const agentItem = AgentResponse.parse({
+        id: AGENT_ID,
+        organizationId: ORG_ID,
+        name: 'Triage Agent',
+        description: 'Triages alerts',
+        prompt: 'Stay concise.',
+        status: 'draft',
+        version: 1,
+        modelConfig: {
+          provider: 'ollama',
+          model: 'llama3.1:8b',
+          temperature: 0.1,
+          maxTokens: 1024,
+        },
+        toolPermissions: ['read-logs'],
+        budgetLimit: 10,
+        createdBy: USER_ID,
+        readinessScorecard: scorecard,
+        createdAt: NOW_ISO,
+        updatedAt: NOW_ISO,
+      });
+
+      expect(
+        PaginatedAgentsResponse.safeParse({
+          organizationId: ORG_ID,
+          items: [agentItem],
+          pagination: {
+            page: 1,
+            limit: 20,
+            total: 1,
+            totalPages: 1,
+            hasNext: false,
+          },
+        }).success
+      ).toBe(true);
+
+      expect(
+        AgentDetailsResponse.safeParse({
+          ...agentItem,
+          toolPermissionDetails: [
+            {
+              id: APPROVAL_ID,
+              agentId: AGENT_ID,
+              organizationId: ORG_ID,
+              toolName: 'read-logs',
+              allowed: true,
+              grantedBy: USER_ID,
+              grantedAt: NOW_ISO,
+            },
+          ],
         }).success
       ).toBe(true);
     });

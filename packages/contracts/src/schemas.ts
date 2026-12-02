@@ -97,9 +97,25 @@ export const ModelConfigSchema = z.object({
   maxTokens: z.number().int().positive().max(128000),
 });
 
+export const AgentReadinessScorecardSchema = z.object({
+  status: z.enum(['not_ready', 'ready_for_staging', 'production_ready']),
+  evaluationPassed: z.boolean(),
+  promptInjectionPassed: z.boolean(),
+  passRate: z.number().min(0).max(1),
+  readinessScore: z.number().min(0).max(100),
+  checks: z.object({
+    hasModelConfig: z.boolean(),
+    hasPositiveBudget: z.boolean(),
+    hasEvaluationPass: z.boolean(),
+    hasPromptInjectionPass: z.boolean(),
+  }),
+  blockers: z.array(z.string()),
+});
+
 export const CreateAgentRequest = z.object({
-  name: NonEmptyString,
+  name: NonEmptyString.trim().max(120),
   description: z.string().max(500),
+  prompt: z.string().max(10000).default(''),
   modelConfig: ModelConfigSchema,
   toolPermissions: z.array(NonEmptyString).default([]),
   budgetLimit: z.number().positive(),
@@ -107,19 +123,46 @@ export const CreateAgentRequest = z.object({
 
 export const UpdateAgentRequest = CreateAgentRequest.partial();
 
+export const ListAgentsQuery = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  status: z.enum(AGENT_STATUSES).optional(),
+  search: z.string().trim().min(1).max(100).optional(),
+});
+
+export const PromoteAgentRequest = z.object({
+  targetStatus: z.enum(AGENT_STATUSES),
+  approvedBy: UUIDSchema.optional(),
+  comment: z.string().max(500).optional(),
+});
+
 export const AgentResponse = z.object({
   id: UUIDSchema,
   organizationId: UUIDSchema,
   name: NonEmptyString,
   description: z.string(),
+  prompt: z.string().optional(),
   status: z.enum(AGENT_STATUSES),
   version: z.number().int().positive(),
   modelConfig: ModelConfigSchema,
   toolPermissions: z.array(z.string()),
   budgetLimit: z.number().positive(),
   createdBy: UUIDSchema,
+  readinessScorecard: AgentReadinessScorecardSchema.optional(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
+});
+
+export const PaginatedAgentsResponse = z.object({
+  organizationId: UUIDSchema,
+  items: z.array(AgentResponse),
+  pagination: z.object({
+    page: z.number().int().positive(),
+    limit: z.number().int().positive(),
+    total: z.number().int().nonnegative(),
+    totalPages: z.number().int().nonnegative(),
+    hasNext: z.boolean(),
+  }),
 });
 
 // ── Workflow Schemas ──
@@ -468,6 +511,27 @@ export const AgentToolCheckResponse = z.object({
   traceSpanId: NonEmptyString,
 });
 
+export const EvaluateAgentRequest = z
+  .object({
+    passRate: z.number().min(0).max(1).optional(),
+    promptInjectionPassed: z.boolean().optional(),
+    cases: z.array(EvaluationCaseSchema).min(1).max(100).optional(),
+  })
+  .refine(
+    (value) =>
+      value.passRate !== undefined ||
+      value.promptInjectionPassed !== undefined ||
+      (value.cases !== undefined && value.cases.length > 0),
+    {
+      message:
+        'At least one evaluation input (passRate, promptInjectionPassed, or cases) is required',
+    }
+  );
+
+export const AgentDetailsResponse = AgentResponse.extend({
+  toolPermissionDetails: z.array(AgentToolPermissionResponse),
+});
+
 // ── Exported Types ──
 export type ZodValidationIssueDTO = z.infer<typeof ZodValidationIssueSchema>;
 export type ApiErrorResponseDTO = z.infer<typeof ApiErrorResponseSchema>;
@@ -524,3 +588,9 @@ export type AgentCredentialResponseDTO = z.infer<typeof AgentCredentialResponse>
 export type AgentCredentialCreatedResponseDTO = z.infer<typeof AgentCredentialCreatedResponse>;
 export type AgentToolCheckRequestDTO = z.infer<typeof AgentToolCheckRequest>;
 export type AgentToolCheckResponseDTO = z.infer<typeof AgentToolCheckResponse>;
+export type AgentReadinessScorecardDTO = z.infer<typeof AgentReadinessScorecardSchema>;
+export type ListAgentsQueryDTO = z.infer<typeof ListAgentsQuery>;
+export type PaginatedAgentsResponseDTO = z.infer<typeof PaginatedAgentsResponse>;
+export type PromoteAgentRequestDTO = z.infer<typeof PromoteAgentRequest>;
+export type EvaluateAgentRequestDTO = z.infer<typeof EvaluateAgentRequest>;
+export type AgentDetailsResponseDTO = z.infer<typeof AgentDetailsResponse>;

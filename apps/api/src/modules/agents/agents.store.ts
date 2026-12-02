@@ -1,21 +1,23 @@
 /**
  * @nexus/api - Agents Persistence Abstraction
- * Phase 13: Agent identity, explicit tool permissions, and short-lived scoped credentials
+ * Phase 13 & Phase 14: Agent CRUD, pagination/filtering, tool permissions, and lifecycle promotion
  */
 
-import type { AgentStatus, ModelConfig } from '@nexus/shared';
+import type { AgentEvaluationMetrics, AgentStatus, ModelConfig } from '@nexus/shared';
 
 export interface AgentRecord {
   readonly id: string;
   readonly organizationId: string;
   readonly name: string;
   readonly description: string;
+  readonly prompt: string;
   readonly status: AgentStatus;
   readonly version: number;
   readonly modelConfig: ModelConfig;
   readonly toolPermissions: readonly string[];
   readonly scopes: readonly string[];
   readonly budgetLimit: number;
+  readonly evaluationSummary: AgentEvaluationMetrics;
   readonly createdBy: string;
   readonly createdAt: Date;
   readonly updatedAt: Date;
@@ -48,11 +50,36 @@ export interface CreateAgentRecordInput {
   readonly organizationId: string;
   readonly name: string;
   readonly description: string;
+  readonly prompt?: string | undefined;
   readonly modelConfig: ModelConfig;
   readonly toolPermissions: readonly string[];
   readonly scopes?: readonly string[] | undefined;
   readonly budgetLimit: number;
   readonly createdBy: string;
+}
+
+export interface ListAgentsFilter {
+  readonly page: number;
+  readonly limit: number;
+  readonly status?: AgentStatus | undefined;
+  readonly search?: string | undefined;
+}
+
+export interface PagedAgentsResult {
+  readonly items: readonly AgentRecord[];
+  readonly total: number;
+}
+
+export interface UpdateDraftAgentInput {
+  readonly organizationId: string;
+  readonly agentId: string;
+  readonly updatedBy: string;
+  readonly name?: string | undefined;
+  readonly description?: string | undefined;
+  readonly prompt?: string | undefined;
+  readonly modelConfig?: ModelConfig | undefined;
+  readonly toolPermissions?: readonly string[] | undefined;
+  readonly budgetLimit?: number | undefined;
 }
 
 export interface CreateAgentCredentialRecordInput {
@@ -68,12 +95,31 @@ export interface CreateAgentCredentialRecordInput {
 export abstract class AgentsStore {
   abstract createAgentScoped(input: CreateAgentRecordInput): Promise<AgentRecord>;
 
-  abstract listAgentsScoped(organizationId: string): Promise<readonly AgentRecord[]>;
+  abstract listAgentsPagedScoped(
+    organizationId: string,
+    filter: ListAgentsFilter
+  ): Promise<PagedAgentsResult>;
 
   abstract findAgentByIdScoped(
     organizationId: string,
     agentId: string
   ): Promise<AgentRecord | undefined>;
+
+  abstract updateDraftAgentScoped(input: UpdateDraftAgentInput): Promise<AgentRecord | undefined>;
+
+  abstract updateEvaluationSummaryScoped(
+    organizationId: string,
+    agentId: string,
+    evaluationSummary: AgentEvaluationMetrics
+  ): Promise<AgentRecord | undefined>;
+
+  abstract promoteAgentScoped(input: {
+    readonly organizationId: string;
+    readonly agentId: string;
+    readonly targetStatus: AgentStatus;
+    readonly nextVersion: number;
+    readonly actorUserId: string;
+  }): Promise<AgentRecord | undefined>;
 
   abstract softDeleteAgentScoped(
     organizationId: string,

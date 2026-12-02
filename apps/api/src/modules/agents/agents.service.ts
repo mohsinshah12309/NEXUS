@@ -1,12 +1,13 @@
 /**
- * @nexus/api - Agents Identity, Tool Permissions & Credential Service
- * Phase 13: Least-privilege agent identity, 1-hour credentials, tool boundaries, and OTel spans
+ * @nexus/api - Agents Lifecycle, Identity, Tool Permissions & Credential Service
+ * Phase 13 & Phase 14: Agent CRUD, readiness scorecards, evaluation-gated promotion, and credentials
  */
 
 import crypto from 'node:crypto';
 
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   InternalServerErrorException,
@@ -18,23 +19,38 @@ import { JwtService } from '@nestjs/jwt';
 import {
   type AgentCredentialCreatedResponseDTO,
   type AgentCredentialResponseDTO,
+  type AgentDetailsResponseDTO,
   type AgentResponseDTO,
   type AgentToolCheckResponseDTO,
   type AgentToolPermissionResponseDTO,
   type CreateAgentCredentialRequestDTO,
   type CreateAgentRequestDTO,
+  type EvaluateAgentRequestDTO,
+  type ListAgentsQueryDTO,
+  type PaginatedAgentsResponseDTO,
+  type PromoteAgentRequestDTO,
+  type UpdateAgentRequestDTO,
   UUIDSchema,
 } from '@nexus/contracts';
+import { EvaluationRunner } from '@nexus/evaluations';
 import { Observability } from '@nexus/observability';
 import { PolicyEngine } from '@nexus/policy-engine';
 import {
+  type AgentEvaluationMetrics,
   type AgentIdentityContext,
+  type AgentLifecycleState,
   type AuthenticatedUser,
   DEFAULT_AGENT_CREDENTIAL_TTL_SECONDS,
+  type EvaluationCase,
   asAgentCredentialId,
   asAgentId,
   asOrganizationId,
+  asUserId,
+  computeAgentReadinessScorecard,
+  transitionAgentStatus,
 } from '@nexus/shared';
+
+import { UsersService } from '../users/users.service';
 
 import {
   type AgentCredentialRecord,
@@ -66,17 +82,29 @@ function validateUuidOrThrow(value: string, label: string): string {
 }
 
 function toAgentResponse(record: AgentRecord): AgentResponseDTO {
+  const scorecard = computeAgentReadinessScorecard({
+    status: record.status,
+    budgetLimit: record.budgetLimit,
+    modelConfig: record.modelConfig,
+    evaluationSummary: record.evaluationSummary,
+  });
+
   return {
     id: record.id,
     organizationId: record.organizationId,
     name: record.name,
     description: record.description,
+    prompt: record.prompt,
     status: record.status,
     version: record.version,
     modelConfig: record.modelConfig,
     toolPermissions: [...record.toolPermissions],
     budgetLimit: record.budgetLimit,
     createdBy: record.createdBy,
+    readinessScorecard: {
+      ...scorecard,
+      blockers: [...scorecard.blockers],
+    },
     createdAt: record.createdAt.toISOString(),
     updatedAt: record.updatedAt.toISOString(),
   };
@@ -109,14 +137,31 @@ function toAgentCredentialResponse(record: AgentCredentialRecord): AgentCredenti
   };
 }
 
+function toLifecycleState(record: AgentRecord): AgentLifecycleState {
+  if (record.status === 'draft') {
+    return { status: 'draft', editable: true };
+  }
+  if (record.status === 'staging') {
+    return { status: 'staging', editable: false, promotedAt: record.updatedAt };
+  }
+  return {
+    status: 'production',
+    editable: false,
+    promotedAt: record.updatedAt,
+    approvedBy: asUserId(record.createdBy),
+  };
+}
+
 @Injectable()
 export class AgentsService {
   private readonly policyEngine = new PolicyEngine();
   private readonly observability = new Observability();
+  private readonly evaluationRunner = new EvaluationRunner();
 
   constructor(
     private readonly agentsStore: AgentsStore,
-    private readonly jwtService: JwtService
+    private readonly jwtService: JwtService,
+    private readonly usersService: UsersService
   ) {}
 
   private getJwtSecret(): string {
@@ -131,11 +176,11 @@ export class AgentsService {
     creator: AuthenticatedUser,
     input: CreateAgentRequestDTO
   ): Promise<AgentResponseDTO> {
-    // Agent identity starts with zero inherited parent/admin permissions.
     const created = await this.agentsStore.createAgentScoped({
       organizationId: creator.organizationId,
       name: input.name.trim(),
       description: input.description,
+      prompt: input.prompt,
       modelConfig: input.modelConfig,
       toolPermissions: input.toolPermissions,
       scopes: [],
@@ -152,19 +197,219 @@ export class AgentsService {
     return toAgentResponse(created);
   }
 
-  async listAgents(organizationId: string): Promise<readonly AgentResponseDTO[]> {
-    const records = await this.agentsStore.listAgentsScoped(organizationId);
-    return records.map(toAgentResponse);
+  async listAgents(
+    organizationId: string,
+    query: ListAgentsQueryDTO = { page: 1, limit: 20 }
+  ): Promise<PaginatedAgentsResponseDTO> {
+    const result = await this.agentsStore.listAgentsPagedScoped(organizationId, {
+      page: query.page,
+      limit: query.limit,
+      status: query.status,
+      search: query.search,
+    });
+
+    const totalPages = result.total === 0 ? 0 : Math.ceil(result.total / query.limit);
+
+    return {
+      organizationId,
+      items: result.items.map(toAgentResponse),
+      pagination: {
+        page: query.page,
+        limit: query.limit,
+        total: result.total,
+        totalPages,
+        hasNext: query.page < totalPages,
+      },
+    };
   }
 
-  async getAgent(organizationId: string, agentId: string): Promise<AgentResponseDTO> {
+  async getAgent(organizationId: string, agentId: string): Promise<AgentDetailsResponseDTO> {
     const validId = validateUuidOrThrow(agentId, 'Agent identifier');
-    const record = await this.agentsStore.findAgentByIdScoped(organizationId, validId);
+    const [record, toolPermissionDetails] = await Promise.all([
+      this.agentsStore.findAgentByIdScoped(organizationId, validId),
+      this.agentsStore.listAgentToolPermissionsScoped(organizationId, validId),
+    ]);
+
     if (record === undefined) {
       throw new NotFoundException(`Agent "${validId}" not found in active organization`);
     }
 
-    return toAgentResponse(record);
+    return {
+      ...toAgentResponse(record),
+      toolPermissionDetails: toolPermissionDetails.map(toAgentToolPermissionResponse),
+    };
+  }
+
+  async updateAgent(
+    actor: AuthenticatedUser,
+    agentId: string,
+    patch: UpdateAgentRequestDTO
+  ): Promise<AgentResponseDTO> {
+    const validId = validateUuidOrThrow(agentId, 'Agent identifier');
+    const existing = await this.agentsStore.findAgentByIdScoped(actor.organizationId, validId);
+    if (existing === undefined) {
+      throw new NotFoundException(`Agent "${validId}" not found in active organization`);
+    }
+
+    if (existing.status !== 'draft') {
+      throw new ConflictException(
+        `Agent "${existing.name}" is in "${existing.status}" status; only draft agents can be edited freely`
+      );
+    }
+
+    const updated = await this.agentsStore.updateDraftAgentScoped({
+      organizationId: actor.organizationId,
+      agentId: validId,
+      updatedBy: actor.userId,
+      name: patch.name?.trim(),
+      description: patch.description,
+      prompt: patch.prompt,
+      modelConfig: patch.modelConfig,
+      toolPermissions: patch.toolPermissions,
+      budgetLimit: patch.budgetLimit,
+    });
+
+    if (updated === undefined) {
+      throw new NotFoundException(`Agent "${validId}" not found in active organization`);
+    }
+
+    this.observability.createSpan('agent.update', {
+      agentId: asAgentId(validId),
+      organizationId: asOrganizationId(actor.organizationId),
+      actorType: 'user',
+    });
+
+    return toAgentResponse(updated);
+  }
+
+  async evaluateAgent(
+    actor: AuthenticatedUser,
+    agentId: string,
+    input: EvaluateAgentRequestDTO
+  ): Promise<AgentResponseDTO> {
+    const validId = validateUuidOrThrow(agentId, 'Agent identifier');
+    const existing = await this.agentsStore.findAgentByIdScoped(actor.organizationId, validId);
+    if (existing === undefined) {
+      throw new NotFoundException(`Agent "${validId}" not found in active organization`);
+    }
+
+    let computedPassRate = input.passRate;
+    if (input.cases !== undefined && input.cases.length > 0) {
+      const domainCases: readonly EvaluationCase[] = input.cases.map((c) => ({
+        id: c.id,
+        organizationId: asOrganizationId(actor.organizationId),
+        workflowId: c.workflowId,
+        input: c.input,
+        expectedOutput: c.expectedOutput,
+        expectedTools: c.expectedTools,
+        riskLevel: c.riskLevel,
+        tags: c.tags,
+      }));
+      const results = this.evaluationRunner.run(domainCases);
+      const passedCount = results.filter((r) => r.passed).length;
+      computedPassRate = results.length > 0 ? passedCount / results.length : 0;
+    }
+
+    const passRate = computedPassRate ?? existing.evaluationSummary.passRate ?? 0;
+    const promptInjectionPassed =
+      input.promptInjectionPassed ?? existing.evaluationSummary.promptInjectionPassed ?? false;
+
+    const previewScorecard = computeAgentReadinessScorecard({
+      status: existing.status,
+      budgetLimit: existing.budgetLimit,
+      modelConfig: existing.modelConfig,
+      evaluationSummary: { passRate, promptInjectionPassed },
+    });
+
+    const summary: AgentEvaluationMetrics = {
+      passRate,
+      promptInjectionPassed,
+      readinessScore: previewScorecard.readinessScore,
+    };
+
+    const updated = await this.agentsStore.updateEvaluationSummaryScoped(
+      actor.organizationId,
+      validId,
+      summary
+    );
+    if (updated === undefined) {
+      throw new NotFoundException(`Agent "${validId}" not found in active organization`);
+    }
+
+    this.observability.createSpan('agent.evaluate', {
+      agentId: asAgentId(validId),
+      organizationId: asOrganizationId(actor.organizationId),
+      actorType: 'user',
+    });
+
+    return toAgentResponse(updated);
+  }
+
+  async promoteAgent(
+    actor: AuthenticatedUser,
+    agentId: string,
+    input: PromoteAgentRequestDTO
+  ): Promise<AgentResponseDTO> {
+    const validId = validateUuidOrThrow(agentId, 'Agent identifier');
+    const existing = await this.agentsStore.findAgentByIdScoped(actor.organizationId, validId);
+    if (existing === undefined) {
+      throw new NotFoundException(`Agent "${validId}" not found in active organization`);
+    }
+
+    const approverId = input.approvedBy ?? actor.userId;
+    const transition = transitionAgentStatus(toLifecycleState(existing), input.targetStatus, {
+      timestamp: new Date(),
+      approvedBy: asUserId(approverId),
+    });
+    if (!transition.ok) {
+      throw new BadRequestException(transition.reason);
+    }
+
+    if (input.targetStatus === 'staging' || input.targetStatus === 'production') {
+      const scorecard = computeAgentReadinessScorecard({
+        status: existing.status,
+        budgetLimit: existing.budgetLimit,
+        modelConfig: existing.modelConfig,
+        evaluationSummary: existing.evaluationSummary,
+      });
+      if (!scorecard.evaluationPassed) {
+        throw new BadRequestException(
+          `Promotion to "${input.targetStatus}" blocked until evaluation passes: ${scorecard.blockers.join('; ')}`
+        );
+      }
+    }
+
+    if (input.targetStatus === 'production') {
+      const approverPerms = await this.usersService.getUserPermissions(
+        actor.organizationId,
+        approverId
+      );
+      if (!approverPerms.permissions.includes('executions:approve')) {
+        throw new ForbiddenException(
+          'Promoting an agent to "production" requires an approver with executions:approve permission'
+        );
+      }
+    }
+
+    const nextVersion = existing.version + 1;
+    const promoted = await this.agentsStore.promoteAgentScoped({
+      organizationId: actor.organizationId,
+      agentId: validId,
+      targetStatus: input.targetStatus,
+      nextVersion,
+      actorUserId: actor.userId,
+    });
+    if (promoted === undefined) {
+      throw new NotFoundException(`Agent "${validId}" not found in active organization`);
+    }
+
+    this.observability.createSpan('agent.promote', {
+      agentId: asAgentId(validId),
+      organizationId: asOrganizationId(actor.organizationId),
+      actorType: 'user',
+    });
+
+    return toAgentResponse(promoted);
   }
 
   async deleteAgent(

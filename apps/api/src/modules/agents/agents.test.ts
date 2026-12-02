@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 
 import {
+  BadRequestException,
+  ConflictException,
   type ExecutionContext,
   ForbiddenException,
   NotFoundException,
@@ -11,6 +13,8 @@ import { JwtService } from '@nestjs/jwt';
 import { describe, expect, it } from 'vitest';
 
 import {
+  type AgentEvaluationMetrics,
+  type AgentStatus,
   DEFAULT_AGENT_CREDENTIAL_TTL_SECONDS,
   type Permission,
   asOrganizationId,
@@ -38,13 +42,16 @@ import {
   AgentsStore,
   type CreateAgentCredentialRecordInput,
   type CreateAgentRecordInput,
+  type ListAgentsFilter,
+  type PagedAgentsResult,
+  type UpdateDraftAgentInput,
 } from './agents.store';
 import { ActorAuthGuard } from './guards/actor-auth.guard';
 
 const TEST_JWT_SECRET = '0123456789abcdef0123456789abcdef';
 
 /**
- * In-memory AgentsStore test double for isolated Phase 13 unit testing.
+ * In-memory AgentsStore test double for isolated Phase 13 & 14 unit testing.
  */
 class InMemoryAgentsStore extends AgentsStore {
   readonly agents = new Map<string, AgentRecord>();
@@ -52,6 +59,14 @@ class InMemoryAgentsStore extends AgentsStore {
   readonly credentials = new Map<string, AgentCredentialRecord>();
 
   async createAgentScoped(input: CreateAgentRecordInput): Promise<AgentRecord> {
+    const duplicate = Array.from(this.agents.values()).find(
+      (a) =>
+        a.organizationId === input.organizationId && a.name === input.name && a.deletedAt === null
+    );
+    if (duplicate !== undefined) {
+      throw new ConflictException(`Agent "${input.name}" already exists in this organization`);
+    }
+
     const now = new Date();
     const id = crypto.randomUUID();
     const uniqueTools = Array.from(new Set(input.toolPermissions));
@@ -60,12 +75,14 @@ class InMemoryAgentsStore extends AgentsStore {
       organizationId: input.organizationId,
       name: input.name,
       description: input.description,
+      prompt: input.prompt ?? '',
       status: 'draft',
       version: 1,
       modelConfig: input.modelConfig,
       toolPermissions: uniqueTools,
       scopes: [...(input.scopes ?? [])],
       budgetLimit: input.budgetLimit,
+      evaluationSummary: {},
       createdBy: input.createdBy,
       createdAt: now,
       updatedAt: now,
@@ -87,10 +104,35 @@ class InMemoryAgentsStore extends AgentsStore {
     return record;
   }
 
-  async listAgentsScoped(organizationId: string): Promise<readonly AgentRecord[]> {
-    return Array.from(this.agents.values()).filter(
-      (a) => a.organizationId === organizationId && a.deletedAt === null
-    );
+  async listAgentsPagedScoped(
+    organizationId: string,
+    filter: ListAgentsFilter
+  ): Promise<PagedAgentsResult> {
+    const query = filter.search?.trim().toLowerCase() ?? '';
+    const filtered = Array.from(this.agents.values())
+      .filter((a) => {
+        if (a.organizationId !== organizationId || a.deletedAt !== null) {
+          return false;
+        }
+        if (filter.status !== undefined && a.status !== filter.status) {
+          return false;
+        }
+        if (
+          query.length > 0 &&
+          !a.name.toLowerCase().includes(query) &&
+          !a.description.toLowerCase().includes(query)
+        ) {
+          return false;
+        }
+        return true;
+      })
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+
+    const offset = (filter.page - 1) * filter.limit;
+    return {
+      items: filtered.slice(offset, offset + filter.limit),
+      total: filtered.length,
+    };
   }
 
   async findAgentByIdScoped(
@@ -106,6 +148,105 @@ class InMemoryAgentsStore extends AgentsStore {
       return undefined;
     }
     return record;
+  }
+
+  async updateDraftAgentScoped(input: UpdateDraftAgentInput): Promise<AgentRecord | undefined> {
+    const existing = await this.findAgentByIdScoped(input.organizationId, input.agentId);
+    if (existing === undefined) {
+      return undefined;
+    }
+    if (existing.status !== 'draft') {
+      throw new ConflictException(
+        `Agent "${existing.name}" is in "${existing.status}" status; only draft agents can be edited freely`
+      );
+    }
+
+    if (input.name !== undefined && input.name !== existing.name) {
+      const duplicate = Array.from(this.agents.values()).find(
+        (a) =>
+          a.organizationId === input.organizationId &&
+          a.name === input.name &&
+          a.id !== input.agentId &&
+          a.deletedAt === null
+      );
+      if (duplicate !== undefined) {
+        throw new ConflictException(`Agent "${input.name}" already exists in this organization`);
+      }
+    }
+
+    const nextTools =
+      input.toolPermissions !== undefined
+        ? Array.from(new Set(input.toolPermissions))
+        : existing.toolPermissions;
+
+    const updated: AgentRecord = {
+      ...existing,
+      name: input.name ?? existing.name,
+      description: input.description ?? existing.description,
+      prompt: input.prompt ?? existing.prompt,
+      modelConfig: input.modelConfig ?? existing.modelConfig,
+      toolPermissions: nextTools,
+      budgetLimit: input.budgetLimit ?? existing.budgetLimit,
+      updatedAt: new Date(),
+    };
+    this.agents.set(input.agentId, updated);
+
+    if (input.toolPermissions !== undefined) {
+      const now = new Date();
+      this.toolPerms.set(
+        input.agentId,
+        nextTools.map((toolName) => ({
+          id: crypto.randomUUID(),
+          organizationId: input.organizationId,
+          agentId: input.agentId,
+          toolName,
+          allowed: true,
+          grantedBy: input.updatedBy,
+          grantedAt: now,
+        }))
+      );
+    }
+
+    return updated;
+  }
+
+  async updateEvaluationSummaryScoped(
+    organizationId: string,
+    agentId: string,
+    evaluationSummary: AgentEvaluationMetrics
+  ): Promise<AgentRecord | undefined> {
+    const existing = await this.findAgentByIdScoped(organizationId, agentId);
+    if (existing === undefined) {
+      return undefined;
+    }
+    const updated: AgentRecord = {
+      ...existing,
+      evaluationSummary,
+      updatedAt: new Date(),
+    };
+    this.agents.set(agentId, updated);
+    return updated;
+  }
+
+  async promoteAgentScoped(input: {
+    readonly organizationId: string;
+    readonly agentId: string;
+    readonly targetStatus: AgentStatus;
+    readonly nextVersion: number;
+    readonly actorUserId: string;
+  }): Promise<AgentRecord | undefined> {
+    const existing = await this.findAgentByIdScoped(input.organizationId, input.agentId);
+    if (existing === undefined) {
+      return undefined;
+    }
+    const promoted: AgentRecord = {
+      ...existing,
+      status: input.targetStatus,
+      version: input.nextVersion,
+      updatedAt: new Date(),
+    };
+    this.agents.set(input.agentId, promoted);
+    return promoted;
   }
 
   async softDeleteAgentScoped(
@@ -233,13 +374,24 @@ class InMemoryAuditStore extends AuditStore {
   }
 }
 
-class EmptyUsersStore extends UsersStore {
+class InMemoryUsersStore extends UsersStore {
+  readonly users = new Map<string, UserRolesSummary>();
+
+  setUser(summary: UserRolesSummary): void {
+    this.users.set(`${summary.organizationId}:${summary.userId}`, summary);
+  }
+
   async listOrganizationUsersScoped(): Promise<readonly OrgUserRecord[]> {
     return [];
   }
-  async getUserRolesAndPermissionsScoped(): Promise<UserRolesSummary | undefined> {
-    return undefined;
+
+  async getUserRolesAndPermissionsScoped(
+    organizationId: string,
+    userId: string
+  ): Promise<UserRolesSummary | undefined> {
+    return this.users.get(`${organizationId}:${userId}`);
   }
+
   async assignUserRolesScoped(_input: AssignUserRolesInput): Promise<UserRolesSummary | undefined> {
     return undefined;
   }
@@ -279,9 +431,11 @@ describe('Phase 13 Agent Identity, Credentials & Least-Privilege unit tests', ()
   const orgA = asOrganizationId('11111111-1111-4111-8111-111111111111');
   const orgB = asOrganizationId('22222222-2222-4222-8222-222222222222');
   const adminUser = asUserId('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+  const developerUser = asUserId('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
 
   function createFixture(): {
     readonly store: InMemoryAgentsStore;
+    readonly usersStore: InMemoryUsersStore;
     readonly auditStore: InMemoryAuditStore;
     readonly jwtService: JwtService;
     readonly agentsService: AgentsService;
@@ -290,17 +444,53 @@ describe('Phase 13 Agent Identity, Credentials & Least-Privilege unit tests', ()
   } {
     process.env['JWT_SECRET'] = TEST_JWT_SECRET;
     const store = new InMemoryAgentsStore();
+    const usersStore = new InMemoryUsersStore();
+    usersStore.setUser({
+      organizationId: orgA,
+      userId: adminUser,
+      roles: ['admin'],
+      permissions: [
+        'agents:read',
+        'agents:write',
+        'executions:read',
+        'executions:write',
+        'executions:approve',
+        'evaluations:run',
+      ],
+    });
+    usersStore.setUser({
+      organizationId: orgA,
+      userId: developerUser,
+      roles: ['developer'],
+      permissions: [
+        'agents:read',
+        'agents:write',
+        'executions:read',
+        'executions:write',
+        'evaluations:run',
+      ],
+    });
+
+    const usersService = new UsersService(usersStore);
     const auditStore = new InMemoryAuditStore();
     const jwtService = new JwtService();
-    const agentsService = new AgentsService(store, jwtService);
+    const agentsService = new AgentsService(store, jwtService, usersService);
     const noopJwtGuard = { canActivate: async () => false } as unknown as JwtAuthGuard;
     const actorGuard = new ActorAuthGuard(noopJwtGuard, agentsService);
     const permissionsGuard = new PermissionsGuard(
       new Reflector(),
-      new UsersService(new EmptyUsersStore()),
+      usersService,
       new AuditService(auditStore)
     );
-    return { store, auditStore, jwtService, agentsService, actorGuard, permissionsGuard };
+    return {
+      store,
+      usersStore,
+      auditStore,
+      jwtService,
+      agentsService,
+      actorGuard,
+      permissionsGuard,
+    };
   }
 
   it('should issue 1-hour scoped credentials, reject admin scopes, and enforce expiration & revocation', async () => {
@@ -456,5 +646,135 @@ describe('Phase 13 Agent Identity, Credentials & Least-Privilege unit tests', ()
     ).rejects.toBeInstanceOf(ForbiddenException);
 
     await expect(agentsService.getAgent(orgB, agentA.id)).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('Phase 14: supports pagination, search/status filtering, readiness scorecards, draft-only PATCH, gated promotion, and soft delete', async () => {
+    const { agentsService } = createFixture();
+    const devCreator = {
+      userId: developerUser,
+      organizationId: orgA,
+      email: 'dev@nexus.dev',
+      role: 'developer' as const,
+    };
+    const adminApprover = {
+      userId: adminUser,
+      organizationId: orgA,
+      email: 'admin@nexus.dev',
+      role: 'admin' as const,
+    };
+
+    const a1 = await agentsService.createAgent(devCreator, {
+      name: 'Support Triager',
+      description: 'Routes incoming support tickets',
+      prompt: 'Classify support tickets safely.',
+      modelConfig: { provider: 'ollama', model: 'llama3.1:8b', temperature: 0.2, maxTokens: 1024 },
+      toolPermissions: ['read-tickets', 'search-kb'],
+      budgetLimit: 25,
+    });
+    expect(a1.status).toBe('draft');
+    expect(a1.readinessScorecard?.status).toBe('not_ready');
+    expect(a1.readinessScorecard?.evaluationPassed).toBe(false);
+
+    // Unique name per org enforced
+    await expect(
+      agentsService.createAgent(devCreator, {
+        name: 'Support Triager',
+        description: 'Duplicate name',
+        modelConfig: {
+          provider: 'ollama',
+          model: 'llama3.1:8b',
+          temperature: 0.2,
+          maxTokens: 1024,
+        },
+        toolPermissions: [],
+        budgetLimit: 10,
+      })
+    ).rejects.toBeInstanceOf(ConflictException);
+
+    const a2 = await agentsService.createAgent(devCreator, {
+      name: 'Billing Auditor',
+      description: 'Audits monthly invoices',
+      modelConfig: { provider: 'ollama', model: 'llama3.1:8b', temperature: 0.1, maxTokens: 2048 },
+      toolPermissions: ['read-invoices'],
+      budgetLimit: 50,
+    });
+
+    // Pagination & filtering
+    const page1 = await agentsService.listAgents(orgA, { page: 1, limit: 1 });
+    expect(page1.items).toHaveLength(1);
+    expect(page1.pagination.total).toBe(2);
+    expect(page1.pagination.totalPages).toBe(2);
+    expect(page1.pagination.hasNext).toBe(true);
+
+    const filtered = await agentsService.listAgents(orgA, {
+      page: 1,
+      limit: 20,
+      status: 'draft',
+      search: 'billing',
+    });
+    expect(filtered.items.map((item) => item.id)).toEqual([a2.id]);
+
+    // GET details includes explicit tool permission details and scorecard
+    const details = await agentsService.getAgent(orgA, a1.id);
+    expect(details.toolPermissions).toEqual(['read-tickets', 'search-kb']);
+    expect(details.toolPermissionDetails).toHaveLength(2);
+    expect(details.readinessScorecard?.status).toBe('not_ready');
+
+    // Draft PATCH succeeds
+    const updated = await agentsService.updateAgent(devCreator, a1.id, {
+      description: 'Routes and tags support tickets',
+      toolPermissions: ['read-tickets'],
+    });
+    expect(updated.description).toBe('Routes and tags support tickets');
+    expect(updated.toolPermissions).toEqual(['read-tickets']);
+
+    // Cannot promote to staging without passing evaluation
+    await expect(
+      agentsService.promoteAgent(devCreator, a1.id, { targetStatus: 'staging' })
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    // Run evaluation with passRate >= 0.85 and promptInjectionPassed=true
+    const evaluated = await agentsService.evaluateAgent(devCreator, a1.id, {
+      passRate: 0.92,
+      promptInjectionPassed: true,
+    });
+    expect(evaluated.readinessScorecard?.status).toBe('ready_for_staging');
+    expect(evaluated.readinessScorecard?.evaluationPassed).toBe(true);
+
+    // Direct draft -> production is disallowed
+    await expect(
+      agentsService.promoteAgent(adminApprover, a1.id, { targetStatus: 'production' })
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    // Promote draft -> staging
+    const staged = await agentsService.promoteAgent(devCreator, a1.id, { targetStatus: 'staging' });
+    expect(staged.status).toBe('staging');
+    expect(staged.version).toBe(2);
+    expect(staged.readinessScorecard?.status).toBe('ready_for_staging');
+
+    // Non-draft agents cannot be edited freely via PATCH
+    await expect(
+      agentsService.updateAgent(devCreator, a1.id, { description: 'Attempted live mutation' })
+    ).rejects.toBeInstanceOf(ConflictException);
+
+    // Developer without executions:approve cannot promote to production
+    await expect(
+      agentsService.promoteAgent(devCreator, a1.id, { targetStatus: 'production' })
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    // Admin with executions:approve can promote staging -> production
+    const prod = await agentsService.promoteAgent(adminApprover, a1.id, {
+      targetStatus: 'production',
+    });
+    expect(prod.status).toBe('production');
+    expect(prod.version).toBe(3);
+    expect(prod.readinessScorecard?.status).toBe('production_ready');
+
+    // Soft delete hides agent from GET & list
+    const deleted = await agentsService.deleteAgent(orgA, a2.id);
+    expect(deleted.deleted).toBe(true);
+    await expect(agentsService.getAgent(orgA, a2.id)).rejects.toBeInstanceOf(NotFoundException);
+    const afterDelete = await agentsService.listAgents(orgA, { page: 1, limit: 20 });
+    expect(afterDelete.items.map((i) => i.id)).toEqual([a1.id]);
   });
 });

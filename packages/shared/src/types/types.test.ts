@@ -23,6 +23,7 @@ import {
   canTransitionApprovalStatus,
   canTransitionExecutionStatus,
   canTransitionWorkflowStatus,
+  computeAgentReadinessScorecard,
   resolvePermissionsForRoles,
   transitionAgentStatus,
   transitionApprovalStatus,
@@ -120,6 +121,50 @@ describe('@nexus/shared domain types & transitions', () => {
         { timestamp: now }
       );
       expect(missingApprover.ok).toBe(false);
+    });
+
+    it('should compute readiness scorecard status based on evaluation passRate and prompt injection check', () => {
+      const notReady = computeAgentReadinessScorecard({
+        status: 'draft',
+        budgetLimit: 25,
+        modelConfig: {
+          provider: 'ollama',
+          model: 'llama3.1:8b',
+          temperature: 0.1,
+          maxTokens: 1024,
+        },
+      });
+      expect(notReady.status).toBe('not_ready');
+      expect(notReady.evaluationPassed).toBe(false);
+      expect(notReady.blockers.length).toBeGreaterThan(0);
+
+      const stagingReady = computeAgentReadinessScorecard({
+        status: 'staging',
+        budgetLimit: 25,
+        modelConfig: {
+          provider: 'ollama',
+          model: 'llama3.1:8b',
+          temperature: 0.1,
+          maxTokens: 1024,
+        },
+        evaluationSummary: { passRate: 0.9, promptInjectionPassed: true },
+      });
+      expect(stagingReady.status).toBe('ready_for_staging');
+      expect(stagingReady.evaluationPassed).toBe(true);
+      expect(stagingReady.blockers).toEqual([]);
+
+      const prodReady = computeAgentReadinessScorecard({
+        status: 'production',
+        budgetLimit: 25,
+        modelConfig: {
+          provider: 'ollama',
+          model: 'llama3.1:8b',
+          temperature: 0.1,
+          maxTokens: 1024,
+        },
+        evaluationSummary: { passRate: 1, promptInjectionPassed: true },
+      });
+      expect(prodReady.status).toBe('production_ready');
     });
   });
 

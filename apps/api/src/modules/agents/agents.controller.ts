@@ -1,6 +1,6 @@
 /**
- * @nexus/api - Agents Controller
- * Phase 12 & Phase 13: Tenant-scoped agent lifecycle, tool permissions, credentials, and tool boundary checks
+ * @nexus/api - Agents CRUD & Lifecycle Controller
+ * Phase 12, Phase 13 & Phase 14: Full Agent CRUD, pagination/filtering, evaluation gates, promotion, and credentials
  */
 
 import {
@@ -11,8 +11,10 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  Patch,
   Post,
   Put,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -20,6 +22,7 @@ import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger
 import {
   type AgentCredentialCreatedResponseDTO,
   type AgentCredentialResponseDTO,
+  type AgentDetailsResponseDTO,
   type AgentResponseDTO,
   AgentToolCheckRequest,
   type AgentToolCheckRequestDTO,
@@ -29,6 +32,15 @@ import {
   type CreateAgentCredentialRequestDTO,
   CreateAgentRequest,
   type CreateAgentRequestDTO,
+  EvaluateAgentRequest,
+  type EvaluateAgentRequestDTO,
+  ListAgentsQuery,
+  type ListAgentsQueryDTO,
+  type PaginatedAgentsResponseDTO,
+  PromoteAgentRequest,
+  type PromoteAgentRequestDTO,
+  UpdateAgentRequest,
+  type UpdateAgentRequestDTO,
   UpdateAgentToolPermissionsRequest,
   type UpdateAgentToolPermissionsRequestDTO,
 } from '@nexus/contracts';
@@ -58,23 +70,19 @@ export class AgentsController {
   @Get()
   @UseGuards(JwtAuthGuard, PermissionsGuard)
   @RequirePermission('agents:read')
-  @ApiOperation({ summary: 'List agents scoped to the active organization' })
-  async listAgents(@CurrentUser() user: AuthenticatedUser): Promise<{
-    readonly organizationId: string;
-    readonly items: readonly AgentResponseDTO[];
-  }> {
-    const items = await this.agentsService.listAgents(user.organizationId);
-    return {
-      organizationId: user.organizationId,
-      items,
-    };
+  @ApiOperation({ summary: 'List agents with pagination and filtering scoped to the organization' })
+  async listAgents(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query(new ZodValidationPipe(ListAgentsQuery)) query: ListAgentsQueryDTO
+  ): Promise<PaginatedAgentsResponseDTO> {
+    return this.agentsService.listAgents(user.organizationId, query);
   }
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
   @UseGuards(JwtAuthGuard, PermissionsGuard)
   @RequirePermission('agents:write')
-  @ApiOperation({ summary: 'Create a least-privilege draft agent within the active organization' })
+  @ApiOperation({ summary: 'Create a draft agent within the active organization' })
   async createAgent(
     @CurrentUser() user: AuthenticatedUser,
     @Body(new ZodValidationPipe(CreateAgentRequest)) body: CreateAgentRequestDTO
@@ -85,19 +93,34 @@ export class AgentsController {
   @Get(':id')
   @UseGuards(JwtAuthGuard, PermissionsGuard)
   @RequirePermission('agents:read')
-  @ApiOperation({ summary: 'Get agent identity details within the active organization' })
+  @ApiOperation({
+    summary: 'Get agent details, explicit tool permissions, and readiness scorecard',
+  })
   async getAgent(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id') id: string
-  ): Promise<AgentResponseDTO> {
+  ): Promise<AgentDetailsResponseDTO> {
     return this.agentsService.getAgent(user.organizationId, id);
+  }
+
+  @Patch(':id')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('agents:write')
+  @ApiOperation({ summary: 'Update a draft agent (only draft status is editable freely)' })
+  async updateAgent(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(UpdateAgentRequest)) body: UpdateAgentRequestDTO
+  ): Promise<AgentResponseDTO> {
+    return this.agentsService.updateAgent(user, id, body);
   }
 
   @Delete(':id')
   @HttpCode(HttpStatus.OK)
   @UseGuards(JwtAuthGuard, PermissionsGuard)
   @RequirePermission('agents:delete')
-  @ApiOperation({ summary: 'Soft-delete an agent within the active organization' })
+  @ApiOperation({ summary: 'Soft-delete an agent (sets deletedAt)' })
   async deleteAgent(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id') id: string
@@ -107,6 +130,35 @@ export class AgentsController {
     readonly organizationId: string;
   }> {
     return this.agentsService.deleteAgent(user.organizationId, id);
+  }
+
+  @Post(':id/evaluations')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('evaluations:run')
+  @ApiOperation({ summary: 'Run or record evaluation metrics and update readiness scorecard' })
+  async evaluateAgent(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(EvaluateAgentRequest)) body: EvaluateAgentRequestDTO
+  ): Promise<AgentResponseDTO> {
+    return this.agentsService.evaluateAgent(user, id, body);
+  }
+
+  @Post(':id/promote')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('agents:write')
+  @ApiOperation({
+    summary:
+      'Promote agent draft -> staging -> production (requires evaluation pass and production approval)',
+  })
+  async promoteAgent(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(PromoteAgentRequest)) body: PromoteAgentRequestDTO
+  ): Promise<AgentResponseDTO> {
+    return this.agentsService.promoteAgent(user, id, body);
   }
 
   @Put(':id/tool-permissions')

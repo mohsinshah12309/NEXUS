@@ -13,7 +13,8 @@
     { "path": "../../packages/shared" },
     { "path": "../../packages/contracts" },
     { "path": "../../packages/policy-engine" },
-    { "path": "../../packages/observability" }
+    { "path": "../../packages/observability" },
+    { "path": "../../packages/evaluations" }
   ],
   "include": ["src/**/*.ts"],
   "exclude": ["node_modules", "dist", "build", "**/*.test.ts", "**/*.spec.ts"]

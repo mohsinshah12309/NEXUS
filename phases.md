@@ -1079,8 +1079,8 @@ NEXUS/
 | 10    | Authentication & JWT           | Completed | 17539f1    | 2026-12-02 |
 | 11    | Organization Multi-tenancy     | Completed | 69e7475    | 2026-12-03 |
 | 12    | User Management & RBAC         | Completed | 10ac6f2    | 2026-12-03 |
-| 13    | Agent Identity & Permissions   | Completed | -          | 2026-12-03 |
-| 14    | Agent CRUD API                 | Planned   | -          | -          |
+| 13    | Agent Identity & Permissions   | Completed | c2bca91    | 2026-12-03 |
+| 14    | Agent CRUD API                 | Completed | -          | 2026-12-03 |
 | 15    | Tool Registry                  | Planned   | -          | -          |
 | 16    | Workflow Definition Model      | Planned   | -          | -          |
 | 17    | Workflow Versioning            | Planned   | -          | -          |

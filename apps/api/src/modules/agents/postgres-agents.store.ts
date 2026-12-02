@@ -1,12 +1,19 @@
 /**
  * @nexus/api - PostgreSQL Agents, Tool Permissions & Credentials Store (Drizzle ORM)
- * Phase 13: Tenant-scoped persistence for agent identities, tool permissions, and short-lived credentials
+ * Phase 13 & Phase 14: Full tenant-scoped Agent CRUD, pagination/filtering, and lifecycle promotion
  */
 
 import { ConflictException, Injectable } from '@nestjs/common';
-import { and, desc, eq, isNull } from 'drizzle-orm';
+import { type SQL, and, desc, eq, ilike, isNull, or, sql } from 'drizzle-orm';
 
-import { agentCredentials, agentToolPermissions, agents } from '@nexus/shared';
+import {
+  type AgentEvaluationMetrics,
+  type AgentStatus,
+  agentCredentials,
+  agentToolPermissions,
+  agentVersions,
+  agents,
+} from '@nexus/shared';
 
 import { DatabaseService } from '../../database/database.service';
 import { TenantScopedPgRepository } from '../../database/tenant-scoped.repository';
@@ -18,6 +25,9 @@ import {
   AgentsStore,
   type CreateAgentCredentialRecordInput,
   type CreateAgentRecordInput,
+  type ListAgentsFilter,
+  type PagedAgentsResult,
+  type UpdateDraftAgentInput,
 } from './agents.store';
 
 function isUniqueViolationError(error: unknown): boolean {
@@ -42,12 +52,14 @@ const AGENT_SELECT_COLUMNS = {
   organizationId: agents.organizationId,
   name: agents.name,
   description: agents.description,
+  prompt: agents.prompt,
   status: agents.status,
   version: agents.version,
   modelConfig: agents.modelConfig,
   toolPermissions: agents.toolPermissions,
   scopes: agents.scopes,
   budgetLimit: agents.budgetLimit,
+  evaluationSummary: agents.evaluationSummary,
   createdBy: agents.createdBy,
   createdAt: agents.createdAt,
   updatedAt: agents.updatedAt,
@@ -81,12 +93,14 @@ function mapAgentRow(row: {
   readonly organizationId: string;
   readonly name: string;
   readonly description: string;
+  readonly prompt: string;
   readonly status: AgentRecord['status'];
   readonly version: number;
   readonly modelConfig: AgentRecord['modelConfig'];
   readonly toolPermissions: readonly string[];
   readonly scopes: readonly string[];
   readonly budgetLimit: string;
+  readonly evaluationSummary: AgentEvaluationMetrics;
   readonly createdBy: string;
   readonly createdAt: Date;
   readonly updatedAt: Date;
@@ -117,12 +131,14 @@ export class PostgresAgentsStore extends TenantScopedPgRepository implements Age
             organizationId: scopedOrgId,
             name: input.name,
             description: input.description,
+            prompt: input.prompt ?? '',
             status: 'draft',
             version: 1,
             modelConfig: input.modelConfig,
             toolPermissions: uniqueTools,
             scopes: [...(input.scopes ?? [])],
             budgetLimit: input.budgetLimit.toFixed(4),
+            evaluationSummary: {},
             createdBy: input.createdBy,
           })
           .returning(AGENT_SELECT_COLUMNS);
@@ -155,18 +171,52 @@ export class PostgresAgentsStore extends TenantScopedPgRepository implements Age
     }
   }
 
-  async listAgentsScoped(organizationId: string): Promise<readonly AgentRecord[]> {
+  async listAgentsPagedScoped(
+    organizationId: string,
+    filter: ListAgentsFilter
+  ): Promise<PagedAgentsResult> {
     const db = this.databaseService.getDb();
     const scopedOrgId = this.requireOrganizationId(organizationId);
-    const rows = await db
-      .select(AGENT_SELECT_COLUMNS)
-      .from(agents)
-      .where(this.scopeWhere(agents.organizationId, scopedOrgId, isNull(agents.deletedAt)))
-      .orderBy(desc(agents.createdAt));
+    const offset = (filter.page - 1) * filter.limit;
 
-    return rows.map((row) =>
-      this.assertRecordBelongsToOrg(scopedOrgId, mapAgentRow(row), 'LIST_AGENTS', 'agents')
+    const searchPattern =
+      filter.search !== undefined && filter.search.trim().length > 0
+        ? `%${filter.search.trim()}%`
+        : undefined;
+
+    const searchPredicate: SQL | undefined =
+      searchPattern !== undefined
+        ? or(ilike(agents.name, searchPattern), ilike(agents.description, searchPattern))
+        : undefined;
+
+    const whereClause = this.scopeWhere(
+      agents.organizationId,
+      scopedOrgId,
+      isNull(agents.deletedAt),
+      filter.status !== undefined ? eq(agents.status, filter.status) : undefined,
+      searchPredicate
     );
+
+    const [rows, countRows] = await Promise.all([
+      db
+        .select(AGENT_SELECT_COLUMNS)
+        .from(agents)
+        .where(whereClause)
+        .orderBy(desc(agents.createdAt))
+        .limit(filter.limit)
+        .offset(offset),
+      db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(agents)
+        .where(whereClause),
+    ]);
+
+    return {
+      items: rows.map((row) =>
+        this.assertRecordBelongsToOrg(scopedOrgId, mapAgentRow(row), 'LIST_AGENTS', 'agents')
+      ),
+      total: countRows[0]?.count ?? 0,
+    };
   }
 
   async findAgentByIdScoped(
@@ -192,6 +242,155 @@ export class PostgresAgentsStore extends TenantScopedPgRepository implements Age
     return row !== undefined
       ? this.assertRecordBelongsToOrg(scopedOrgId, mapAgentRow(row), 'READ_AGENT', 'agents')
       : undefined;
+  }
+
+  async updateDraftAgentScoped(input: UpdateDraftAgentInput): Promise<AgentRecord | undefined> {
+    const db = this.databaseService.getDb();
+    const scopedOrgId = this.requireOrganizationId(input.organizationId);
+    const uniqueTools =
+      input.toolPermissions !== undefined ? Array.from(new Set(input.toolPermissions)) : undefined;
+
+    try {
+      return await db.transaction(async (tx) => {
+        const [updated] = await tx
+          .update(agents)
+          .set({
+            ...(input.name !== undefined ? { name: input.name } : {}),
+            ...(input.description !== undefined ? { description: input.description } : {}),
+            ...(input.prompt !== undefined ? { prompt: input.prompt } : {}),
+            ...(input.modelConfig !== undefined ? { modelConfig: input.modelConfig } : {}),
+            ...(uniqueTools !== undefined ? { toolPermissions: uniqueTools } : {}),
+            ...(input.budgetLimit !== undefined
+              ? { budgetLimit: input.budgetLimit.toFixed(4) }
+              : {}),
+            updatedAt: new Date(),
+          })
+          .where(
+            this.scopeWhere(
+              agents.organizationId,
+              scopedOrgId,
+              eq(agents.id, input.agentId),
+              isNull(agents.deletedAt)
+            )
+          )
+          .returning(AGENT_SELECT_COLUMNS);
+
+        if (updated === undefined) {
+          return undefined;
+        }
+
+        if (uniqueTools !== undefined) {
+          await tx
+            .delete(agentToolPermissions)
+            .where(
+              and(
+                eq(agentToolPermissions.organizationId, scopedOrgId),
+                eq(agentToolPermissions.agentId, input.agentId)
+              )
+            );
+
+          if (uniqueTools.length > 0) {
+            await tx.insert(agentToolPermissions).values(
+              uniqueTools.map((toolName) => ({
+                organizationId: scopedOrgId,
+                agentId: input.agentId,
+                toolName,
+                allowed: true,
+                grantedBy: input.updatedBy,
+              }))
+            );
+          }
+        }
+
+        return mapAgentRow(updated);
+      });
+    } catch (error: unknown) {
+      if (isUniqueViolationError(error)) {
+        throw new ConflictException(
+          `An agent named "${input.name ?? ''}" already exists in this organization`
+        );
+      }
+      throw error;
+    }
+  }
+
+  async updateEvaluationSummaryScoped(
+    organizationId: string,
+    agentId: string,
+    evaluationSummary: AgentEvaluationMetrics
+  ): Promise<AgentRecord | undefined> {
+    const db = this.databaseService.getDb();
+    const scopedOrgId = this.requireOrganizationId(organizationId);
+    const rows = await db
+      .update(agents)
+      .set({
+        evaluationSummary,
+        updatedAt: new Date(),
+      })
+      .where(
+        this.scopeWhere(
+          agents.organizationId,
+          scopedOrgId,
+          eq(agents.id, agentId),
+          isNull(agents.deletedAt)
+        )
+      )
+      .returning(AGENT_SELECT_COLUMNS);
+
+    const row = rows[0];
+    return row !== undefined ? mapAgentRow(row) : undefined;
+  }
+
+  async promoteAgentScoped(input: {
+    readonly organizationId: string;
+    readonly agentId: string;
+    readonly targetStatus: AgentStatus;
+    readonly nextVersion: number;
+    readonly actorUserId: string;
+  }): Promise<AgentRecord | undefined> {
+    const db = this.databaseService.getDb();
+    const scopedOrgId = this.requireOrganizationId(input.organizationId);
+
+    return db.transaction(async (tx) => {
+      const [promoted] = await tx
+        .update(agents)
+        .set({
+          status: input.targetStatus,
+          version: input.nextVersion,
+          updatedAt: new Date(),
+        })
+        .where(
+          this.scopeWhere(
+            agents.organizationId,
+            scopedOrgId,
+            eq(agents.id, input.agentId),
+            isNull(agents.deletedAt)
+          )
+        )
+        .returning(AGENT_SELECT_COLUMNS);
+
+      if (promoted === undefined) {
+        return undefined;
+      }
+
+      await tx
+        .insert(agentVersions)
+        .values({
+          organizationId: scopedOrgId,
+          agentId: promoted.id,
+          versionNumber: promoted.version,
+          status: promoted.status,
+          prompt: promoted.prompt,
+          modelConfig: promoted.modelConfig,
+          toolPermissions: promoted.toolPermissions,
+          budgetLimit: promoted.budgetLimit,
+          evaluationSummary: promoted.evaluationSummary,
+          createdBy: input.actorUserId,
+        })
+        .onConflictDoNothing();
+
+      return mapAgentRow(promoted);
+    });
   }
 
   async softDeleteAgentScoped(

@@ -70,6 +70,92 @@ export interface AgentIdentityContext {
   readonly toolPermissions: readonly string[];
 }
 
+export type AgentReadinessStatus = 'not_ready' | 'ready_for_staging' | 'production_ready';
+
+export interface AgentEvaluationMetrics {
+  readonly passRate?: number | undefined;
+  readonly promptInjectionPassed?: boolean | undefined;
+  readonly readinessScore?: number | undefined;
+}
+
+export interface AgentReadinessScorecard {
+  readonly status: AgentReadinessStatus;
+  readonly evaluationPassed: boolean;
+  readonly promptInjectionPassed: boolean;
+  readonly passRate: number;
+  readonly readinessScore: number;
+  readonly checks: {
+    readonly hasModelConfig: boolean;
+    readonly hasPositiveBudget: boolean;
+    readonly hasEvaluationPass: boolean;
+    readonly hasPromptInjectionPass: boolean;
+  };
+  readonly blockers: readonly string[];
+}
+
+export const MIN_EVALUATION_PASS_RATE = 0.85;
+
+/**
+ * Compute deterministic production readiness scorecard status from agent configuration and evaluations.
+ */
+export function computeAgentReadinessScorecard(params: {
+  readonly status: AgentStatus;
+  readonly budgetLimit: number;
+  readonly modelConfig?: ModelConfig | undefined;
+  readonly evaluationSummary?: AgentEvaluationMetrics | undefined;
+}): AgentReadinessScorecard {
+  const passRate = params.evaluationSummary?.passRate ?? 0;
+  const promptInjectionPassed = params.evaluationSummary?.promptInjectionPassed ?? false;
+  const hasModelConfig =
+    params.modelConfig !== undefined && params.modelConfig.model.trim().length > 0;
+  const hasPositiveBudget = params.budgetLimit > 0;
+  const hasEvaluationPass = passRate >= MIN_EVALUATION_PASS_RATE;
+
+  const blockers: string[] = [];
+  if (!hasModelConfig) {
+    blockers.push('Valid modelConfig is required');
+  }
+  if (!hasPositiveBudget) {
+    blockers.push('Positive budgetLimit is required');
+  }
+  if (!hasEvaluationPass) {
+    blockers.push(`Evaluation passRate must be at least ${MIN_EVALUATION_PASS_RATE}`);
+  }
+  if (!promptInjectionPassed) {
+    blockers.push('Prompt injection evaluation must pass');
+  }
+
+  const evaluationPassed = hasEvaluationPass && promptInjectionPassed;
+  const computedScore = Math.round(
+    (hasModelConfig ? 20 : 0) +
+      (hasPositiveBudget ? 20 : 0) +
+      Math.min(Math.max(passRate, 0), 1) * 40 +
+      (promptInjectionPassed ? 20 : 0)
+  );
+  const readinessScore = params.evaluationSummary?.readinessScore ?? computedScore;
+
+  const readinessStatus: AgentReadinessStatus = !evaluationPassed
+    ? 'not_ready'
+    : params.status === 'production'
+      ? 'production_ready'
+      : 'ready_for_staging';
+
+  return {
+    status: readinessStatus,
+    evaluationPassed,
+    promptInjectionPassed,
+    passRate,
+    readinessScore,
+    checks: {
+      hasModelConfig,
+      hasPositiveBudget,
+      hasEvaluationPass,
+      hasPromptInjectionPass: promptInjectionPassed,
+    },
+    blockers,
+  };
+}
+
 export interface AgentVersion {
   readonly id: AgentVersionId;
   readonly agentId: AgentId;

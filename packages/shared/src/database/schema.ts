@@ -20,6 +20,7 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import type {
+  AgentEvaluationMetrics,
   AgentStatus,
   InviteStatus,
   ModelConfig,
@@ -28,11 +29,7 @@ import type {
   RoleName,
 } from '../types/index';
 
-export interface AgentEvaluationSummary {
-  readonly passRate?: number;
-  readonly promptInjectionPassed?: boolean;
-  readonly readinessScore?: number;
-}
+export type AgentEvaluationSummary = AgentEvaluationMetrics;
 
 export interface WorkflowVersionDefinition {
   readonly name: string;
@@ -334,12 +331,17 @@ export const agents = pgTable(
       .references(() => organizations.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     description: text('description').notNull().default(''),
+    prompt: text('prompt').notNull().default(''),
     status: text('status').$type<AgentStatus>().notNull().default('draft'),
     version: integer('version').notNull().default(1),
     modelConfig: jsonb('model_config').$type<ModelConfig>().notNull(),
     toolPermissions: jsonb('tool_permissions').$type<readonly string[]>().notNull().default([]),
     scopes: jsonb('scopes').$type<readonly string[]>().notNull().default([]),
     budgetLimit: numeric('budget_limit', { precision: 12, scale: 4 }).notNull(),
+    evaluationSummary: jsonb('evaluation_summary')
+      .$type<AgentEvaluationSummary>()
+      .notNull()
+      .default({}),
     createdBy: uuid('created_by')
       .notNull()
       .references(() => users.id, { onDelete: 'restrict' }),
