@@ -10,7 +10,9 @@ import type {
   ApprovalStatus,
   EvaluationRunStatus,
   ExecutionStatus,
+  InviteStatus,
   ModelProvider,
+  OrganizationPlan,
   RoleName,
   ToolRiskLevel,
 } from '@nexus/shared';
@@ -21,6 +23,18 @@ const ROLE_NAMES = [
   'viewer',
   'approver',
 ] as const satisfies readonly RoleName[];
+const ORGANIZATION_PLANS = [
+  'free',
+  'starter',
+  'professional',
+  'enterprise',
+] as const satisfies readonly OrganizationPlan[];
+const INVITE_STATUSES = [
+  'pending',
+  'accepted',
+  'revoked',
+  'expired',
+] as const satisfies readonly InviteStatus[];
 
 const MODEL_PROVIDERS = ['ollama', 'groq', 'openai'] as const satisfies readonly ModelProvider[];
 const AGENT_STATUSES = ['draft', 'staging', 'production'] as const satisfies readonly AgentStatus[];
@@ -269,6 +283,74 @@ export const LogoutResponse = z.object({
   revokedCount: z.number().int().nonnegative(),
 });
 
+// ── Organization & Multi-Tenancy Schemas ──
+export const OrganizationSettingsSchema = z.object({
+  monthlyBudgetUsd: z.number().nonnegative().max(1_000_000).optional(),
+  retentionDays: z.number().int().min(1).max(3650).optional(),
+  allowedRegions: z.array(NonEmptyString.max(64)).max(50).optional(),
+});
+
+export const CreateOrganizationRequest = z.object({
+  name: z.string().trim().min(2).max(100),
+  slug: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Slug must contain lowercase letters, numbers, and dashes')
+    .min(2)
+    .max(64)
+    .optional(),
+  plan: z.enum(ORGANIZATION_PLANS).default('free'),
+  settings: OrganizationSettingsSchema.default({}),
+});
+
+export const UpdateOrganizationSettingsRequest = OrganizationSettingsSchema;
+
+export const InviteMemberRequest = z.object({
+  email: z.string().trim().toLowerCase().email().max(255),
+  role: z.enum(ROLE_NAMES).default('viewer'),
+});
+
+export const AcceptOrganizationInviteRequest = z.object({
+  token: NonEmptyString,
+});
+
+export const OrganizationResponse = z.object({
+  id: UUIDSchema,
+  name: NonEmptyString,
+  slug: NonEmptyString,
+  plan: z.enum(ORGANIZATION_PLANS),
+  settings: OrganizationSettingsSchema,
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+
+export const OrganizationMemberResponse = z.object({
+  id: UUIDSchema,
+  organizationId: UUIDSchema,
+  userId: UUIDSchema,
+  email: z.string().email(),
+  role: z.enum(ROLE_NAMES),
+  isOwner: z.boolean(),
+  createdAt: z.string().datetime(),
+});
+
+export const OrganizationInviteResponse = z.object({
+  id: UUIDSchema,
+  organizationId: UUIDSchema,
+  email: z.string().email(),
+  role: z.enum(ROLE_NAMES),
+  invitedBy: UUIDSchema,
+  status: z.enum(INVITE_STATUSES),
+  expiresAt: z.string().datetime(),
+  acceptedAt: z.string().datetime().optional(),
+  createdAt: z.string().datetime(),
+});
+
+export const OrganizationInviteCreatedResponse = OrganizationInviteResponse.extend({
+  inviteToken: NonEmptyString,
+});
+
 // ── Exported Types ──
 export type ZodValidationIssueDTO = z.infer<typeof ZodValidationIssueSchema>;
 export type ApiErrorResponseDTO = z.infer<typeof ApiErrorResponseSchema>;
@@ -296,3 +378,16 @@ export type LogoutRequestDTO = z.infer<typeof LogoutRequest>;
 export type AuthUserResponseDTO = z.infer<typeof AuthUserResponse>;
 export type AuthTokenResponseDTO = z.infer<typeof AuthTokenResponse>;
 export type LogoutResponseDTO = z.infer<typeof LogoutResponse>;
+export type OrganizationSettingsDTO = z.infer<typeof OrganizationSettingsSchema>;
+export type CreateOrganizationRequestDTO = z.infer<typeof CreateOrganizationRequest>;
+export type UpdateOrganizationSettingsRequestDTO = z.infer<
+  typeof UpdateOrganizationSettingsRequest
+>;
+export type InviteMemberRequestDTO = z.infer<typeof InviteMemberRequest>;
+export type AcceptOrganizationInviteRequestDTO = z.infer<typeof AcceptOrganizationInviteRequest>;
+export type OrganizationResponseDTO = z.infer<typeof OrganizationResponse>;
+export type OrganizationMemberResponseDTO = z.infer<typeof OrganizationMemberResponse>;
+export type OrganizationInviteResponseDTO = z.infer<typeof OrganizationInviteResponse>;
+export type OrganizationInviteCreatedResponseDTO = z.infer<
+  typeof OrganizationInviteCreatedResponse
+>;

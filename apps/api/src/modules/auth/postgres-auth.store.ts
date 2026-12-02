@@ -6,11 +6,12 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { and, eq, isNull } from 'drizzle-orm';
 
-import { organizations, refreshTokens, users } from '@nexus/shared';
+import { organizationMembers, organizations, refreshTokens, users } from '@nexus/shared';
 
 import { DatabaseService } from '../../database/database.service';
 
 import {
+  type AuthOrganizationMembershipRecord,
   type AuthOrganizationRecord,
   type AuthRefreshTokenRecord,
   AuthStore,
@@ -116,6 +117,13 @@ export class PostgresAuthStore extends AuthStore {
           throw new Error('Failed to create user record');
         }
 
+        await tx.insert(organizationMembers).values({
+          organizationId: org.id,
+          userId: createdUser.id,
+          role: 'admin',
+          isOwner: true,
+        });
+
         return createdUser;
       });
     } catch (error: unknown) {
@@ -130,21 +138,30 @@ export class PostgresAuthStore extends AuthStore {
     const db = this.databaseService.getDb();
 
     try {
-      const [createdUser] = await db
-        .insert(users)
-        .values({
+      return await db.transaction(async (tx) => {
+        const [createdUser] = await tx
+          .insert(users)
+          .values({
+            organizationId: input.organizationId,
+            email: input.email,
+            passwordHash: input.passwordHash,
+            role: input.role,
+          })
+          .returning(USER_SELECT_COLUMNS);
+
+        if (createdUser === undefined) {
+          throw new Error('Failed to create user record');
+        }
+
+        await tx.insert(organizationMembers).values({
           organizationId: input.organizationId,
-          email: input.email,
-          passwordHash: input.passwordHash,
+          userId: createdUser.id,
           role: input.role,
-        })
-        .returning(USER_SELECT_COLUMNS);
+          isOwner: false,
+        });
 
-      if (createdUser === undefined) {
-        throw new Error('Failed to create user record');
-      }
-
-      return createdUser;
+        return createdUser;
+      });
     } catch (error: unknown) {
       if (isUniqueViolationError(error)) {
         throw new ConflictException(
@@ -153,6 +170,54 @@ export class PostgresAuthStore extends AuthStore {
       }
       throw error;
     }
+  }
+
+  async findOrganizationMembership(
+    userId: string,
+    organizationId: string
+  ): Promise<AuthOrganizationMembershipRecord | undefined> {
+    const db = this.databaseService.getDb();
+    const rows = await db
+      .select({
+        organizationId: organizationMembers.organizationId,
+        userId: organizationMembers.userId,
+        role: organizationMembers.role,
+        isOwner: organizationMembers.isOwner,
+      })
+      .from(organizationMembers)
+      .where(
+        and(
+          eq(organizationMembers.userId, userId),
+          eq(organizationMembers.organizationId, organizationId)
+        )
+      )
+      .limit(1);
+
+    if (rows[0] !== undefined) {
+      return rows[0];
+    }
+
+    const legacyHomeRows = await db
+      .select({
+        organizationId: users.organizationId,
+        userId: users.id,
+        role: users.role,
+      })
+      .from(users)
+      .where(
+        and(eq(users.id, userId), eq(users.organizationId, organizationId), isNull(users.deletedAt))
+      )
+      .limit(1);
+
+    const legacyHome = legacyHomeRows[0];
+    return legacyHome !== undefined
+      ? {
+          organizationId: legacyHome.organizationId,
+          userId: legacyHome.userId,
+          role: legacyHome.role,
+          isOwner: legacyHome.role === 'admin',
+        }
+      : undefined;
   }
 
   async findUserById(userId: string): Promise<AuthUserRecord | undefined> {

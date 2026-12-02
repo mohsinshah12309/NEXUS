@@ -28,6 +28,7 @@ export interface Execution {
 
 export interface ExecutionStep {
   readonly id: ExecutionStepId | string;
+  readonly organizationId?: OrganizationId | undefined;
   readonly executionId: ExecutionId;
   readonly stepName: string;
   readonly agentId: AgentId;

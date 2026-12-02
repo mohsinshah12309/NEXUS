@@ -8,7 +8,7 @@
 
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
-import { Pool, type PoolConfig } from 'pg';
+import { Pool, type PoolClient, type PoolConfig } from 'pg';
 
 import { relationalSchema } from './schema';
 import { maskConnectionUri } from './uri';
@@ -187,13 +187,43 @@ export async function enablePgVector(pool: Pool): Promise<boolean> {
   }
 }
 
+const MIGRATION_ADVISORY_LOCK_ID = 784512011;
+
+interface ConnectablePgPool {
+  connect(): Promise<PoolClient>;
+}
+
 /**
  * Run Drizzle SQL migrations from the specified migrations directory.
+ * Serialized with a PostgreSQL advisory lock when backed by a connectable Pool.
  */
 export async function runPostgresMigrations(
   db: NexusPgDatabase,
   migrationsFolder: string
 ): Promise<void> {
+  const rawClient = (db as unknown as { readonly $client?: unknown }).$client;
+  if (
+    typeof rawClient === 'object' &&
+    rawClient !== null &&
+    typeof (rawClient as Partial<ConnectablePgPool>).connect === 'function'
+  ) {
+    const client = await (rawClient as ConnectablePgPool).connect();
+    try {
+      await client.query(`SELECT pg_advisory_lock(${MIGRATION_ADVISORY_LOCK_ID})`);
+      try {
+        const clientDb = drizzle(client, { schema: relationalSchema });
+        await migrate(clientDb, { migrationsFolder });
+      } finally {
+        await client
+          .query(`SELECT pg_advisory_unlock(${MIGRATION_ADVISORY_LOCK_ID})`)
+          .catch(() => undefined);
+      }
+    } finally {
+      client.release();
+    }
+    return;
+  }
+
   await migrate(db, { migrationsFolder });
 }
 

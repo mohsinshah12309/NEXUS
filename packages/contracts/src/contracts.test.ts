@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import {
+  AcceptOrganizationInviteRequest,
   AgentResponse,
   ApprovalDecisionSchema,
   ApprovalRequestSchema,
@@ -9,18 +10,25 @@ import {
   AuthUserResponse,
   CreateAgentRequest,
   CreateExecutionRequest,
+  CreateOrganizationRequest,
   CreateWorkflowRequest,
   EvaluationCaseSchema,
   EvaluationResultSchema,
   EvaluationRunSchema,
   ExecutionResponse,
   HealthResponse,
+  InviteMemberRequest,
   LoginRequest,
   LogoutRequest,
   LogoutResponse,
+  OrganizationInviteCreatedResponse,
+  OrganizationMemberResponse,
+  OrganizationResponse,
+  OrganizationSettingsSchema,
   RefreshTokenRequest,
   RegisterRequest,
   UpdateAgentRequest,
+  UpdateOrganizationSettingsRequest,
   WorkflowResponse,
   createToolValidator,
   safeParseContract,
@@ -346,6 +354,90 @@ describe('@nexus/contracts Zod validation', () => {
       ).toBe(true);
 
       expect(LogoutResponse.safeParse({ status: 'ok', revokedCount: 1 }).success).toBe(true);
+    });
+  });
+
+  describe('Organization & Multi-Tenancy schemas', () => {
+    it('should validate CreateOrganizationRequest, UpdateOrganizationSettingsRequest, and InviteMemberRequest', () => {
+      const orgReq = CreateOrganizationRequest.parse({
+        name: 'Reliability Ops',
+        slug: 'reliability-ops',
+        plan: 'starter',
+        settings: {
+          monthlyBudgetUsd: 500,
+          retentionDays: 90,
+          allowedRegions: ['us-east-1', 'eu-west-1'],
+        },
+      });
+      expect(orgReq.plan).toBe('starter');
+
+      expect(
+        CreateOrganizationRequest.safeParse({
+          name: 'Bad Slug',
+          slug: 'Invalid Slug!',
+        }).success
+      ).toBe(false);
+
+      expect(
+        UpdateOrganizationSettingsRequest.safeParse({
+          monthlyBudgetUsd: -10,
+        }).success
+      ).toBe(false);
+
+      expect(
+        OrganizationSettingsSchema.safeParse({
+          retentionDays: 180,
+          allowedRegions: ['us-west-2'],
+        }).success
+      ).toBe(true);
+
+      const invite = InviteMemberRequest.parse({
+        email: '  Dev@Nexus.DEV ',
+        role: 'developer',
+      });
+      expect(invite.email).toBe('dev@nexus.dev');
+
+      expect(AcceptOrganizationInviteRequest.safeParse({ token: '' }).success).toBe(false);
+    });
+
+    it('should validate OrganizationResponse, OrganizationMemberResponse, and OrganizationInviteCreatedResponse', () => {
+      expect(
+        OrganizationResponse.safeParse({
+          id: ORG_ID,
+          name: 'Reliability Ops',
+          slug: 'reliability-ops',
+          plan: 'free',
+          settings: { monthlyBudgetUsd: 250, retentionDays: 90, allowedRegions: ['us-east-1'] },
+          createdAt: NOW_ISO,
+          updatedAt: NOW_ISO,
+        }).success
+      ).toBe(true);
+
+      expect(
+        OrganizationMemberResponse.safeParse({
+          id: USER_ID,
+          organizationId: ORG_ID,
+          userId: USER_ID,
+          email: 'owner@nexus.dev',
+          role: 'admin',
+          isOwner: true,
+          createdAt: NOW_ISO,
+        }).success
+      ).toBe(true);
+
+      expect(
+        OrganizationInviteCreatedResponse.safeParse({
+          id: AGENT_ID,
+          organizationId: ORG_ID,
+          email: 'member@nexus.dev',
+          role: 'viewer',
+          invitedBy: USER_ID,
+          status: 'pending',
+          expiresAt: NOW_ISO,
+          createdAt: NOW_ISO,
+          inviteToken: 'opaque-invite-token',
+        }).success
+      ).toBe(true);
     });
   });
 });

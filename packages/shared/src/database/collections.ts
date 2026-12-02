@@ -52,6 +52,10 @@ export const NEXUS_COLLECTION_INDEXES: Readonly<
   ],
   execution_steps: [
     { keys: { executionId: 1, stepName: 1 }, options: { name: 'idx_step_exec_name' } },
+    {
+      keys: { organizationId: 1, executionId: 1, stepName: 1 },
+      options: { name: 'idx_step_org_exec_name' },
+    },
   ],
   audit_logs: [
     { keys: { organizationId: 1, createdAt: -1 }, options: { name: 'idx_audit_org_created' } },
@@ -116,4 +120,22 @@ export async function ensureNexusCollections(
   }
 
   return NEXUS_COLLECTIONS;
+}
+
+/**
+ * Scope a MongoDB filter object automatically to a single organizationId tenant.
+ */
+export function withTenantFilter<TFilter extends Record<string, unknown>>(
+  organizationId: string,
+  filter?: TFilter
+): Omit<TFilter, 'organizationId'> & { readonly organizationId: string } {
+  const trimmedOrgId = organizationId.trim();
+  if (trimmedOrgId.length === 0) {
+    throw new Error('Tenant-scoped MongoDB query requires a non-empty organizationId.');
+  }
+
+  return {
+    ...(filter ?? ({} as TFilter)),
+    organizationId: trimmedOrgId,
+  };
 }

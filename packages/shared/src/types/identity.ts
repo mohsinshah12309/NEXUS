@@ -3,9 +3,22 @@
  * Phase 6: Shared TypeScript Types Package
  */
 
-import type { OrganizationId, RefreshTokenId, RoleId, UserId } from './common';
+import type {
+  OrganizationId,
+  OrganizationInviteId,
+  OrganizationMembershipId,
+  RefreshTokenId,
+  RoleId,
+  UserId,
+} from './common';
 
 export type OrganizationPlan = 'free' | 'starter' | 'professional' | 'enterprise';
+
+export interface OrganizationSettings {
+  readonly monthlyBudgetUsd?: number | undefined;
+  readonly retentionDays?: number | undefined;
+  readonly allowedRegions?: readonly string[] | undefined;
+}
 
 export type RoleName = 'admin' | 'developer' | 'viewer' | 'approver';
 
@@ -26,8 +39,33 @@ export interface Organization {
   readonly name: string;
   readonly slug: string;
   readonly plan: OrganizationPlan;
+  readonly settings?: OrganizationSettings | undefined;
   readonly createdAt: Date;
   readonly updatedAt: Date;
+}
+
+export interface OrganizationMember {
+  readonly id: OrganizationMembershipId;
+  readonly organizationId: OrganizationId;
+  readonly userId: UserId;
+  readonly role: RoleName;
+  readonly isOwner: boolean;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+}
+
+export type InviteStatus = 'pending' | 'accepted' | 'revoked' | 'expired';
+
+export interface OrganizationInvite {
+  readonly id: OrganizationInviteId;
+  readonly organizationId: OrganizationId;
+  readonly email: string;
+  readonly role: RoleName;
+  readonly invitedBy: UserId;
+  readonly status: InviteStatus;
+  readonly expiresAt: Date;
+  readonly acceptedAt?: Date | undefined;
+  readonly createdAt: Date;
 }
 
 export interface User {

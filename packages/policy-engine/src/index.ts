@@ -1,14 +1,111 @@
 /**
- * @nexus/policy-engine - Permissions & Approval Gates
- * Phase 6: Integrated with @nexus/shared domain types
+ * @nexus/policy-engine - Permissions, Tenant Isolation & Approval Gates
+ * Phase 11: Explicit cross-tenant denial in policy engine
  */
 
-import type { ActionRequest, PolicyDecision } from '@nexus/shared';
+import type { ActionRequest, OrganizationId, PolicyDecision } from '@nexus/shared';
 
 export type { ActionRequest, PolicyDecision };
 
+export interface PolicyEvaluationContext {
+  readonly actorOrganizationId?: OrganizationId | string | undefined;
+  readonly targetOrganizationId?: OrganizationId | string | undefined;
+  readonly isMemberOfTargetOrg?: boolean | undefined;
+}
+
+export interface TenantAccessRequest {
+  readonly actorOrganizationId: OrganizationId | string;
+  readonly targetOrganizationId: OrganizationId | string;
+  readonly action: string;
+  readonly resource: string;
+  readonly isMemberOfTargetOrg?: boolean | undefined;
+}
+
+function hasNonEmptyId(value: string | undefined): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
 export class PolicyEngine {
-  evaluate(_request: ActionRequest | string): PolicyDecision {
+  /**
+   * Explicitly enforce multi-tenant isolation. Any cross-organization access or
+   * unverified organization membership is denied deterministically.
+   */
+  evaluateTenantAccess(request: TenantAccessRequest): PolicyDecision {
+    if (
+      !hasNonEmptyId(request.actorOrganizationId) ||
+      !hasNonEmptyId(request.targetOrganizationId)
+    ) {
+      return {
+        allowed: false,
+        reason: 'Cross-tenant access denied: missing organization context',
+      };
+    }
+
+    if (request.actorOrganizationId !== request.targetOrganizationId) {
+      return {
+        allowed: false,
+        reason: `Cross-tenant access denied: organization "${request.actorOrganizationId}" cannot access organization "${request.targetOrganizationId}"`,
+      };
+    }
+
+    if (request.isMemberOfTargetOrg === false) {
+      return {
+        allowed: false,
+        reason: `Cross-tenant access denied: actor is not a member of organization "${request.targetOrganizationId}"`,
+      };
+    }
+
+    return {
+      allowed: true,
+      reason: `Tenant access permitted within organization "${request.targetOrganizationId}"`,
+    };
+  }
+
+  evaluate(request: ActionRequest | string, context?: PolicyEvaluationContext): PolicyDecision {
+    if (typeof request === 'string') {
+      return {
+        allowed: false,
+        reason: 'Policy not configured',
+      };
+    }
+
+    if (!hasNonEmptyId(request.organizationId)) {
+      return {
+        allowed: false,
+        reason: 'Cross-tenant access denied: action request missing organizationId',
+      };
+    }
+
+    if (context?.actorOrganizationId !== undefined) {
+      const tenantCheck = this.evaluateTenantAccess({
+        actorOrganizationId: context.actorOrganizationId,
+        targetOrganizationId: request.organizationId,
+        action: request.action,
+        resource: request.resource,
+        isMemberOfTargetOrg: context.isMemberOfTargetOrg,
+      });
+      if (!tenantCheck.allowed) {
+        return tenantCheck;
+      }
+    }
+
+    if (
+      context?.targetOrganizationId !== undefined &&
+      context.targetOrganizationId !== request.organizationId
+    ) {
+      return {
+        allowed: false,
+        reason: `Cross-tenant access denied: target organization "${context.targetOrganizationId}" does not match resource organization "${request.organizationId}"`,
+      };
+    }
+
+    if (context?.isMemberOfTargetOrg === false) {
+      return {
+        allowed: false,
+        reason: `Cross-tenant access denied: actor is not a member of organization "${request.organizationId}"`,
+      };
+    }
+
     return {
       allowed: false,
       reason: 'Policy not configured',

@@ -16,6 +16,7 @@ export type EvaluationRunStatus = 'pending' | 'running' | 'completed' | 'failed'
 
 export interface EvaluationCase {
   readonly id: EvaluationCaseId | string;
+  readonly organizationId?: OrganizationId | undefined;
   readonly workflowId: WorkflowId | string;
   readonly input: unknown;
   readonly expectedOutput: unknown;

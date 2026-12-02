@@ -3,13 +3,21 @@
  * Phase 6: Shared TypeScript Types Package
  */
 
-import type { AgentId, ApprovalRequestId, ExecutionId, TransitionResult, UserId } from './common';
+import type {
+  AgentId,
+  ApprovalRequestId,
+  ExecutionId,
+  OrganizationId,
+  TransitionResult,
+  UserId,
+} from './common';
 import type { ToolRiskLevel } from './tool';
 
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'expired';
 
 export interface ApprovalRequest {
   readonly id: ApprovalRequestId | string;
+  readonly organizationId?: OrganizationId | undefined;
   readonly executionId: ExecutionId;
   readonly action: string;
   readonly reason: string;

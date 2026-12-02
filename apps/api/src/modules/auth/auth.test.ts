@@ -22,6 +22,7 @@ import {
 } from './auth.constants';
 import { AuthService, hashRefreshToken } from './auth.service';
 import {
+  type AuthOrganizationMembershipRecord,
   type AuthOrganizationRecord,
   type AuthRefreshTokenRecord,
   AuthStore,
@@ -43,10 +44,18 @@ const TEST_JWT_SECRET = '0123456789abcdef0123456789abcdef';
 class InMemoryAuthStore extends AuthStore {
   readonly organizations = new Map<string, AuthOrganizationRecord>();
   readonly users = new Map<string, AuthUserRecord>();
+  readonly memberships = new Map<string, AuthOrganizationMembershipRecord>();
   readonly refreshTokens = new Map<string, AuthRefreshTokenRecord>();
 
   async findOrganizationById(organizationId: string): Promise<AuthOrganizationRecord | undefined> {
     return this.organizations.get(organizationId);
+  }
+
+  async findOrganizationMembership(
+    userId: string,
+    organizationId: string
+  ): Promise<AuthOrganizationMembershipRecord | undefined> {
+    return this.memberships.get(`${organizationId}:${userId}`);
   }
 
   async createOrganizationWithAdminUser(input: CreateOrgWithAdminInput): Promise<AuthUserRecord> {
@@ -75,6 +84,12 @@ class InMemoryAuthStore extends AuthStore {
       deletedAt: null,
     };
     this.users.set(user.id, user);
+    this.memberships.set(`${org.id}:${user.id}`, {
+      organizationId: org.id,
+      userId: user.id,
+      role: 'admin',
+      isOwner: true,
+    });
     return user;
   }
 
@@ -97,6 +112,12 @@ class InMemoryAuthStore extends AuthStore {
       deletedAt: null,
     };
     this.users.set(user.id, user);
+    this.memberships.set(`${input.organizationId}:${user.id}`, {
+      organizationId: input.organizationId,
+      userId: user.id,
+      role: input.role,
+      isOwner: false,
+    });
     return user;
   }
 
@@ -462,5 +483,59 @@ describe('Phase 10 AuthService, JwtAuthGuard, and RolesGuard unit tests', () => 
     expect(() => rolesGuard.canActivate(createHttpContext({}, adminMethod))).toThrow(
       UnauthorizedException
     );
+  });
+
+  it('should reject unauthorized X-Org-Id headers and allow verified multi-org member switches in JwtAuthGuard', async () => {
+    const { store, authService } = createAuthFixture();
+    const jwtGuard = new JwtAuthGuard(authService);
+
+    const session = await authService.register({
+      email: 'multiorg@nexus.dev',
+      password: 'StrongPassword!123',
+      organizationName: 'Primary Org',
+    });
+
+    const otherOrgId = '99999999-9999-4999-8999-999999999999';
+    await expect(
+      jwtGuard.canActivate(
+        createHttpContext({
+          headers: {
+            authorization: `Bearer ${session.accessToken}`,
+            'x-org-id': 'not-a-uuid',
+          },
+        })
+      )
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    await expect(
+      jwtGuard.canActivate(
+        createHttpContext({
+          headers: {
+            authorization: `Bearer ${session.accessToken}`,
+            'x-org-id': otherOrgId,
+          },
+        })
+      )
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    store.memberships.set(`${otherOrgId}:${session.user.id}`, {
+      organizationId: otherOrgId,
+      userId: session.user.id,
+      role: 'developer',
+      isOwner: false,
+    });
+
+    const switchedReq: Record<string, unknown> = {
+      headers: {
+        authorization: `Bearer ${session.accessToken}`,
+        'x-org-id': otherOrgId,
+      },
+    };
+    expect(await jwtGuard.canActivate(createHttpContext(switchedReq))).toBe(true);
+    expect(switchedReq['organizationId']).toBe(otherOrgId);
+    expect(switchedReq['user']).toMatchObject({
+      organizationId: otherOrgId,
+      role: 'developer',
+    });
   });
 });

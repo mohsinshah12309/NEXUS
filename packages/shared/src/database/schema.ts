@@ -19,13 +19,13 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 
-import type { AgentStatus, ModelConfig } from '../types/index';
-
-export interface OrganizationSettings {
-  readonly monthlyBudgetUsd?: number;
-  readonly retentionDays?: number;
-  readonly allowedRegions?: readonly string[];
-}
+import type {
+  AgentStatus,
+  InviteStatus,
+  ModelConfig,
+  OrganizationSettings,
+  RoleName,
+} from '../types/index';
 
 export interface AgentEvaluationSummary {
   readonly passRate?: number;
@@ -188,6 +188,55 @@ export const refreshTokens = pgTable(
   })
 );
 
+export const organizationMembers = pgTable(
+  'organization_members',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    role: text('role').$type<RoleName>().notNull().default('viewer'),
+    isOwner: boolean('is_owner').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    orgUserUniqueIdx: uniqueIndex('idx_pg_org_member_unique').on(
+      table.organizationId,
+      table.userId
+    ),
+    userIdx: index('idx_pg_org_member_user').on(table.userId),
+  })
+);
+
+export const organizationInvites = pgTable(
+  'organization_invites',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    email: text('email').notNull(),
+    role: text('role').$type<RoleName>().notNull().default('viewer'),
+    invitedBy: uuid('invited_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    tokenHash: text('token_hash').notNull(),
+    status: text('status').$type<InviteStatus>().notNull().default('pending'),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    tokenHashUniqueIdx: uniqueIndex('idx_pg_org_invite_token_hash_unique').on(table.tokenHash),
+    orgEmailIdx: index('idx_pg_org_invite_org_email').on(table.organizationId, table.email),
+    orgStatusIdx: index('idx_pg_org_invite_org_status').on(table.organizationId, table.status),
+  })
+);
+
 export const relationalSchema = {
   organizations,
   users,
@@ -195,6 +244,8 @@ export const relationalSchema = {
   agentVersions,
   workflowVersions,
   refreshTokens,
+  organizationMembers,
+  organizationInvites,
 } as const;
 
 export type OrganizationRow = typeof organizations.$inferSelect;
@@ -214,3 +265,9 @@ export type NewWorkflowVersionRow = typeof workflowVersions.$inferInsert;
 
 export type RefreshTokenRow = typeof refreshTokens.$inferSelect;
 export type NewRefreshTokenRow = typeof refreshTokens.$inferInsert;
+
+export type OrganizationMemberRow = typeof organizationMembers.$inferSelect;
+export type NewOrganizationMemberRow = typeof organizationMembers.$inferInsert;
+
+export type OrganizationInviteRow = typeof organizationInvites.$inferSelect;
+export type NewOrganizationInviteRow = typeof organizationInvites.$inferInsert;

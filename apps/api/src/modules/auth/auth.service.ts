@@ -35,7 +35,11 @@ import {
   BCRYPT_SALT_ROUNDS,
   REFRESH_TOKEN_EXPIRES_IN_SECONDS,
 } from './auth.constants';
-import { type AuthUserRecord, AuthStore } from './auth.store';
+import {
+  type AuthOrganizationMembershipRecord,
+  type AuthUserRecord,
+  AuthStore,
+} from './auth.store';
 
 function toOrganizationSlug(rawName: string): string {
   const base = rawName
@@ -248,6 +252,13 @@ export class AuthService {
       email: payload.email,
       role: payload.role,
     };
+  }
+
+  async resolveOrganizationMembership(
+    userId: string,
+    organizationId: string
+  ): Promise<AuthOrganizationMembershipRecord | undefined> {
+    return this.authStore.findOrganizationMembership(userId, organizationId);
   }
 
   async verifyRefreshToken(token: string): Promise<AuthTokenPayload> {

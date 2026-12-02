@@ -65,10 +65,22 @@ export interface RotateRefreshTokenInput {
   readonly newExpiresAt: Date;
 }
 
+export interface AuthOrganizationMembershipRecord {
+  readonly organizationId: string;
+  readonly userId: string;
+  readonly role: RoleName;
+  readonly isOwner: boolean;
+}
+
 export abstract class AuthStore {
   abstract findOrganizationById(
     organizationId: string
   ): Promise<AuthOrganizationRecord | undefined>;
+
+  abstract findOrganizationMembership(
+    userId: string,
+    organizationId: string
+  ): Promise<AuthOrganizationMembershipRecord | undefined>;
 
   abstract createOrganizationWithAdminUser(input: CreateOrgWithAdminInput): Promise<AuthUserRecord>;
 

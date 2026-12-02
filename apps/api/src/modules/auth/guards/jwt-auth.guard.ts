@@ -1,45 +1,69 @@
 /**
  * @nexus/api - JWT Authentication Guard
- * Phase 10: Validates Bearer access tokens and attaches AuthenticatedUser to the request
+ * Phase 10 & 11: Validates Bearer access tokens, X-Org-Id tenant context, and org membership
  */
 
 import {
+  BadRequestException,
   type CanActivate,
   type ExecutionContext,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
 
-import type { AuthenticatedUser } from '@nexus/shared';
+import { UUIDSchema } from '@nexus/contracts';
+import { PolicyEngine } from '@nexus/policy-engine';
+import { type AuthenticatedUser, asOrganizationId } from '@nexus/shared';
 
+import {
+  ORG_ID_HEADER,
+  type TenantContext,
+} from '../../../common/middleware/tenant-context.middleware';
 import { AuthService } from '../auth.service';
 
 interface RequestWithAuthHeaders {
   readonly headers?: Readonly<Record<string, string | string[] | undefined>>;
   user?: AuthenticatedUser;
   organizationId?: string;
+  tenantContext?: TenantContext;
 }
 
-function extractBearerToken(
-  headers: Readonly<Record<string, string | string[] | undefined>> | undefined
+function extractHeaderValue(
+  headers: Readonly<Record<string, string | string[] | undefined>> | undefined,
+  headerName: string
 ): string | undefined {
   if (headers === undefined) {
     return undefined;
   }
 
-  const rawHeader = headers['authorization'];
+  const rawHeader = headers[headerName];
   const headerValue = Array.isArray(rawHeader) ? rawHeader[0] : rawHeader;
   if (typeof headerValue !== 'string') {
     return undefined;
   }
 
-  const match = /^Bearer\s+(.+)$/i.exec(headerValue.trim());
+  const trimmed = headerValue.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function extractBearerToken(
+  headers: Readonly<Record<string, string | string[] | undefined>> | undefined
+): string | undefined {
+  const headerValue = extractHeaderValue(headers, 'authorization');
+  if (headerValue === undefined) {
+    return undefined;
+  }
+
+  const match = /^Bearer\s+(.+)$/i.exec(headerValue);
   const token = match?.[1]?.trim();
   return token !== undefined && token.length > 0 ? token : undefined;
 }
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
+  private readonly policyEngine = new PolicyEngine();
+
   constructor(private readonly authService: AuthService) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -51,8 +75,57 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     const user = await this.authService.verifyAccessToken(token);
+    const headerOrgId = extractHeaderValue(request.headers, ORG_ID_HEADER);
+
+    if (headerOrgId !== undefined) {
+      if (!UUIDSchema.safeParse(headerOrgId).success) {
+        throw new BadRequestException('Invalid X-Org-Id header: must be a valid UUID');
+      }
+
+      if (headerOrgId !== user.organizationId) {
+        const membership = await this.authService.resolveOrganizationMembership(
+          user.userId,
+          headerOrgId
+        );
+
+        const decision = this.policyEngine.evaluateTenantAccess({
+          actorOrganizationId: headerOrgId,
+          targetOrganizationId: headerOrgId,
+          action: 'SWITCH_ORG',
+          resource: 'X-Org-Id',
+          isMemberOfTargetOrg: membership !== undefined,
+        });
+
+        if (!decision.allowed || membership === undefined) {
+          throw new ForbiddenException(
+            decision.allowed ? 'Cross-tenant access denied' : decision.reason
+          );
+        }
+
+        request.user = {
+          ...user,
+          organizationId: asOrganizationId(headerOrgId),
+          role: membership.role,
+        };
+        request.organizationId = headerOrgId;
+        request.tenantContext = {
+          organizationId: headerOrgId,
+          source: 'header',
+          headerOrgId,
+          jwtOrgId: user.organizationId,
+        };
+        return true;
+      }
+    }
+
     request.user = user;
     request.organizationId = user.organizationId;
+    request.tenantContext = {
+      organizationId: user.organizationId,
+      source: headerOrgId !== undefined ? 'header' : 'jwt',
+      headerOrgId,
+      jwtOrgId: user.organizationId,
+    };
     return true;
   }
 }

@@ -11,6 +11,7 @@ import { AppModule } from './app.module';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { requestIdMiddleware } from './common/middleware/request-id.middleware';
+import { tenantContextMiddleware } from './common/middleware/tenant-context.middleware';
 import { type ApiEnv, getAllowedCorsOrigins } from './config/env';
 
 export interface CreateApiAppOptions {
@@ -26,6 +27,7 @@ export function configureApiApp(
   options: CreateApiAppOptions = {}
 ): INestApplication {
   app.use(requestIdMiddleware);
+  app.use(tenantContextMiddleware);
 
   app.enableCors({
     origin: [...getAllowedCorsOrigins(options.corsOrigins)],

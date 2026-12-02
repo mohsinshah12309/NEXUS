@@ -4,6 +4,8 @@
  */
 
 export type OrganizationId = string & { readonly __brand: 'OrganizationId' };
+export type OrganizationMembershipId = string & { readonly __brand: 'OrganizationMembershipId' };
+export type OrganizationInviteId = string & { readonly __brand: 'OrganizationInviteId' };
 export type UserId = string & { readonly __brand: 'UserId' };
 export type RoleId = string & { readonly __brand: 'RoleId' };
 export type RefreshTokenId = string & { readonly __brand: 'RefreshTokenId' };
@@ -29,6 +31,14 @@ function requireNonEmptyId(id: string, label: string): string {
 
 export function asOrganizationId(id: string): OrganizationId {
   return requireNonEmptyId(id, 'OrganizationId') as OrganizationId;
+}
+
+export function asOrganizationMembershipId(id: string): OrganizationMembershipId {
+  return requireNonEmptyId(id, 'OrganizationMembershipId') as OrganizationMembershipId;
+}
+
+export function asOrganizationInviteId(id: string): OrganizationInviteId {
+  return requireNonEmptyId(id, 'OrganizationInviteId') as OrganizationInviteId;
 }
 
 export function asUserId(id: string): UserId {
