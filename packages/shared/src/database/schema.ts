@@ -24,6 +24,7 @@ import type {
   InviteStatus,
   ModelConfig,
   OrganizationSettings,
+  Permission,
   RoleName,
 } from '../types/index';
 
@@ -237,6 +238,93 @@ export const organizationInvites = pgTable(
   })
 );
 
+export const permissions = pgTable(
+  'permissions',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    key: text('key').$type<Permission>().notNull(),
+    description: text('description').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    keyUniqueIdx: uniqueIndex('idx_pg_permission_key_unique').on(table.key),
+  })
+);
+
+export const rolePermissions = pgTable(
+  'role_permissions',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    roleId: uuid('role_id')
+      .notNull()
+      .references(() => roles.id, { onDelete: 'cascade' }),
+    permissionId: uuid('permission_id')
+      .notNull()
+      .references(() => permissions.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    rolePermissionUniqueIdx: uniqueIndex('idx_pg_role_permission_unique').on(
+      table.roleId,
+      table.permissionId
+    ),
+    orgRoleIdx: index('idx_pg_role_permission_org_role').on(table.organizationId, table.roleId),
+  })
+);
+
+export const userRoles = pgTable(
+  'user_roles',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    roleId: uuid('role_id')
+      .notNull()
+      .references(() => roles.id, { onDelete: 'cascade' }),
+    assignedBy: uuid('assigned_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    userRoleUniqueIdx: uniqueIndex('idx_pg_user_role_unique').on(
+      table.organizationId,
+      table.userId,
+      table.roleId
+    ),
+    orgUserIdx: index('idx_pg_user_role_org_user').on(table.organizationId, table.userId),
+  })
+);
+
+export const auditLogs = pgTable(
+  'audit_logs',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    actorUserId: uuid('actor_user_id').references(() => users.id, { onDelete: 'set null' }),
+    actorEmail: text('actor_email'),
+    action: text('action').notNull(),
+    resource: text('resource').notNull(),
+    requiredPermission: text('required_permission').$type<Permission>(),
+    outcome: text('outcome').$type<'allowed' | 'denied'>().notNull(),
+    reason: text('reason').notNull(),
+    requestId: text('request_id'),
+    ipAddress: text('ip_address'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    orgCreatedIdx: index('idx_pg_audit_log_org_created').on(table.organizationId, table.createdAt),
+    orgOutcomeIdx: index('idx_pg_audit_log_org_outcome').on(table.organizationId, table.outcome),
+  })
+);
+
 export const relationalSchema = {
   organizations,
   users,
@@ -246,6 +334,10 @@ export const relationalSchema = {
   refreshTokens,
   organizationMembers,
   organizationInvites,
+  permissions,
+  rolePermissions,
+  userRoles,
+  auditLogs,
 } as const;
 
 export type OrganizationRow = typeof organizations.$inferSelect;
@@ -271,3 +363,15 @@ export type NewOrganizationMemberRow = typeof organizationMembers.$inferInsert;
 
 export type OrganizationInviteRow = typeof organizationInvites.$inferSelect;
 export type NewOrganizationInviteRow = typeof organizationInvites.$inferInsert;
+
+export type PermissionRow = typeof permissions.$inferSelect;
+export type NewPermissionRow = typeof permissions.$inferInsert;
+
+export type RolePermissionRow = typeof rolePermissions.$inferSelect;
+export type NewRolePermissionRow = typeof rolePermissions.$inferInsert;
+
+export type UserRoleRow = typeof userRoles.$inferSelect;
+export type NewUserRoleRow = typeof userRoles.$inferInsert;
+
+export type AuditLogRow = typeof auditLogs.$inferSelect;
+export type NewAuditLogRow = typeof auditLogs.$inferInsert;

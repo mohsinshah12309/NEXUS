@@ -40,7 +40,10 @@ export class RolesGuard implements CanActivate {
       throw new UnauthorizedException('Authentication required');
     }
 
-    if (!requiredRoles.includes(user.role)) {
+    const effectiveRoles: readonly RoleName[] =
+      user.roles !== undefined && user.roles.length > 0 ? user.roles : [user.role];
+
+    if (!requiredRoles.some((required) => effectiveRoles.includes(required))) {
       throw new ForbiddenException(
         `Role "${user.role}" does not have permission to access this resource`
       );

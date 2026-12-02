@@ -1,0 +1,79 @@
+/**
+ * @nexus/api - Audit Service
+ * Phase 12: Logs and queries security & RBAC permission audit events
+ */
+
+import { Injectable, Logger } from '@nestjs/common';
+
+import type { AuditLogResponseDTO } from '@nexus/contracts';
+import type { Permission } from '@nexus/shared';
+
+import { type AuditLogRecord, AuditStore } from './audit.store';
+
+export interface PermissionDeniedAuditInput {
+  readonly organizationId: string;
+  readonly actorUserId: string;
+  readonly actorEmail?: string | undefined;
+  readonly action: string;
+  readonly resource: string;
+  readonly requiredPermission: Permission;
+  readonly reason: string;
+  readonly requestId?: string | undefined;
+  readonly ipAddress?: string | undefined;
+}
+
+function toAuditLogResponse(record: AuditLogRecord): AuditLogResponseDTO {
+  return {
+    id: record.id,
+    organizationId: record.organizationId,
+    actorUserId: record.actorUserId,
+    actorEmail: record.actorEmail,
+    action: record.action,
+    resource: record.resource,
+    requiredPermission: record.requiredPermission,
+    outcome: record.outcome,
+    reason: record.reason,
+    requestId: record.requestId,
+    ipAddress: record.ipAddress,
+    createdAt: record.createdAt.toISOString(),
+  };
+}
+
+@Injectable()
+export class AuditService {
+  private readonly logger = new Logger(AuditService.name);
+
+  constructor(private readonly auditStore: AuditStore) {}
+
+  async recordPermissionDenied(input: PermissionDeniedAuditInput): Promise<AuditLogRecord> {
+    this.logger.warn(
+      JSON.stringify({
+        event: 'permission_check_failed',
+        organizationId: input.organizationId,
+        actorUserId: input.actorUserId,
+        action: input.action,
+        resource: input.resource,
+        requiredPermission: input.requiredPermission,
+        requestId: input.requestId,
+      })
+    );
+
+    return this.auditStore.insertAuditLog({
+      organizationId: input.organizationId,
+      actorUserId: input.actorUserId,
+      actorEmail: input.actorEmail ?? null,
+      action: input.action,
+      resource: input.resource,
+      requiredPermission: input.requiredPermission,
+      outcome: 'denied',
+      reason: input.reason,
+      requestId: input.requestId ?? null,
+      ipAddress: input.ipAddress ?? null,
+    });
+  }
+
+  async listAuditLogs(organizationId: string, limit = 50): Promise<readonly AuditLogResponseDTO[]> {
+    const rows = await this.auditStore.listAuditLogsScoped(organizationId, limit);
+    return rows.map(toAuditLogResponse);
+  }
+}

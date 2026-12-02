@@ -13,6 +13,7 @@ import type {
   InviteStatus,
   ModelProvider,
   OrganizationPlan,
+  Permission,
   RoleName,
   ToolRiskLevel,
 } from '@nexus/shared';
@@ -23,6 +24,18 @@ const ROLE_NAMES = [
   'viewer',
   'approver',
 ] as const satisfies readonly RoleName[];
+const PERMISSION_KEYS = [
+  'agents:read',
+  'agents:write',
+  'agents:delete',
+  'executions:read',
+  'executions:write',
+  'executions:approve',
+  'workflows:read',
+  'workflows:write',
+  'evaluations:run',
+  'settings:write',
+] as const satisfies readonly Permission[];
 const ORGANIZATION_PLANS = [
   'free',
   'starter',
@@ -351,6 +364,58 @@ export const OrganizationInviteCreatedResponse = OrganizationInviteResponse.exte
   inviteToken: NonEmptyString,
 });
 
+// ── User Management, RBAC & Audit Schemas ──
+export const PermissionSchema = z.enum(PERMISSION_KEYS);
+
+export const AssignUserRolesRequest = z.object({
+  roles: z.array(z.enum(ROLE_NAMES)).min(1).max(4),
+});
+
+export const OrgUserResponse = z.object({
+  id: UUIDSchema,
+  organizationId: UUIDSchema,
+  email: z.string().email(),
+  role: z.enum(ROLE_NAMES),
+  roles: z.array(z.enum(ROLE_NAMES)),
+  permissions: z.array(PermissionSchema),
+  isOwner: z.boolean(),
+  createdAt: z.string().datetime(),
+});
+
+export const UserRolesResponse = z.object({
+  userId: UUIDSchema,
+  organizationId: UUIDSchema,
+  roles: z.array(z.enum(ROLE_NAMES)),
+});
+
+export const UserPermissionsResponse = z.object({
+  userId: UUIDSchema,
+  organizationId: UUIDSchema,
+  roles: z.array(z.enum(ROLE_NAMES)),
+  permissions: z.array(PermissionSchema),
+});
+
+export const AuditLogResponse = z.object({
+  id: UUIDSchema,
+  organizationId: UUIDSchema,
+  actorUserId: UUIDSchema.nullable(),
+  actorEmail: z.string().nullable(),
+  action: NonEmptyString,
+  resource: NonEmptyString,
+  requiredPermission: PermissionSchema.nullable(),
+  outcome: z.enum(['allowed', 'denied']),
+  reason: NonEmptyString,
+  requestId: z.string().nullable(),
+  ipAddress: z.string().nullable(),
+  createdAt: z.string().datetime(),
+});
+
+export const ApproveExecutionRequest = z.object({
+  executionId: UUIDSchema.optional(),
+  decision: z.enum(['approve', 'reject']).default('approve'),
+  comment: z.string().max(1000).optional(),
+});
+
 // ── Exported Types ──
 export type ZodValidationIssueDTO = z.infer<typeof ZodValidationIssueSchema>;
 export type ApiErrorResponseDTO = z.infer<typeof ApiErrorResponseSchema>;
@@ -391,3 +456,10 @@ export type OrganizationInviteResponseDTO = z.infer<typeof OrganizationInviteRes
 export type OrganizationInviteCreatedResponseDTO = z.infer<
   typeof OrganizationInviteCreatedResponse
 >;
+export type PermissionDTO = z.infer<typeof PermissionSchema>;
+export type AssignUserRolesRequestDTO = z.infer<typeof AssignUserRolesRequest>;
+export type OrgUserResponseDTO = z.infer<typeof OrgUserResponse>;
+export type UserRolesResponseDTO = z.infer<typeof UserRolesResponse>;
+export type UserPermissionsResponseDTO = z.infer<typeof UserPermissionsResponse>;
+export type AuditLogResponseDTO = z.infer<typeof AuditLogResponse>;
+export type ApproveExecutionRequestDTO = z.infer<typeof ApproveExecutionRequest>;

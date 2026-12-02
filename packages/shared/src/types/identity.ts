@@ -7,6 +7,7 @@ import type {
   OrganizationId,
   OrganizationInviteId,
   OrganizationMembershipId,
+  PermissionId,
   RefreshTokenId,
   RoleId,
   UserId,
@@ -88,11 +89,19 @@ export interface Role {
   readonly updatedAt: Date;
 }
 
+export interface PermissionEntity {
+  readonly id: PermissionId;
+  readonly key: Permission;
+  readonly description: string;
+  readonly createdAt: Date;
+}
+
 export interface AuthenticatedUser {
   readonly userId: UserId;
   readonly organizationId: OrganizationId;
   readonly email: string;
   readonly role: RoleName;
+  readonly roles?: readonly RoleName[] | undefined;
 }
 
 export type JwtTokenType = 'access' | 'refresh';
@@ -119,19 +128,36 @@ export interface RefreshTokenRecord {
   readonly createdAt: Date;
 }
 
+export const ALL_ROLE_NAMES: readonly RoleName[] = ['admin', 'developer', 'approver', 'viewer'];
+
+export const ALL_PERMISSIONS: readonly Permission[] = [
+  'agents:read',
+  'agents:write',
+  'agents:delete',
+  'executions:read',
+  'executions:write',
+  'executions:approve',
+  'workflows:read',
+  'workflows:write',
+  'evaluations:run',
+  'settings:write',
+];
+
+export const PERMISSION_DESCRIPTIONS: Readonly<Record<Permission, string>> = {
+  'agents:read': 'Read agent definitions, versions, and scorecards',
+  'agents:write': 'Create and update draft agent definitions',
+  'agents:delete': 'Soft-delete agents within an organization',
+  'executions:read': 'Inspect workflow execution status and traces',
+  'executions:write': 'Start or cancel agent workflow executions',
+  'executions:approve': 'Approve or reject high-risk execution requests',
+  'workflows:read': 'Read workflow DAG definitions and versions',
+  'workflows:write': 'Create and update workflow definitions',
+  'evaluations:run': 'Execute offline and CI evaluation suites',
+  'settings:write': 'Modify organization settings, roles, and security policies',
+};
+
 export const ROLE_DEFAULT_PERMISSIONS: Readonly<Record<RoleName, readonly Permission[]>> = {
-  admin: [
-    'agents:read',
-    'agents:write',
-    'agents:delete',
-    'executions:read',
-    'executions:write',
-    'executions:approve',
-    'workflows:read',
-    'workflows:write',
-    'evaluations:run',
-    'settings:write',
-  ],
+  admin: ALL_PERMISSIONS,
   developer: [
     'agents:read',
     'agents:write',
@@ -144,3 +170,30 @@ export const ROLE_DEFAULT_PERMISSIONS: Readonly<Record<RoleName, readonly Permis
   approver: ['agents:read', 'executions:read', 'executions:approve', 'workflows:read'],
   viewer: ['agents:read', 'executions:read', 'workflows:read'],
 };
+
+/**
+ * Resolve effective permissions across one or more roles.
+ * Admin role inherits every permission in ALL_PERMISSIONS.
+ */
+export function resolvePermissionsForRoles(
+  roles: readonly (RoleName | string)[],
+  rolePermissionsMap?: ReadonlyMap<string, readonly Permission[]>
+): readonly Permission[] {
+  if (roles.includes('admin')) {
+    return [...ALL_PERMISSIONS];
+  }
+
+  const effective = new Set<Permission>();
+  for (const roleName of roles) {
+    const custom = rolePermissionsMap?.get(roleName);
+    const assigned =
+      custom ??
+      (roleName in ROLE_DEFAULT_PERMISSIONS ? ROLE_DEFAULT_PERMISSIONS[roleName as RoleName] : []);
+
+    for (const permission of assigned) {
+      effective.add(permission);
+    }
+  }
+
+  return ALL_PERMISSIONS.filter((permission) => effective.has(permission));
+}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  ALL_PERMISSIONS,
   NEXUS_DOMAIN_JSON_SCHEMAS,
   ROLE_DEFAULT_PERMISSIONS,
   asAgentId,
@@ -12,6 +13,7 @@ import {
   asExecutionId,
   asExecutionStepId,
   asOrganizationId,
+  asPermissionId,
   asRoleId,
   asToolId,
   asUserId,
@@ -21,6 +23,7 @@ import {
   canTransitionApprovalStatus,
   canTransitionExecutionStatus,
   canTransitionWorkflowStatus,
+  resolvePermissionsForRoles,
   transitionAgentStatus,
   transitionApprovalStatus,
   transitionExecutionStatus,
@@ -64,6 +67,16 @@ describe('@nexus/shared domain types & transitions', () => {
       expect(ROLE_DEFAULT_PERMISSIONS.developer).not.toContain('settings:write');
       expect(ROLE_DEFAULT_PERMISSIONS.admin).toContain('settings:write');
       expect(ROLE_DEFAULT_PERMISSIONS.admin).toContain('agents:delete');
+
+      expect(asPermissionId('perm-1')).toBe('perm-1');
+      expect(resolvePermissionsForRoles(['admin'])).toEqual(ALL_PERMISSIONS);
+      expect(resolvePermissionsForRoles(['viewer', 'approver'])).toEqual([
+        'agents:read',
+        'executions:read',
+        'executions:approve',
+        'workflows:read',
+      ]);
+      expect(resolvePermissionsForRoles(['viewer'])).not.toContain('agents:write');
     });
   });
 

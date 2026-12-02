@@ -6,6 +6,9 @@ import {
   AgentResponse,
   ApprovalDecisionSchema,
   ApprovalRequestSchema,
+  ApproveExecutionRequest,
+  AssignUserRolesRequest,
+  AuditLogResponse,
   AuthTokenResponse,
   AuthUserResponse,
   CreateAgentRequest,
@@ -21,14 +24,18 @@ import {
   LoginRequest,
   LogoutRequest,
   LogoutResponse,
+  OrgUserResponse,
   OrganizationInviteCreatedResponse,
   OrganizationMemberResponse,
   OrganizationResponse,
   OrganizationSettingsSchema,
+  PermissionSchema,
   RefreshTokenRequest,
   RegisterRequest,
   UpdateAgentRequest,
   UpdateOrganizationSettingsRequest,
+  UserPermissionsResponse,
+  UserRolesResponse,
   WorkflowResponse,
   createToolValidator,
   safeParseContract,
@@ -436,6 +443,71 @@ describe('@nexus/contracts Zod validation', () => {
           expiresAt: NOW_ISO,
           createdAt: NOW_ISO,
           inviteToken: 'opaque-invite-token',
+        }).success
+      ).toBe(true);
+    });
+  });
+
+  describe('User Management, RBAC & Audit schemas', () => {
+    it('should validate AssignUserRolesRequest, PermissionSchema, and ApproveExecutionRequest', () => {
+      expect(AssignUserRolesRequest.parse({ roles: ['viewer', 'approver'] }).roles).toEqual([
+        'viewer',
+        'approver',
+      ]);
+      expect(AssignUserRolesRequest.safeParse({ roles: [] }).success).toBe(false);
+      expect(AssignUserRolesRequest.safeParse({ roles: ['superadmin'] }).success).toBe(false);
+
+      expect(PermissionSchema.safeParse('executions:approve').success).toBe(true);
+      expect(PermissionSchema.safeParse('unknown:perm').success).toBe(false);
+
+      expect(ApproveExecutionRequest.parse({}).decision).toBe('approve');
+    });
+
+    it('should validate OrgUserResponse, UserRolesResponse, UserPermissionsResponse, and AuditLogResponse', () => {
+      expect(
+        OrgUserResponse.safeParse({
+          id: USER_ID,
+          organizationId: ORG_ID,
+          email: 'dev@nexus.dev',
+          role: 'developer',
+          roles: ['developer', 'approver'],
+          permissions: ['agents:read', 'agents:write', 'executions:approve'],
+          isOwner: false,
+          createdAt: NOW_ISO,
+        }).success
+      ).toBe(true);
+
+      expect(
+        UserRolesResponse.safeParse({
+          userId: USER_ID,
+          organizationId: ORG_ID,
+          roles: ['approver'],
+        }).success
+      ).toBe(true);
+
+      expect(
+        UserPermissionsResponse.safeParse({
+          userId: USER_ID,
+          organizationId: ORG_ID,
+          roles: ['approver'],
+          permissions: ['executions:read', 'executions:approve'],
+        }).success
+      ).toBe(true);
+
+      expect(
+        AuditLogResponse.safeParse({
+          id: APPROVAL_ID,
+          organizationId: ORG_ID,
+          actorUserId: USER_ID,
+          actorEmail: 'viewer@nexus.dev',
+          action: 'POST',
+          resource: '/api/v1/agents',
+          requiredPermission: 'agents:write',
+          outcome: 'denied',
+          reason: 'Missing required permission(s): agents:write',
+          requestId: 'req-123',
+          ipAddress: '127.0.0.1',
+          createdAt: NOW_ISO,
         }).success
       ).toBe(true);
     });
