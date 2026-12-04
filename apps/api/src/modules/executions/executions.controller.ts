@@ -33,10 +33,17 @@ import {
   type CheckpointReplayResponseDTO,
   CreateExecutionRequest,
   type CreateExecutionRequestDTO,
+  type ExecutionCostBreakdownResponseDTO,
   type ExecutionDetailsResponseDTO,
   type ExecutionHistoryItemResponseDTO,
   type ExecutionReplayTimelineResponseDTO,
+  type ExecutionSearchResponseDTO,
+  ExecutionStatsQuery,
+  type ExecutionStatsQueryDTO,
+  type ExecutionStatsResponseDTO,
   type ExecutionStepResponseDTO,
+  ListExecutionStepsQuery,
+  type ListExecutionStepsQueryDTO,
   ListExecutionsQuery,
   type ListExecutionsQueryDTO,
   PruneExecutionRetentionRequest,
@@ -48,13 +55,15 @@ import {
   ResumeExecutionRequest,
   type ResumeExecutionRequestDTO,
   type ResumeExecutionResponseDTO,
+  SearchExecutionsQuery,
+  type SearchExecutionsQueryDTO,
   StartIncidentWorkflowRequest,
   type StartIncidentWorkflowRequestDTO,
   type StartIncidentWorkflowResponseDTO,
   UpdateExecutionStatusRequest,
   type UpdateExecutionStatusRequestDTO,
 } from '@nexus/contracts';
-import { Observability } from '@nexus/observability';
+import { type ExportedTraceJson, Observability } from '@nexus/observability';
 import {
   type AgentIdentityContext,
   type AuthenticatedUser,
@@ -75,6 +84,7 @@ import { WorkflowsService } from '../workflows/workflows.service';
 
 import { CheckpointResumeService } from './checkpoint-resume.service';
 import { type ExecutionCreatedWithTrace, ExecutionsService } from './executions.service';
+import { OrgRateLimitGuard } from './org-rate-limit.guard';
 import { ReplayService } from './replay.service';
 
 interface RequestWithIp {
@@ -243,6 +253,33 @@ export class ExecutionsController {
     });
   }
 
+  @Get('search')
+  @UseGuards(JwtAuthGuard, PermissionsGuard, OrgRateLimitGuard)
+  @RequirePermission('executions:read')
+  @ApiOperation({
+    summary:
+      'Full-text search across execution inputs, step inputs, outputs, and errors (default 20 per page)',
+  })
+  async searchExecutions(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query(new ZodValidationPipe(SearchExecutionsQuery)) query: SearchExecutionsQueryDTO
+  ): Promise<ExecutionSearchResponseDTO> {
+    return this.executionsService.searchExecutions(user.organizationId, query);
+  }
+
+  @Get('stats')
+  @UseGuards(JwtAuthGuard, PermissionsGuard, OrgRateLimitGuard)
+  @RequirePermission('executions:read')
+  @ApiOperation({
+    summary: 'Aggregate execution success rate, average duration, and cost per organization',
+  })
+  async getExecutionStats(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query(new ZodValidationPipe(ExecutionStatsQuery)) query: ExecutionStatsQueryDTO
+  ): Promise<ExecutionStatsResponseDTO> {
+    return this.executionsService.getExecutionStats(user.organizationId, query);
+  }
+
   @Get(':id')
   @UseGuards(JwtAuthGuard, PermissionsGuard)
   @RequirePermission('executions:read')
@@ -259,28 +296,59 @@ export class ExecutionsController {
     );
   }
 
-  @Get(':id/steps')
-  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Get(':id/trace')
+  @UseGuards(JwtAuthGuard, PermissionsGuard, OrgRateLimitGuard)
   @RequirePermission('executions:read')
   @ApiOperation({
-    summary: 'List immutable execution steps for an execution in chronological order',
+    summary: 'Return OpenTelemetry trace JSON with waterfall spans and category breakdown',
+  })
+  async getExecutionTrace(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') executionId: string
+  ): Promise<ExportedTraceJson> {
+    return this.executionsService.getExecutionTraceJson(user.organizationId, executionId);
+  }
+
+  @Get(':id/cost')
+  @UseGuards(JwtAuthGuard, PermissionsGuard, OrgRateLimitGuard)
+  @RequirePermission('executions:read')
+  @ApiOperation({
+    summary: 'Return execution cost breakdown across LLM, tool, and infrastructure charges',
+  })
+  async getExecutionCost(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') executionId: string
+  ): Promise<ExecutionCostBreakdownResponseDTO> {
+    return this.executionsService.getExecutionCostBreakdown(user.organizationId, executionId);
+  }
+
+  @Get(':id/steps')
+  @UseGuards(JwtAuthGuard, PermissionsGuard, OrgRateLimitGuard)
+  @RequirePermission('executions:read')
+  @ApiOperation({
+    summary: 'List paginated immutable execution steps for an execution in chronological order',
   })
   async listExecutionSteps(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id') executionId: string,
-    @Query('includeDeleted') includeDeletedRaw?: string
+    @Query(new ZodValidationPipe(ListExecutionStepsQuery)) query: ListExecutionStepsQueryDTO
   ): Promise<{
     readonly executionId: string;
     readonly items: readonly ExecutionStepResponseDTO[];
+    readonly page: number;
+    readonly limit: number;
+    readonly total: number;
+    readonly totalPages: number;
   }> {
-    const items = await this.executionsService.listSteps(
+    const result = await this.executionsService.listSteps(
       user.organizationId,
       executionId,
-      includeDeletedRaw === 'true'
+      query.includeDeleted === true,
+      { page: query.page, limit: query.limit }
     );
     return {
       executionId,
-      items,
+      ...result,
     };
   }
 

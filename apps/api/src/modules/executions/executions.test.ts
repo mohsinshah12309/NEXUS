@@ -17,12 +17,17 @@ import { ExecutionsService, serializeExecutionHistoryToCsv } from './executions.
 import {
   type AppendImmutableStepInput,
   type CreateExecutionRecordInput,
+  type ExecutionAggregateStats,
   type ExecutionHistoryRecord,
+  type ExecutionSearchMatch,
+  type ExecutionStatsFilter,
   type ExecutionStepHistoryRecord,
   ExecutionsStore,
   type ListExecutionsFilter,
+  type SearchExecutionsFilter,
   type UpdateExecutionStatusInput,
 } from './executions.store';
+import { EXECUTION_EXPLORER_RATE_LIMIT, OrgRateLimitGuard } from './org-rate-limit.guard';
 import { ReplayService } from './replay.service';
 
 class InMemoryExecutionsStore extends ExecutionsStore {
@@ -197,6 +202,144 @@ class InMemoryExecutionsStore extends ExecutionsStore {
       }
     }
     return count;
+  }
+
+  async searchExecutionsScoped(filter: SearchExecutionsFilter): Promise<{
+    readonly items: readonly ExecutionSearchMatch[];
+    readonly total: number;
+  }> {
+    const keyword = (filter.query ?? '').trim().toLowerCase();
+    const candidates = [...this.executions.values()]
+      .filter((row) => {
+        if (row.organizationId !== filter.organizationId) {
+          return false;
+        }
+        if (filter.includeDeleted !== true && row.deletedAt !== null) {
+          return false;
+        }
+        if (filter.agentId !== undefined && row.agentId !== filter.agentId) {
+          return false;
+        }
+        if (filter.status !== undefined && row.status !== filter.status) {
+          return false;
+        }
+        if (filter.from !== undefined && row.startedAt.getTime() < filter.from.getTime()) {
+          return false;
+        }
+        if (filter.to !== undefined && row.startedAt.getTime() > filter.to.getTime()) {
+          return false;
+        }
+        if (keyword.length === 0) {
+          return true;
+        }
+        if (JSON.stringify(row.input).toLowerCase().includes(keyword)) {
+          return true;
+        }
+        return this.steps.some(
+          (step) =>
+            step.executionId === row.id &&
+            step.organizationId === filter.organizationId &&
+            (step.stepName.toLowerCase().includes(keyword) ||
+              JSON.stringify(step.input ?? {})
+                .toLowerCase()
+                .includes(keyword) ||
+              JSON.stringify(step.output ?? {})
+                .toLowerCase()
+                .includes(keyword) ||
+              (step.error?.toLowerCase().includes(keyword) ?? false))
+        );
+      })
+      .sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime());
+
+    const total = candidates.length;
+    const offset = Math.max(0, (filter.page - 1) * filter.limit);
+    const paged = candidates.slice(offset, offset + filter.limit);
+    return {
+      total,
+      items: paged.map((record) => {
+        const matchedSteps = this.steps.filter(
+          (step) =>
+            step.executionId === record.id &&
+            step.organizationId === filter.organizationId &&
+            (keyword.length === 0 ||
+              step.stepName.toLowerCase().includes(keyword) ||
+              JSON.stringify(step.input ?? {})
+                .toLowerCase()
+                .includes(keyword) ||
+              JSON.stringify(step.output ?? {})
+                .toLowerCase()
+                .includes(keyword) ||
+              (step.error?.toLowerCase().includes(keyword) ?? false))
+        );
+        const firstStep = matchedSteps[0];
+        return {
+          record,
+          matchedStepCount: matchedSteps.length,
+          matchedSnippet:
+            keyword.length === 0
+              ? null
+              : firstStep !== undefined
+                ? `${firstStep.stepName}: ${firstStep.error ?? JSON.stringify(firstStep.output ?? firstStep.input ?? {})}`
+                : JSON.stringify(record.input),
+        };
+      }),
+    };
+  }
+
+  async getExecutionStatsScoped(filter: ExecutionStatsFilter): Promise<ExecutionAggregateStats> {
+    const rows = [...this.executions.values()].filter((row) => {
+      if (row.organizationId !== filter.organizationId || row.deletedAt !== null) {
+        return false;
+      }
+      if (filter.agentId !== undefined && row.agentId !== filter.agentId) {
+        return false;
+      }
+      if (filter.from !== undefined && row.startedAt.getTime() < filter.from.getTime()) {
+        return false;
+      }
+      if (filter.to !== undefined && row.startedAt.getTime() > filter.to.getTime()) {
+        return false;
+      }
+      return true;
+    });
+
+    let completedCount = 0;
+    let failedCount = 0;
+    let runningCount = 0;
+    let pendingApprovalCount = 0;
+    let durationSum = 0;
+    let durationSamples = 0;
+    let totalCost = 0;
+    let totalTokens = 0;
+
+    for (const row of rows) {
+      totalCost += row.totalCost;
+      totalTokens += row.totalTokens;
+      if (row.status === 'completed') completedCount += 1;
+      else if (row.status === 'failed' || row.status === 'cancelled') failedCount += 1;
+      else if (row.status === 'running') runningCount += 1;
+      else if (row.status === 'pending') pendingApprovalCount += 1;
+      if (row.completedAt !== null) {
+        durationSum += Math.max(0, row.completedAt.getTime() - row.startedAt.getTime());
+        durationSamples += 1;
+      }
+    }
+
+    const totalExecutions = rows.length;
+    const roundedCost = Number(totalCost.toFixed(4));
+    return {
+      organizationId: filter.organizationId,
+      totalExecutions,
+      completedCount,
+      failedCount,
+      runningCount,
+      pendingApprovalCount,
+      successRate: totalExecutions > 0 ? Number((completedCount / totalExecutions).toFixed(4)) : 0,
+      averageDurationMs: durationSamples > 0 ? Math.round(durationSum / durationSamples) : 0,
+      totalCostUsd: roundedCost,
+      averageCostUsd: totalExecutions > 0 ? Number((roundedCost / totalExecutions).toFixed(4)) : 0,
+      totalTokens,
+    };
   }
 }
 
@@ -642,5 +785,125 @@ describe('Phase 34 Checkpoint Resume Mechanism unit tests', () => {
         outcome: 'denied',
       })
     );
+  });
+});
+
+describe('Phase 38 Execution Explorer API unit tests', () => {
+  it('supports full-text search across inputs/outputs, org stats, OTel trace JSON, cost breakdown, pagination default 20 & 100 req/min/org rate limit', async () => {
+    const store = new InMemoryExecutionsStore();
+    const recordSecurityEvent = vi.fn().mockResolvedValue({ id: 'audit-exp' });
+    const recordPermissionDenied = vi.fn().mockResolvedValue({ id: 'audit-deny-exp' });
+    const workflowsService = {
+      assertWorkflowVersionExists: vi.fn().mockResolvedValue({
+        id: WF_VERSION_1,
+        workflowId: '66666666-6666-4666-8666-666666666666',
+        versionNumber: 1,
+        organizationId: ORG_A,
+      }),
+    } as unknown as WorkflowsService;
+    const auditService = {
+      recordSecurityEvent,
+      recordPermissionDenied,
+    } as unknown as AuditService;
+
+    const service = new ExecutionsService(store, workflowsService, auditService);
+    const replayService = new ReplayService(store, workflowsService, auditService);
+    const checkpointResumeService = new CheckpointResumeService(
+      store,
+      auditService,
+      new InMemoryIdempotencyStore()
+    );
+    const controller = new ExecutionsController(
+      service,
+      workflowsService,
+      {} as unknown as TemporalService,
+      replayService,
+      checkpointResumeService
+    );
+
+    const created = await controller.createExecution(ADMIN_USER, undefined, {
+      workflowVersionId: WF_VERSION_1,
+      agentId: AGENT_1,
+      input: { incidentTitle: 'Redis connection refused on checkout-api' },
+    });
+
+    await controller.appendExecutionStep(ADMIN_USER, undefined, created.id, {
+      stepName: 'llm.call',
+      agentId: AGENT_1,
+      input: { prompt: 'Diagnose checkout-api Redis timeout' },
+      output: { diagnosis: 'Maxclients saturation detected' },
+      status: 'completed',
+      durationMs: 420,
+      retryCount: 0,
+      costUsd: 0.015,
+      tokens: 600,
+    });
+
+    await controller.appendExecutionStep(ADMIN_USER, undefined, created.id, {
+      stepName: 'tool.call',
+      agentId: AGENT_1,
+      toolId: 'read-logs',
+      input: { service: 'checkout-api' },
+      output: { lines: 120 },
+      status: 'completed',
+      durationMs: 180,
+      retryCount: 0,
+      costUsd: 0.005,
+      tokens: 100,
+    });
+
+    await controller.updateExecutionStatus(ADMIN_USER, undefined, created.id, {
+      status: 'completed',
+    });
+
+    const searchResult = await controller.searchExecutions(ADMIN_USER, {
+      q: 'Maxclients',
+      page: 1,
+      limit: 20,
+    });
+    expect(searchResult.total).toBe(1);
+    expect(searchResult.limit).toBe(20);
+    expect(searchResult.items[0]?.id).toBe(created.id);
+    expect(searchResult.items[0]?.matchedSnippet).toContain('Maxclients');
+
+    const stats = await controller.getExecutionStats(ADMIN_USER, {});
+    expect(stats.totalExecutions).toBe(1);
+    expect(stats.completedCount).toBe(1);
+    expect(stats.successRate).toBe(1);
+    expect(stats.totalCostUsd).toBe(0.02);
+
+    const traceJson = await controller.getExecutionTrace(ADMIN_USER, created.id);
+    expect(traceJson.format).toBe('nexus-otel-trace-v1');
+    expect(traceJson.report.executionId).toBe(created.id);
+    expect(traceJson.report.breakdown.llmMs).toBeGreaterThanOrEqual(420);
+
+    const cost = await controller.getExecutionCost(ADMIN_USER, created.id);
+    expect(cost.currency).toBe('USD');
+    expect(cost.total).toBe(0.02);
+    expect(cost.llmCost + cost.toolCost + cost.infrastructureCost).toBeCloseTo(0.02, 4);
+
+    const guard = new OrgRateLimitGuard();
+    const headers: Record<string, string> = {};
+    const makeCtx = (orgId: string) =>
+      ({
+        switchToHttp: () => ({
+          getRequest: () => ({ user: { organizationId: orgId } }),
+          getResponse: () => ({
+            setHeader: (k: string, v: string): void => {
+              headers[k] = v;
+            },
+          }),
+        }),
+      }) as never;
+
+    for (let i = 0; i < EXECUTION_EXPLORER_RATE_LIMIT; i += 1) {
+      expect(guard.canActivate(makeCtx(ORG_A))).toBe(true);
+    }
+    expect(headers['X-RateLimit-Remaining']).toBe('0');
+    expect(() => guard.canActivate(makeCtx(ORG_A))).toThrow(
+      'Organization rate limit exceeded (100 requests per minute per org)'
+    );
+    // Isolated per org
+    expect(guard.canActivate(makeCtx(ORG_B))).toBe(true);
   });
 });

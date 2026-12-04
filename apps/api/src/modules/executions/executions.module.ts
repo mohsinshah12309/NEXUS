@@ -14,6 +14,7 @@ import { CheckpointResumeService } from './checkpoint-resume.service';
 import { ExecutionsController } from './executions.controller';
 import { ExecutionsService } from './executions.service';
 import { ExecutionsStore } from './executions.store';
+import { OrgRateLimitGuard } from './org-rate-limit.guard';
 import { PostgresExecutionsStore } from './postgres-executions.store';
 import { ReplayService } from './replay.service';
 
@@ -39,7 +40,14 @@ import { ReplayService } from './replay.service';
     ExecutionsService,
     ReplayService,
     CheckpointResumeService,
+    OrgRateLimitGuard,
   ],
-  exports: [ExecutionsService, ExecutionsStore, ReplayService, CheckpointResumeService],
+  exports: [
+    ExecutionsService,
+    ExecutionsStore,
+    ReplayService,
+    CheckpointResumeService,
+    OrgRateLimitGuard,
+  ],
 })
 export class ExecutionsModule {}

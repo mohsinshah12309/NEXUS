@@ -11,9 +11,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   AuthTokenResponse,
   CheckpointReplayResponse,
+  ExecutionCostBreakdownResponse,
   ExecutionDetailsResponse,
   ExecutionHistoryItemResponse,
   ExecutionReplayTimelineResponse,
+  ExecutionSearchResponse,
+  ExecutionStatsResponse,
   ExecutionStepResponse,
   OrganizationResponse,
   PruneExecutionRetentionResponse,
@@ -365,6 +368,67 @@ describe.runIf(hasLivePostgres)(
       expect(
         resumedPayload.resumeMetadata.regeneratedIdempotencyKeys.length
       ).toBeGreaterThanOrEqual(1);
+
+      // 9. Phase 38 Execution Explorer API (/search, /stats, /:id/trace, /:id/cost, /:id/steps)
+      const searchActiveRes = await fetch(
+        `${baseUrl}/executions/search?q=${encodeURIComponent(createdExec.id)}`,
+        { headers: { authorization: `Bearer ${admin.accessToken}` } }
+      );
+      expect(searchActiveRes.status).toBe(200);
+      expect(searchActiveRes.headers.get('x-ratelimit-limit')).toBe('100');
+      const searchActivePayload = ExecutionSearchResponse.parse(await searchActiveRes.json());
+      expect(searchActivePayload.limit).toBe(20);
+      expect(
+        searchActivePayload.items.some((item) => item.id === checkpointPayload.newExecutionId)
+      ).toBe(true);
+
+      const searchDeletedRes = await fetch(
+        `${baseUrl}/executions/search?q=${encodeURIComponent('verify-recovery')}&includeDeleted=true`,
+        { headers: { authorization: `Bearer ${admin.accessToken}` } }
+      );
+      expect(searchDeletedRes.status).toBe(200);
+      const searchDeletedPayload = ExecutionSearchResponse.parse(await searchDeletedRes.json());
+      expect(searchDeletedPayload.items.some((item) => item.id === createdExec.id)).toBe(true);
+
+      const statsRes = await fetch(`${baseUrl}/executions/stats`, {
+        headers: { authorization: `Bearer ${admin.accessToken}` },
+      });
+      expect(statsRes.status).toBe(200);
+      const statsPayload = ExecutionStatsResponse.parse(await statsRes.json());
+      expect(statsPayload.totalExecutions).toBeGreaterThanOrEqual(1);
+
+      const traceRes = await fetch(`${baseUrl}/executions/${createdExec.id}/trace`, {
+        headers: { authorization: `Bearer ${admin.accessToken}` },
+      });
+      expect(traceRes.status).toBe(200);
+      const tracePayload = (await traceRes.json()) as {
+        readonly format?: string;
+        readonly report?: { readonly executionId?: string };
+      };
+      expect(tracePayload.format).toBe('nexus-otel-trace-v1');
+      expect(tracePayload.report?.executionId).toBe(createdExec.id);
+
+      const costRes = await fetch(`${baseUrl}/executions/${createdExec.id}/cost`, {
+        headers: { authorization: `Bearer ${admin.accessToken}` },
+      });
+      expect(costRes.status).toBe(200);
+      const costPayload = ExecutionCostBreakdownResponse.parse(await costRes.json());
+      expect(costPayload.currency).toBe('USD');
+      expect(costPayload.stepCount).toBe(2);
+
+      const stepsPagedRes = await fetch(
+        `${baseUrl}/executions/${createdExec.id}/steps?page=1&includeDeleted=true`,
+        {
+          headers: { authorization: `Bearer ${admin.accessToken}` },
+        }
+      );
+      expect(stepsPagedRes.status).toBe(200);
+      const stepsPaged = (await stepsPagedRes.json()) as {
+        readonly limit: number;
+        readonly items: unknown[];
+      };
+      expect(stepsPaged.limit).toBe(20);
+      expect(stepsPaged.items).toHaveLength(2);
     }, 60_000);
   }
 );

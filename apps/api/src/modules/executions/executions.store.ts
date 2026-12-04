@@ -71,6 +71,45 @@ export interface ListExecutionsFilter {
   readonly limit?: number | undefined;
 }
 
+export interface SearchExecutionsFilter {
+  readonly organizationId: string;
+  readonly query?: string | undefined;
+  readonly agentId?: string | undefined;
+  readonly status?: ExecutionStatus | undefined;
+  readonly from?: Date | undefined;
+  readonly to?: Date | undefined;
+  readonly includeDeleted?: boolean | undefined;
+  readonly page: number;
+  readonly limit: number;
+}
+
+export interface ExecutionSearchMatch {
+  readonly record: ExecutionHistoryRecord;
+  readonly matchedStepCount: number;
+  readonly matchedSnippet: string | null;
+}
+
+export interface ExecutionStatsFilter {
+  readonly organizationId: string;
+  readonly agentId?: string | undefined;
+  readonly from?: Date | undefined;
+  readonly to?: Date | undefined;
+}
+
+export interface ExecutionAggregateStats {
+  readonly organizationId: string;
+  readonly totalExecutions: number;
+  readonly completedCount: number;
+  readonly failedCount: number;
+  readonly runningCount: number;
+  readonly pendingApprovalCount: number;
+  readonly successRate: number;
+  readonly averageDurationMs: number;
+  readonly totalCostUsd: number;
+  readonly averageCostUsd: number;
+  readonly totalTokens: number;
+}
+
 export interface UpdateExecutionStatusInput {
   readonly organizationId: string;
   readonly executionId: string;
@@ -124,4 +163,11 @@ export abstract class ExecutionsStore {
     cutoffDate: Date,
     dryRun: boolean
   ): Promise<number>;
+
+  abstract searchExecutionsScoped(filter: SearchExecutionsFilter): Promise<{
+    readonly items: readonly ExecutionSearchMatch[];
+    readonly total: number;
+  }>;
+
+  abstract getExecutionStatsScoped(filter: ExecutionStatsFilter): Promise<ExecutionAggregateStats>;
 }

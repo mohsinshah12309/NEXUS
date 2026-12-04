@@ -1340,6 +1340,71 @@ export const IdempotencyCleanupResponse = z.object({
   backend: z.enum(['redis', 'mongodb', 'memory']),
 });
 
+// ── Phase 38 Execution Explorer Schemas ──
+export const SearchExecutionsQuery = z.object({
+  q: z.string().trim().max(500).optional(),
+  agentId: UUIDSchema.optional(),
+  status: z.enum(EXECUTION_STATUSES).optional(),
+  from: z.string().datetime().optional(),
+  to: z.string().datetime().optional(),
+  includeDeleted: z.coerce.boolean().optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export const ExecutionStatsQuery = z.object({
+  agentId: UUIDSchema.optional(),
+  from: z.string().datetime().optional(),
+  to: z.string().datetime().optional(),
+});
+
+export const ListExecutionStepsQuery = z.object({
+  includeDeleted: z.coerce.boolean().optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export const ExecutionSearchItemResponse = ExecutionHistoryItemResponse.extend({
+  matchedStepCount: z.number().int().nonnegative(),
+  matchedSnippet: z.string().nullable(),
+});
+
+export const ExecutionSearchResponse = z.object({
+  organizationId: UUIDSchema,
+  query: z.string(),
+  page: z.number().int().positive(),
+  limit: z.number().int().positive(),
+  total: z.number().int().nonnegative(),
+  totalPages: z.number().int().nonnegative(),
+  items: z.array(ExecutionSearchItemResponse),
+});
+
+export const ExecutionStatsResponse = z.object({
+  organizationId: UUIDSchema,
+  totalExecutions: z.number().int().nonnegative(),
+  completedCount: z.number().int().nonnegative(),
+  failedCount: z.number().int().nonnegative(),
+  runningCount: z.number().int().nonnegative(),
+  pendingApprovalCount: z.number().int().nonnegative(),
+  successRate: z.number().min(0).max(1),
+  averageDurationMs: z.number().nonnegative(),
+  totalCostUsd: z.number().nonnegative(),
+  averageCostUsd: z.number().nonnegative(),
+  totalTokens: z.number().int().nonnegative(),
+});
+
+export const ExecutionCostBreakdownResponse = z.object({
+  executionId: UUIDSchema,
+  organizationId: UUIDSchema,
+  currency: z.literal('USD'),
+  llmCost: z.number().nonnegative(),
+  toolCost: z.number().nonnegative(),
+  infrastructureCost: z.number().nonnegative(),
+  total: z.number().nonnegative(),
+  totalTokens: z.number().int().nonnegative(),
+  stepCount: z.number().int().nonnegative(),
+});
+
 // ── Exported Types ──
 export type ZodValidationIssueDTO = z.infer<typeof ZodValidationIssueSchema>;
 export type ApiErrorResponseDTO = z.infer<typeof ApiErrorResponseSchema>;
@@ -1470,3 +1535,10 @@ export type DlqActionRequestDTO = z.infer<typeof DlqActionRequest>;
 export type DeadLetterQueueItemResponseDTO = z.infer<typeof DeadLetterQueueItemResponse>;
 export type DlqBreakdownMetricDTO = z.infer<typeof DlqBreakdownMetricSchema>;
 export type DlqMetricsResponseDTO = z.infer<typeof DlqMetricsResponse>;
+export type SearchExecutionsQueryDTO = z.infer<typeof SearchExecutionsQuery>;
+export type ExecutionStatsQueryDTO = z.infer<typeof ExecutionStatsQuery>;
+export type ListExecutionStepsQueryDTO = z.infer<typeof ListExecutionStepsQuery>;
+export type ExecutionSearchItemResponseDTO = z.infer<typeof ExecutionSearchItemResponse>;
+export type ExecutionSearchResponseDTO = z.infer<typeof ExecutionSearchResponse>;
+export type ExecutionStatsResponseDTO = z.infer<typeof ExecutionStatsResponse>;
+export type ExecutionCostBreakdownResponseDTO = z.infer<typeof ExecutionCostBreakdownResponse>;

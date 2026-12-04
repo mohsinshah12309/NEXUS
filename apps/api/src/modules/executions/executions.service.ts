@@ -15,16 +15,28 @@ import {
 
 import type {
   CreateExecutionRequestDTO,
+  ExecutionCostBreakdownResponseDTO,
   ExecutionDetailsResponseDTO,
   ExecutionHistoryItemResponseDTO,
   ExecutionResponseDTO,
+  ExecutionSearchResponseDTO,
+  ExecutionStatsQueryDTO,
+  ExecutionStatsResponseDTO,
   ExecutionStepResponseDTO,
   ListExecutionsQueryDTO,
   PruneExecutionRetentionResponseDTO,
   RecordExecutionStepRequestDTO,
+  SearchExecutionsQueryDTO,
   UpdateExecutionStatusRequestDTO,
 } from '@nexus/contracts';
-import { Observability } from '@nexus/observability';
+import {
+  type ExportedTraceJson,
+  Observability,
+  type RecordedSpanRecord,
+  TraceStore,
+  buildDistributedTraceReport,
+  classifySpanCategory,
+} from '@nexus/observability';
 import {
   type AgentIdentityContext,
   type AuthenticatedUser,
@@ -324,8 +336,15 @@ export class ExecutionsService {
   async listSteps(
     organizationId: string,
     executionId: string,
-    includeDeleted = false
-  ): Promise<readonly ExecutionStepResponseDTO[]> {
+    includeDeleted = false,
+    pagination?: { readonly page?: number | undefined; readonly limit?: number | undefined }
+  ): Promise<{
+    readonly items: readonly ExecutionStepResponseDTO[];
+    readonly page: number;
+    readonly limit: number;
+    readonly total: number;
+    readonly totalPages: number;
+  }> {
     const record = await this.executionsStore.findExecutionByIdScoped(
       organizationId,
       executionId,
@@ -339,7 +358,207 @@ export class ExecutionsService {
       organizationId,
       executionId
     );
-    return steps.map(toStepResponse);
+    const page = pagination?.page ?? 1;
+    const limit = pagination?.limit ?? 20;
+    const offset = Math.max(0, (page - 1) * limit);
+    const paged = steps.slice(offset, offset + limit).map(toStepResponse);
+    return {
+      items: paged,
+      page,
+      limit,
+      total: steps.length,
+      totalPages: Math.max(1, Math.ceil(steps.length / limit)),
+    };
+  }
+
+  async searchExecutions(
+    organizationId: string,
+    query: SearchExecutionsQueryDTO
+  ): Promise<ExecutionSearchResponseDTO> {
+    const result = await this.executionsStore.searchExecutionsScoped({
+      organizationId,
+      query: query.q,
+      agentId: query.agentId,
+      status: query.status,
+      from: query.from !== undefined ? new Date(query.from) : undefined,
+      to: query.to !== undefined ? new Date(query.to) : undefined,
+      includeDeleted: query.includeDeleted,
+      page: query.page,
+      limit: query.limit,
+    });
+
+    return {
+      organizationId,
+      query: query.q ?? '',
+      page: query.page,
+      limit: query.limit,
+      total: result.total,
+      totalPages: Math.max(1, Math.ceil(result.total / query.limit)),
+      items: result.items.map((match) => ({
+        ...toExecutionResponse(match.record),
+        matchedStepCount: match.matchedStepCount,
+        matchedSnippet: match.matchedSnippet,
+      })),
+    };
+  }
+
+  async getExecutionStats(
+    organizationId: string,
+    query: ExecutionStatsQueryDTO
+  ): Promise<ExecutionStatsResponseDTO> {
+    return this.executionsStore.getExecutionStatsScoped({
+      organizationId,
+      agentId: query.agentId,
+      from: query.from !== undefined ? new Date(query.from) : undefined,
+      to: query.to !== undefined ? new Date(query.to) : undefined,
+    });
+  }
+
+  async getExecutionTraceJson(
+    organizationId: string,
+    executionId: string
+  ): Promise<ExportedTraceJson> {
+    const record = await this.executionsStore.findExecutionByIdScoped(
+      organizationId,
+      executionId,
+      true
+    );
+    if (record === undefined) {
+      throw new NotFoundException(`Execution "${executionId}" not found`);
+    }
+
+    const fromGlobal = this.observability.getTraceStore().exportTraceJson(executionId, {
+      organizationId,
+    });
+    if (fromGlobal !== undefined) {
+      return fromGlobal;
+    }
+
+    const steps = await this.executionsStore.listStepsByExecutionScoped(
+      organizationId,
+      executionId
+    );
+    const traceId = executionId.replace(/-/g, '').padEnd(32, '0').slice(0, 32);
+    const rootSpanId = traceId.slice(0, 16);
+    const startMs = record.startedAt.getTime();
+    const endMs =
+      record.completedAt !== null
+        ? record.completedAt.getTime()
+        : startMs +
+          Math.max(
+            1,
+            steps.reduce((acc, s) => acc + Math.max(1, s.durationMs), 0)
+          );
+
+    const syntheticStore = new TraceStore();
+    const rootSpan: RecordedSpanRecord = {
+      spanId: rootSpanId,
+      traceId,
+      name: 'workflow.start',
+      category: 'orchestration',
+      startTimeMs: startMs,
+      endTimeMs: endMs,
+      durationMs: Math.max(0, endMs - startMs),
+      status: record.status === 'failed' ? 'ERROR' : 'OK',
+      executionId: record.id,
+      ...(record.agentId !== null ? { agentId: record.agentId } : {}),
+      organizationId: record.organizationId,
+      attributes: { executionId: record.id, workflowVersionId: record.workflowVersionId },
+      events: [],
+      links: [],
+    };
+    syntheticStore.recordSpan(rootSpan);
+
+    let cursorMs = startMs;
+    steps.forEach((step, idx) => {
+      const dur = Math.max(1, step.durationMs);
+      const stepStart = Math.max(cursorMs, step.createdAt.getTime());
+      const stepEnd = stepStart + dur;
+      cursorMs = stepEnd;
+      const spanId = `${traceId.slice(0, 12)}${String(idx + 1).padStart(4, '0')}`;
+      syntheticStore.recordSpan({
+        spanId,
+        traceId,
+        parentSpanId: rootSpanId,
+        name: step.stepName,
+        category: classifySpanCategory(step.stepName),
+        startTimeMs: stepStart,
+        endTimeMs: stepEnd,
+        durationMs: dur,
+        status: step.status === 'failed' ? 'ERROR' : 'OK',
+        ...(step.error !== null ? { errorMessage: step.error } : {}),
+        executionId: record.id,
+        agentId: step.agentId,
+        ...(step.toolId !== null ? { toolId: step.toolId } : {}),
+        organizationId: record.organizationId,
+        attributes: { stepName: step.stepName, retryCount: step.retryCount },
+        events: [],
+        links: [],
+      });
+    });
+
+    const exported = syntheticStore.exportTraceJson(traceId, { organizationId });
+    if (exported !== undefined) {
+      return exported;
+    }
+
+    const fallbackReport = buildDistributedTraceReport([rootSpan]);
+    if (fallbackReport === undefined) {
+      throw new NotFoundException(`Trace unavailable for execution "${executionId}"`);
+    }
+    return {
+      format: 'nexus-otel-trace-v1',
+      exportedAt: new Date().toISOString(),
+      report: fallbackReport,
+      resourceSpans: [],
+    };
+  }
+
+  async getExecutionCostBreakdown(
+    organizationId: string,
+    executionId: string
+  ): Promise<ExecutionCostBreakdownResponseDTO> {
+    const record = await this.executionsStore.findExecutionByIdScoped(
+      organizationId,
+      executionId,
+      true
+    );
+    if (record === undefined) {
+      throw new NotFoundException(`Execution "${executionId}" not found`);
+    }
+
+    const steps = await this.executionsStore.listStepsByExecutionScoped(
+      organizationId,
+      executionId
+    );
+    const totalDurationMs = steps.reduce((sum, s) => sum + Math.max(0, s.durationMs), 0);
+    const totalRecorded = Number(record.totalCost.toFixed(4));
+    // Proportional deterministic attribution when step cost split is derived from duration/category + recorded total
+    const infrastructureCost = Number(Math.min(totalRecorded, steps.length * 0.0005).toFixed(4));
+    const remainingAfterInfra = Math.max(0, totalRecorded - infrastructureCost);
+    const toolMs = steps
+      .filter((s) => s.toolId !== null || classifySpanCategory(s.stepName) === 'tool')
+      .reduce((sum, s) => sum + Math.max(1, s.durationMs), 0);
+    const llmMs = steps
+      .filter((s) => s.toolId === null && classifySpanCategory(s.stepName) !== 'tool')
+      .reduce((sum, s) => sum + Math.max(1, s.durationMs), 0);
+    const activeMs = Math.max(1, toolMs + llmMs);
+    const toolShare = record.totalTokens > 0 && llmMs === 0 ? 0.35 : toolMs / activeMs;
+    const toolCost = Number((remainingAfterInfra * toolShare).toFixed(4));
+    const llmCost = Number(Math.max(0, remainingAfterInfra - toolCost).toFixed(4));
+    const total = Number((llmCost + toolCost + infrastructureCost).toFixed(4));
+
+    return {
+      executionId: record.id,
+      organizationId: record.organizationId,
+      currency: 'USD',
+      llmCost,
+      toolCost,
+      infrastructureCost,
+      total: totalRecorded > 0 && totalDurationMs >= 0 ? total : 0,
+      totalTokens: record.totalTokens,
+      stepCount: steps.length,
+    };
   }
 
   async updateExecutionStatus(

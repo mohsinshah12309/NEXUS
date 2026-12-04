@@ -19,10 +19,14 @@ import { TenantScopedPgRepository } from '../../database/tenant-scoped.repositor
 import {
   type AppendImmutableStepInput,
   type CreateExecutionRecordInput,
+  type ExecutionAggregateStats,
   type ExecutionHistoryRecord,
+  type ExecutionSearchMatch,
+  type ExecutionStatsFilter,
   type ExecutionStepHistoryRecord,
   ExecutionsStore,
   type ListExecutionsFilter,
+  type SearchExecutionsFilter,
   type UpdateExecutionStatusInput,
 } from './executions.store';
 
@@ -368,5 +372,165 @@ export class PostgresExecutionsStore extends TenantScopedPgRepository implements
       .returning({ id: executions.id });
 
     return pruned.length;
+  }
+
+  async searchExecutionsScoped(filter: SearchExecutionsFilter): Promise<{
+    readonly items: readonly ExecutionSearchMatch[];
+    readonly total: number;
+  }> {
+    const db = this.databaseService.getDb();
+    const scopedOrgId = this.requireOrganizationId(filter.organizationId);
+    const conditions: SQL<unknown>[] = [];
+
+    if (filter.includeDeleted !== true) {
+      conditions.push(isNull(executions.deletedAt));
+    }
+    if (filter.agentId !== undefined) {
+      conditions.push(eq(executions.agentId, filter.agentId));
+    }
+    if (filter.status !== undefined) {
+      conditions.push(eq(executions.status, filter.status));
+    }
+    if (filter.from !== undefined) {
+      conditions.push(gte(executions.startedAt, filter.from));
+    }
+    if (filter.to !== undefined) {
+      conditions.push(lte(executions.startedAt, filter.to));
+    }
+
+    const keyword = filter.query?.trim() ?? '';
+    if (keyword.length > 0) {
+      const pattern = `%${keyword}%`;
+      conditions.push(
+        sql`(
+          CAST(${executions.input} AS TEXT) ILIKE ${pattern}
+          OR EXISTS (
+            SELECT 1 FROM ${executionSteps} s
+            WHERE s.execution_id = ${executions.id}
+              AND s.organization_id = ${scopedOrgId}
+              AND (
+                s.step_name ILIKE ${pattern}
+                OR CAST(s.input AS TEXT) ILIKE ${pattern}
+                OR CAST(s.output AS TEXT) ILIKE ${pattern}
+                OR COALESCE(s.error, '') ILIKE ${pattern}
+              )
+          )
+        )`
+      );
+    }
+
+    const rows = await db
+      .select(EXECUTION_SELECT_COLUMNS)
+      .from(executions)
+      .where(this.scopeWhere(executions.organizationId, scopedOrgId, ...conditions))
+      .orderBy(desc(executions.startedAt), desc(executions.id));
+
+    const total = rows.length;
+    const offset = Math.max(0, (filter.page - 1) * filter.limit);
+    const pagedRows = rows.slice(offset, offset + filter.limit);
+    const items: ExecutionSearchMatch[] = [];
+
+    for (const row of pagedRows) {
+      const mapped = mapExecutionRow(row);
+      const steps = await this.listStepsByExecutionScoped(scopedOrgId, mapped.id);
+      const needle = keyword.toLowerCase();
+      const matchedSteps =
+        needle.length === 0
+          ? steps
+          : steps.filter(
+              (s) =>
+                s.stepName.toLowerCase().includes(needle) ||
+                JSON.stringify(s.input ?? {})
+                  .toLowerCase()
+                  .includes(needle) ||
+                JSON.stringify(s.output ?? {})
+                  .toLowerCase()
+                  .includes(needle) ||
+                (s.error?.toLowerCase().includes(needle) ?? false)
+            );
+      const firstMatched = matchedSteps[0];
+      const matchedSnippet =
+        needle.length === 0
+          ? null
+          : firstMatched !== undefined
+            ? `${firstMatched.stepName}: ${firstMatched.error ?? JSON.stringify(firstMatched.output ?? firstMatched.input ?? {})}`.slice(
+                0,
+                180
+              )
+            : JSON.stringify(mapped.input).slice(0, 180);
+      items.push({
+        record: mapped,
+        matchedStepCount: matchedSteps.length,
+        matchedSnippet,
+      });
+    }
+
+    return { items, total };
+  }
+
+  async getExecutionStatsScoped(filter: ExecutionStatsFilter): Promise<ExecutionAggregateStats> {
+    const db = this.databaseService.getDb();
+    const scopedOrgId = this.requireOrganizationId(filter.organizationId);
+    const conditions: SQL<unknown>[] = [isNull(executions.deletedAt)];
+
+    if (filter.agentId !== undefined) {
+      conditions.push(eq(executions.agentId, filter.agentId));
+    }
+    if (filter.from !== undefined) {
+      conditions.push(gte(executions.startedAt, filter.from));
+    }
+    if (filter.to !== undefined) {
+      conditions.push(lte(executions.startedAt, filter.to));
+    }
+
+    const rows = await db
+      .select(EXECUTION_SELECT_COLUMNS)
+      .from(executions)
+      .where(this.scopeWhere(executions.organizationId, scopedOrgId, ...conditions));
+
+    let completedCount = 0;
+    let failedCount = 0;
+    let runningCount = 0;
+    let pendingApprovalCount = 0;
+    let totalDurationMs = 0;
+    let durationSamples = 0;
+    let totalCostUsd = 0;
+    let totalTokens = 0;
+
+    for (const row of rows) {
+      const mapped = mapExecutionRow(row);
+      totalCostUsd += mapped.totalCost;
+      totalTokens += mapped.totalTokens;
+      if (mapped.status === 'completed') {
+        completedCount += 1;
+      } else if (mapped.status === 'failed' || mapped.status === 'cancelled') {
+        failedCount += 1;
+      } else if (mapped.status === 'running') {
+        runningCount += 1;
+      } else if (mapped.status === 'pending') {
+        pendingApprovalCount += 1;
+      }
+      if (mapped.completedAt !== null) {
+        totalDurationMs += Math.max(0, mapped.completedAt.getTime() - mapped.startedAt.getTime());
+        durationSamples += 1;
+      }
+    }
+
+    const totalExecutions = rows.length;
+    const roundedTotalCost = Number(totalCostUsd.toFixed(4));
+    return {
+      organizationId: scopedOrgId,
+      totalExecutions,
+      completedCount,
+      failedCount,
+      runningCount,
+      pendingApprovalCount,
+      successRate: totalExecutions > 0 ? Number((completedCount / totalExecutions).toFixed(4)) : 0,
+      averageDurationMs: durationSamples > 0 ? Math.round(totalDurationMs / durationSamples) : 0,
+      totalCostUsd: roundedTotalCost,
+      averageCostUsd:
+        totalExecutions > 0 ? Number((roundedTotalCost / totalExecutions).toFixed(4)) : 0,
+      totalTokens,
+    };
   }
 }
