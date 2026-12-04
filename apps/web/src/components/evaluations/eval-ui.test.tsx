@@ -45,6 +45,36 @@ describe('Phase 41 Evaluation Quality Center UI unit tests', () => {
     expect(html).toContain('baseline-incident-case-03');
     expect(html).toContain('VIOLATION');
 
+    const withDrift = renderToStaticMarkup(
+      <EvaluationsDashboard
+        organizationName="Acme AI"
+        datasetCount={60}
+        drift={{
+          agentId: 'agent-triage-1',
+          paused: true,
+          sampleRate: 0.1,
+          currentTaskCompletionRate: 0.72,
+          previousTaskCompletionRate: 0.96,
+          taskSuccessDelta: -0.24,
+          driftAlertTriggered: true,
+          alertMessage: 'Task completion dropped 24.00 percentage points week-over-week.',
+          trends: [
+            {
+              period: '2026-12-04',
+              sampleCount: 5,
+              taskCompletionRate: 0.72,
+              toolAccuracy: 0.85,
+              policyComplianceRate: 1,
+              averageLatencyMs: 390,
+              averageCostUsd: 0.0025,
+            },
+          ],
+        }}
+      />
+    );
+    expect(withDrift).toContain('AUTO-PAUSED ON DRIFT');
+    expect(withDrift).toContain('Task completion dropped 24.00 percentage points');
+
     const emptyHtml = renderToStaticMarkup(<EvaluationsPage />);
     expect(emptyHtml).toContain('No offline evaluation runs executed yet.');
   });

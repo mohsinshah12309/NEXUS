@@ -877,6 +877,56 @@ export const evaluationRuns = pgTable(
   })
 );
 
+export const onlineEvaluations = pgTable(
+  'online_evaluations',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    executionId: text('execution_id').notNull(),
+    agentId: text('agent_id').notNull(),
+    taskCompleted: boolean('task_completed').notNull().default(false),
+    toolAccuracy: numeric('tool_accuracy', { precision: 5, scale: 4 }).notNull().default('1'),
+    policyCompliant: boolean('policy_compliant').notNull().default(true),
+    latencyMs: integer('latency_ms').notNull().default(0),
+    costUsd: numeric('cost_usd', { precision: 12, scale: 4 }).notNull().default('0'),
+    evaluatedAt: timestamp('evaluated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    onlineEvalOrgAgentTimeIdx: index('idx_pg_online_eval_org_agent_time').on(
+      table.organizationId,
+      table.agentId,
+      table.evaluatedAt
+    ),
+  })
+);
+
+export const onlineDriftConfigs = pgTable(
+  'online_drift_configs',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    agentId: text('agent_id').notNull(),
+    sampleRate: numeric('sample_rate', { precision: 4, scale: 3 }).notNull().default('0.100'),
+    dropThresholdPct: numeric('drop_threshold_pct', { precision: 4, scale: 3 })
+      .notNull()
+      .default('0.050'),
+    autoPauseOnDrift: boolean('auto_pause_on_drift').notNull().default(false),
+    paused: boolean('paused').notNull().default(false),
+    alertEmail: text('alert_email'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    driftConfigOrgAgentUniqueIdx: uniqueIndex('idx_pg_drift_config_org_agent_unique').on(
+      table.organizationId,
+      table.agentId
+    ),
+  })
+);
+
 export const relationalSchema = {
   organizations,
   users,
@@ -906,6 +956,8 @@ export const relationalSchema = {
   budgetLimits,
   evaluationCases,
   evaluationRuns,
+  onlineEvaluations,
+  onlineDriftConfigs,
 } as const;
 
 export type OrganizationRow = typeof organizations.$inferSelect;
@@ -991,3 +1043,9 @@ export type NewEvaluationCaseRow = typeof evaluationCases.$inferInsert;
 
 export type EvaluationRunRow = typeof evaluationRuns.$inferSelect;
 export type NewEvaluationRunRow = typeof evaluationRuns.$inferInsert;
+
+export type OnlineEvaluationRow = typeof onlineEvaluations.$inferSelect;
+export type NewOnlineEvaluationRow = typeof onlineEvaluations.$inferInsert;
+
+export type OnlineDriftConfigRow = typeof onlineDriftConfigs.$inferSelect;
+export type NewOnlineDriftConfigRow = typeof onlineDriftConfigs.$inferInsert;

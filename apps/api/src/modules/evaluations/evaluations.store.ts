@@ -71,6 +71,31 @@ export interface InsertEvaluationRunInput {
   readonly createdBy: string;
 }
 
+export interface PersistedOnlineEvaluation {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly executionId: string;
+  readonly agentId: string;
+  readonly taskCompleted: boolean;
+  readonly toolAccuracy: number;
+  readonly policyCompliant: boolean;
+  readonly latencyMs: number;
+  readonly costUsd: number;
+  readonly evaluatedAt: Date;
+}
+
+export interface PersistedDriftConfig {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly agentId: string;
+  readonly sampleRate: number;
+  readonly dropThresholdPct: number;
+  readonly autoPauseOnDrift: boolean;
+  readonly paused: boolean;
+  readonly alertEmail: string | null;
+  readonly updatedAt: Date;
+}
+
 export abstract class EvaluationsStore {
   abstract upsertEvaluationCaseScoped(
     input: UpsertEvaluationCaseInput
@@ -95,4 +120,42 @@ export abstract class EvaluationsStore {
     organizationId: string,
     agentVersionId?: string
   ): Promise<readonly PersistedEvaluationRun[]>;
+
+  abstract upsertDriftConfigScoped(input: {
+    readonly organizationId: string;
+    readonly agentId: string;
+    readonly sampleRate: number;
+    readonly dropThresholdPct: number;
+    readonly autoPauseOnDrift: boolean;
+    readonly alertEmail?: string | null | undefined;
+  }): Promise<PersistedDriftConfig>;
+
+  abstract getDriftConfigScoped(
+    organizationId: string,
+    agentId: string
+  ): Promise<PersistedDriftConfig | undefined>;
+
+  abstract setAgentDriftPausedScoped(
+    organizationId: string,
+    agentId: string,
+    paused: boolean
+  ): Promise<void>;
+
+  abstract insertOnlineEvaluationScoped(input: {
+    readonly organizationId: string;
+    readonly executionId: string;
+    readonly agentId: string;
+    readonly taskCompleted: boolean;
+    readonly toolAccuracy: number;
+    readonly policyCompliant: boolean;
+    readonly latencyMs: number;
+    readonly costUsd: number;
+    readonly evaluatedAt: Date;
+  }): Promise<PersistedOnlineEvaluation>;
+
+  abstract listOnlineEvaluationsScoped(
+    organizationId: string,
+    agentId: string,
+    since?: Date
+  ): Promise<readonly PersistedOnlineEvaluation[]>;
 }

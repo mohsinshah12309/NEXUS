@@ -1619,6 +1619,66 @@ export const OfflineEvaluationReportResponse = z.object({
   completedAt: z.string().datetime().nullable(),
 });
 
+// ── Phase 44 Online Evaluation & Drift Detection Schemas ──
+export const ConfigureDriftMonitorRequest = z.object({
+  agentId: NonEmptyString.max(120),
+  sampleRate: z.number().min(0).max(1).default(0.1),
+  dropThresholdPct: z.number().min(0.01).max(1).default(0.05),
+  autoPauseOnDrift: z.boolean().default(false),
+  alertEmail: z.string().email().optional(),
+});
+
+export const EvaluateOnlineExecutionRequest = z.object({
+  executionId: NonEmptyString.max(120),
+  agentId: NonEmptyString.max(120),
+  actualOutput: z.unknown(),
+  humanBaselineOutput: z.unknown(),
+  toolsCalled: z.array(z.string()).default([]),
+  expectedTools: z.array(z.string()).default([]),
+  policyCompliant: z.boolean().default(true),
+  latencyMs: z.number().int().nonnegative(),
+  costUsd: z.number().nonnegative().default(0),
+  forceSample: z.boolean().default(false),
+  evaluatedAt: z.string().datetime().optional(),
+});
+
+export const WindowMetricAggregateSchema = z.object({
+  sampleCount: z.number().int().nonnegative(),
+  taskCompletionRate: z.number().min(0).max(1),
+  averageToolAccuracy: z.number().min(0).max(1),
+  policyComplianceRate: z.number().min(0).max(1),
+  averageLatencyMs: z.number().nonnegative(),
+  averageCostUsd: z.number().nonnegative(),
+});
+
+export const DriftTrendPointSchema = z.object({
+  period: NonEmptyString,
+  sampleCount: z.number().int().nonnegative(),
+  taskCompletionRate: z.number().min(0).max(1),
+  toolAccuracy: z.number().min(0).max(1),
+  policyComplianceRate: z.number().min(0).max(1),
+  averageLatencyMs: z.number().nonnegative(),
+  averageCostUsd: z.number().nonnegative(),
+});
+
+export const OnlineDriftReportResponse = z.object({
+  organizationId: UUIDSchema,
+  agentId: NonEmptyString,
+  paused: z.boolean(),
+  autoPauseOnDrift: z.boolean(),
+  sampleRate: z.number().min(0).max(1),
+  currentWeek: WindowMetricAggregateSchema,
+  previousWeek: WindowMetricAggregateSchema,
+  taskSuccessDelta: z.number(),
+  toolAccuracyDelta: z.number(),
+  policyComplianceDelta: z.number(),
+  latencyDeltaMs: z.number(),
+  costDeltaUsd: z.number(),
+  driftAlertTriggered: z.boolean(),
+  alertMessage: z.string().nullable(),
+  trends: z.array(DriftTrendPointSchema),
+});
+
 // ── Exported Types ──
 export type ZodValidationIssueDTO = z.infer<typeof ZodValidationIssueSchema>;
 export type ApiErrorResponseDTO = z.infer<typeof ApiErrorResponseSchema>;
@@ -1773,3 +1833,6 @@ export type CreateEvaluationCaseRequestDTO = z.infer<typeof CreateEvaluationCase
 export type EvaluationCaseResponseDTO = z.infer<typeof EvaluationCaseResponse>;
 export type RunOfflineEvaluationRequestDTO = z.infer<typeof RunOfflineEvaluationRequest>;
 export type OfflineEvaluationReportResponseDTO = z.infer<typeof OfflineEvaluationReportResponse>;
+export type ConfigureDriftMonitorRequestDTO = z.infer<typeof ConfigureDriftMonitorRequest>;
+export type EvaluateOnlineExecutionRequestDTO = z.infer<typeof EvaluateOnlineExecutionRequest>;
+export type OnlineDriftReportResponseDTO = z.infer<typeof OnlineDriftReportResponse>;

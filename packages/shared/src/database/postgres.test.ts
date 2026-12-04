@@ -191,6 +191,8 @@ describe('PostgreSQL helper & Drizzle schema', () => {
         'budgetLimits',
         'evaluationCases',
         'evaluationRuns',
+        'onlineEvaluations',
+        'onlineDriftConfigs',
       ]);
     });
   });

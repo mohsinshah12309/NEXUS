@@ -3,18 +3,20 @@
  * Phase 41 & 42: Pass Rate, Regression vs Previous Run, Failed Case Table & Policy/Tool Accuracy
  */
 
-import type { EvalUiReportSummary } from './eval-types';
+import type { EvalUiDriftSummary, EvalUiReportSummary } from './eval-types';
 
 export interface EvaluationsDashboardProps {
   readonly organizationName: string;
   readonly report?: EvalUiReportSummary | undefined;
   readonly datasetCount?: number | undefined;
+  readonly drift?: EvalUiDriftSummary | undefined;
 }
 
 export function EvaluationsDashboard({
   organizationName,
   report,
   datasetCount = 0,
+  drift,
 }: EvaluationsDashboardProps): JSX.Element {
   const passPct = report !== undefined ? Math.round(report.passRate * 1000) / 10 : 0;
 
@@ -89,6 +91,60 @@ export function EvaluationsDashboard({
           </section>
         </div>
       )}
+
+      {drift !== undefined ? (
+        <section aria-label="Online Evaluation & Drift Trends">
+          <h2>Online Quality &amp; Weekly Drift Monitor ({drift.agentId})</h2>
+          <p>
+            Sampling: {Math.round(drift.sampleRate * 100)}% · Current Week Task Success:{' '}
+            <strong>{(drift.currentTaskCompletionRate * 100).toFixed(1)}%</strong> · Previous Week:{' '}
+            {(drift.previousTaskCompletionRate * 100).toFixed(1)}% · Status:{' '}
+            <strong>{drift.paused ? 'AUTO-PAUSED ON DRIFT' : 'ACTIVE'}</strong>
+          </p>
+          {drift.driftAlertTriggered && drift.alertMessage !== null ? (
+            <div role="alert">{drift.alertMessage}</div>
+          ) : null}
+          {drift.trends.length > 0 ? (
+            <div
+              tabIndex={0}
+              role="region"
+              aria-labelledby="drift-trends-caption"
+              style={{ overflow: 'auto', maxInlineSize: '100%' }}
+            >
+              <table>
+                <caption id="drift-trends-caption">
+                  Daily sampled online quality, tool accuracy, policy compliance, latency &amp; cost
+                  trend
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Date</th>
+                    <th scope="col">Samples</th>
+                    <th scope="col">Task Success</th>
+                    <th scope="col">Tool Accuracy</th>
+                    <th scope="col">Policy Compliance</th>
+                    <th scope="col">Avg Latency</th>
+                    <th scope="col">Avg Cost</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {drift.trends.map((t) => (
+                    <tr key={t.period}>
+                      <th scope="row">{t.period}</th>
+                      <td>{t.sampleCount}</td>
+                      <td>{(t.taskCompletionRate * 100).toFixed(1)}%</td>
+                      <td>{(t.toolAccuracy * 100).toFixed(1)}%</td>
+                      <td>{(t.policyComplianceRate * 100).toFixed(1)}%</td>
+                      <td>{t.averageLatencyMs}ms</td>
+                      <td>${t.averageCostUsd.toFixed(4)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
     </section>
   );
 }

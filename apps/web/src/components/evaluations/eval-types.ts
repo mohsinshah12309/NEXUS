@@ -27,3 +27,25 @@ export interface EvalUiReportSummary {
   readonly regressionDelta: number | null;
   readonly failedCases: readonly EvalUiResultItem[];
 }
+
+export interface EvalUiDriftTrendPoint {
+  readonly period: string;
+  readonly sampleCount: number;
+  readonly taskCompletionRate: number;
+  readonly toolAccuracy: number;
+  readonly policyComplianceRate: number;
+  readonly averageLatencyMs: number;
+  readonly averageCostUsd: number;
+}
+
+export interface EvalUiDriftSummary {
+  readonly agentId: string;
+  readonly paused: boolean;
+  readonly sampleRate: number;
+  readonly currentTaskCompletionRate: number;
+  readonly previousTaskCompletionRate: number;
+  readonly taskSuccessDelta: number;
+  readonly driftAlertTriggered: boolean;
+  readonly alertMessage: string | null;
+  readonly trends: readonly EvalUiDriftTrendPoint[];
+}

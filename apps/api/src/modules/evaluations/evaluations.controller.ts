@@ -9,18 +9,25 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Optional,
   Param,
   Post,
+  Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import {
+  ConfigureDriftMonitorRequest,
+  type ConfigureDriftMonitorRequestDTO,
   CreateEvaluationCaseRequest,
   type CreateEvaluationCaseRequestDTO,
+  EvaluateOnlineExecutionRequest,
+  type EvaluateOnlineExecutionRequestDTO,
   type EvaluationCaseResponseDTO,
   type OfflineEvaluationReportResponseDTO,
+  type OnlineDriftReportResponseDTO,
   RunOfflineEvaluationRequest,
   type RunOfflineEvaluationRequestDTO,
 } from '@nexus/contracts';
@@ -33,6 +40,7 @@ import { RequirePermission } from '../users/decorators/require-permission.decora
 import { PermissionsGuard } from '../users/guards/permissions.guard';
 
 import { EvaluationsService } from './evaluations.service';
+import { OnlineEvaluationService } from './online-evaluation.service';
 
 @ApiTags('evaluations')
 @ApiBearerAuth()
@@ -43,7 +51,10 @@ import { EvaluationsService } from './evaluations.service';
 })
 @Controller('evaluations')
 export class EvaluationsController {
-  constructor(private readonly evaluationsService: EvaluationsService) {}
+  constructor(
+    private readonly evaluationsService: EvaluationsService,
+    @Optional() private readonly onlineEvaluationService?: OnlineEvaluationService
+  ) {}
 
   @Post('datasets/seed')
   @HttpCode(HttpStatus.CREATED)
@@ -155,5 +166,66 @@ export class EvaluationsController {
     @Param('id') runId: string
   ): Promise<OfflineEvaluationReportResponseDTO> {
     return this.evaluationsService.getEvaluationRun(user.organizationId, runId);
+  }
+
+  @Put('online/config')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('agents:write')
+  @ApiOperation({
+    summary: 'Configure 10% online evaluation sampling, 5pp drift threshold & auto-pause policy',
+  })
+  async configureOnlineDrift(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe(ConfigureDriftMonitorRequest))
+    body: ConfigureDriftMonitorRequestDTO
+  ): Promise<OnlineDriftReportResponseDTO> {
+    if (this.onlineEvaluationService === undefined) {
+      throw new Error('OnlineEvaluationService not initialized');
+    }
+    return this.onlineEvaluationService.configureDriftMonitor({
+      organizationId: user.organizationId,
+      dto: body,
+    });
+  }
+
+  @Post('online/sample')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('agents:write')
+  @ApiOperation({
+    summary:
+      'Sample real execution for online evaluation against human baseline & check weekly drift',
+  })
+  async evaluateOnlineSample(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe(EvaluateOnlineExecutionRequest))
+    body: EvaluateOnlineExecutionRequestDTO
+  ): Promise<{ readonly sampled: boolean; readonly report: OnlineDriftReportResponseDTO }> {
+    if (this.onlineEvaluationService === undefined) {
+      throw new Error('OnlineEvaluationService not initialized');
+    }
+    return this.onlineEvaluationService.evaluateExecutionSample({
+      organizationId: user.organizationId,
+      dto: body,
+      actorUserId: user.userId,
+      actorEmail: user.email,
+    });
+  }
+
+  @Get('online/drift')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('agents:read')
+  @ApiOperation({
+    summary: 'Get weekly online drift detection report and daily trend lines for an agent',
+  })
+  async getOnlineDrift(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query('agentId') agentId: string
+  ): Promise<OnlineDriftReportResponseDTO> {
+    if (this.onlineEvaluationService === undefined) {
+      throw new Error('OnlineEvaluationService not initialized');
+    }
+    return this.onlineEvaluationService.getDriftReport(user.organizationId, agentId);
   }
 }

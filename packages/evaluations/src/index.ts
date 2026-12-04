@@ -10,4 +10,5 @@ export * from './baseline-cases';
 export * from './ci-gate';
 export * from './dataset-loader';
 export * from './evaluator';
+export * from './online-drift';
 export * from './runner';
