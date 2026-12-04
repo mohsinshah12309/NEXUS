@@ -24,6 +24,7 @@ import type {
   AgentStatus,
   ApprovalContextPayload,
   ApprovalStatus,
+  DlqResolutionStatus,
   ExecutionStatus,
   IncidentSeverity,
   IncidentSource,
@@ -665,6 +666,48 @@ export const executionSteps = pgTable(
   })
 );
 
+export const deadLetterQueue = pgTable(
+  'dead_letter_queue',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    executionId: uuid('execution_id')
+      .notNull()
+      .references(() => executions.id, { onDelete: 'cascade' }),
+    agentId: text('agent_id'),
+    toolId: text('tool_id'),
+    errorType: text('error_type').notNull().default('max_retries_exhausted'),
+    failureReason: text('failure_reason').notNull(),
+    failedAt: timestamp('failed_at', { withTimezone: true }).notNull().defaultNow(),
+    retryCount: integer('retry_count').notNull().default(0),
+    maxRetries: integer('max_retries').notNull().default(5),
+    resolutionStatus: text('resolution_status')
+      .$type<DlqResolutionStatus>()
+      .notNull()
+      .default('pending'),
+    escalatedTo: text('escalated_to'),
+    resolvedBy: uuid('resolved_by'),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+    resolutionNotes: text('resolution_notes'),
+    metadata: jsonb('metadata').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    dlqOrgExecUniqueIdx: uniqueIndex('idx_pg_dlq_org_execution_unique').on(
+      table.organizationId,
+      table.executionId
+    ),
+    dlqOrgStatusIdx: index('idx_pg_dlq_org_status').on(
+      table.organizationId,
+      table.resolutionStatus
+    ),
+    dlqOrgFailedIdx: index('idx_pg_dlq_org_failed').on(table.organizationId, table.failedAt),
+  })
+);
+
 export const relationalSchema = {
   organizations,
   users,
@@ -688,6 +731,7 @@ export const relationalSchema = {
   organizationPolicies,
   executions,
   executionSteps,
+  deadLetterQueue,
 } as const;
 
 export type OrganizationRow = typeof organizations.$inferSelect;
@@ -755,3 +799,6 @@ export type NewExecutionRow = typeof executions.$inferInsert;
 
 export type ExecutionStepRow = typeof executionSteps.$inferSelect;
 export type NewExecutionStepRow = typeof executionSteps.$inferInsert;
+
+export type DeadLetterQueueRow = typeof deadLetterQueue.$inferSelect;
+export type NewDeadLetterQueueRow = typeof deadLetterQueue.$inferInsert;

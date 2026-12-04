@@ -562,6 +562,77 @@ export const ResumeExecutionResponse = z.object({
   resumeMetadata: ResumeMetadataSchema,
 });
 
+// ── Phase 35 Dead Letter Queue Schemas ──
+export const DLQ_RESOLUTION_STATUSES = [
+  'pending',
+  'retried',
+  'aborted',
+  'escalated',
+  'resolved',
+] as const;
+
+export const EnqueueDlqRequest = z.object({
+  executionId: UUIDSchema,
+  agentId: NonEmptyString.trim().max(120).optional(),
+  toolId: NonEmptyString.trim().max(120).optional(),
+  errorType: NonEmptyString.trim().max(120).default('max_retries_exhausted'),
+  failureReason: NonEmptyString.trim().max(2000),
+  retryCount: z.number().int().nonnegative().default(5),
+  maxRetries: z.number().int().positive().default(5),
+  metadata: z.record(z.string(), z.unknown()).default({}),
+});
+
+export const ListDlqQuery = z.object({
+  resolutionStatus: z.enum(DLQ_RESOLUTION_STATUSES).optional(),
+  agentId: NonEmptyString.trim().max(120).optional(),
+  toolId: NonEmptyString.trim().max(120).optional(),
+  errorType: NonEmptyString.trim().max(120).optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+
+export const DlqActionRequest = z.object({
+  notes: z.string().trim().max(1000).optional(),
+  escalatedTo: NonEmptyString.trim().max(120).optional(),
+});
+
+export const DeadLetterQueueItemResponse = z.object({
+  id: UUIDSchema,
+  organizationId: UUIDSchema,
+  executionId: UUIDSchema,
+  agentId: z.string().nullable(),
+  toolId: z.string().nullable(),
+  errorType: NonEmptyString,
+  failureReason: NonEmptyString,
+  failedAt: z.string().datetime(),
+  retryCount: z.number().int().nonnegative(),
+  maxRetries: z.number().int().positive(),
+  resolutionStatus: z.enum(DLQ_RESOLUTION_STATUSES),
+  escalatedTo: z.string().nullable(),
+  resolvedBy: UUIDSchema.nullable(),
+  resolvedAt: z.string().datetime().nullable(),
+  resolutionNotes: z.string().nullable(),
+  metadata: z.record(z.string(), z.unknown()),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+
+export const DlqBreakdownMetricSchema = z.object({
+  key: NonEmptyString,
+  count: z.number().int().nonnegative(),
+  failureShare: z.number().min(0).max(1),
+});
+
+export const DlqMetricsResponse = z.object({
+  organizationId: UUIDSchema,
+  totalEntries: z.number().int().nonnegative(),
+  pendingCount: z.number().int().nonnegative(),
+  alertThreshold: z.number().int().positive(),
+  alertTriggered: z.boolean(),
+  byAgent: z.array(DlqBreakdownMetricSchema),
+  byTool: z.array(DlqBreakdownMetricSchema),
+  byErrorType: z.array(DlqBreakdownMetricSchema),
+});
+
 // ── Approval Schemas ──
 export const ApprovalDecisionSchema = z.object({
   decision: z.enum(['approve', 'reject']),
@@ -1393,3 +1464,9 @@ export type ResumeExecutionRequestDTO = z.infer<typeof ResumeExecutionRequest>;
 export type ResumedIdempotencyKeyInfoDTO = z.infer<typeof ResumedIdempotencyKeyInfoSchema>;
 export type ResumeMetadataDTO = z.infer<typeof ResumeMetadataSchema>;
 export type ResumeExecutionResponseDTO = z.infer<typeof ResumeExecutionResponse>;
+export type EnqueueDlqRequestDTO = z.infer<typeof EnqueueDlqRequest>;
+export type ListDlqQueryDTO = z.infer<typeof ListDlqQuery>;
+export type DlqActionRequestDTO = z.infer<typeof DlqActionRequest>;
+export type DeadLetterQueueItemResponseDTO = z.infer<typeof DeadLetterQueueItemResponse>;
+export type DlqBreakdownMetricDTO = z.infer<typeof DlqBreakdownMetricSchema>;
+export type DlqMetricsResponseDTO = z.infer<typeof DlqMetricsResponse>;

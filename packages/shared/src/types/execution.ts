@@ -13,7 +13,28 @@ import type {
   WorkflowVersionId,
 } from './common';
 
-export type ExecutionStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
+export const EXECUTION_STATUS_VALUES = [
+  'pending',
+  'running',
+  'completed',
+  'failed',
+  'cancelled',
+] as const;
+
+export type ExecutionStatus = (typeof EXECUTION_STATUS_VALUES)[number];
+
+export const DLQ_RESOLUTION_STATUSES = [
+  'pending',
+  'retried',
+  'aborted',
+  'escalated',
+  'resolved',
+] as const;
+
+export type DlqResolutionStatus = (typeof DLQ_RESOLUTION_STATUSES)[number];
+
+export const DEFAULT_MAX_EXECUTION_RETRIES = 5;
+export const DEFAULT_DLQ_ALERT_THRESHOLD = 5;
 
 export interface Execution {
   readonly id: ExecutionId;

@@ -28,12 +28,15 @@ import { Observability } from '@nexus/observability';
 import {
   type AgentIdentityContext,
   type AuthenticatedUser,
+  DEFAULT_MAX_EXECUTION_RETRIES,
   asExecutionId,
   asOrganizationId,
   asWorkflowVersionId,
 } from '@nexus/shared';
 
+import { escapeCsvCell } from '../../common/csv';
 import { AuditService } from '../audit/audit.service';
+import { DlqService } from '../dlq/dlq.service';
 import { OrganizationsStore } from '../organizations/organizations.store';
 import { WorkflowsService } from '../workflows/workflows.service';
 
@@ -89,17 +92,6 @@ function toStepResponse(record: ExecutionStepHistoryRecord): ExecutionStepRespon
     error: record.error,
     createdAt: record.createdAt.toISOString(),
   };
-}
-
-function escapeCsvCell(value: unknown): string {
-  const raw =
-    value === null || value === undefined
-      ? ''
-      : typeof value === 'string'
-        ? value
-        : JSON.stringify(value);
-  const formulaSafe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
-  return `"${formulaSafe.replaceAll('"', '""')}"`;
 }
 
 export function serializeExecutionHistoryToCsv(details: ExecutionDetailsResponseDTO): string {
@@ -158,7 +150,8 @@ export class ExecutionsService {
     private readonly executionsStore: ExecutionsStore,
     private readonly workflowsService: WorkflowsService,
     private readonly auditService: AuditService,
-    @Optional() private readonly organizationsStore?: OrganizationsStore
+    @Optional() private readonly organizationsStore?: OrganizationsStore,
+    @Optional() private readonly dlqService?: DlqService
   ) {}
 
   async createExecution(params: {
@@ -303,6 +296,26 @@ export class ExecutionsService {
       throw new NotFoundException(
         `Active execution "${executionId}" not found for recording immutable step`
       );
+    }
+
+    if (
+      dto.status === 'failed' &&
+      dto.retryCount >= DEFAULT_MAX_EXECUTION_RETRIES &&
+      this.dlqService !== undefined
+    ) {
+      await this.dlqService.enqueueFailedExecution({
+        organizationId,
+        dto: {
+          executionId,
+          agentId: dto.agentId,
+          ...(dto.toolId !== undefined ? { toolId: dto.toolId } : {}),
+          errorType: 'max_retries_exhausted',
+          failureReason: dto.error ?? `Step "${dto.stepName}" exhausted ${dto.retryCount} retries`,
+          retryCount: dto.retryCount,
+          maxRetries: DEFAULT_MAX_EXECUTION_RETRIES,
+          metadata: { stepName: dto.stepName, stepId: created.id },
+        },
+      });
     }
 
     return toStepResponse(created);

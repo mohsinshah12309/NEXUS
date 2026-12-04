@@ -9,6 +9,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 
 import type {
@@ -27,6 +28,7 @@ import {
 } from '@nexus/shared';
 
 import { AuditService } from '../audit/audit.service';
+import { DlqService } from '../dlq/dlq.service';
 import { IDEMPOTENCY_STORE_TOKEN } from '../idempotency/idempotency.service';
 
 import { ExecutionsStore } from './executions.store';
@@ -59,7 +61,8 @@ export class CheckpointResumeService {
   constructor(
     private readonly executionsStore: ExecutionsStore,
     private readonly auditService: AuditService,
-    @Inject(IDEMPOTENCY_STORE_TOKEN) private readonly idempotencyStore: IdempotencyStore
+    @Inject(IDEMPOTENCY_STORE_TOKEN) private readonly idempotencyStore: IdempotencyStore,
+    @Optional() private readonly dlqService?: DlqService
   ) {}
 
   async resumeFromCheckpoint(params: {
@@ -87,6 +90,23 @@ export class CheckpointResumeService {
 
     const storedMeta = readStoredResumeHistory(execution.input);
     if (storedMeta.resumeCount >= MAX_EXECUTION_RESUMES) {
+      if (this.dlqService !== undefined) {
+        await this.dlqService.enqueueFailedExecution({
+          organizationId: params.user.organizationId,
+          actorUserId: params.user.userId,
+          actorEmail: params.user.email,
+          dto: {
+            executionId: execution.id,
+            ...(execution.agentId !== null ? { agentId: execution.agentId } : {}),
+            errorType: 'max_resumes_exhausted',
+            failureReason: `Execution "${execution.id}" exceeded max checkpoint resumes (${MAX_EXECUTION_RESUMES})`,
+            retryCount: storedMeta.resumeCount,
+            maxRetries: MAX_EXECUTION_RESUMES,
+            metadata: { source: 'checkpoint_resume' },
+          },
+          ipAddress: params.ipAddress,
+        });
+      }
       await this.auditService.recordSecurityEvent({
         organizationId: params.user.organizationId,
         actorUserId: params.user.userId,
