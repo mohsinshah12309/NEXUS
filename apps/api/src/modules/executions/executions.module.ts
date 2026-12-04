@@ -1,15 +1,39 @@
 import { Module } from '@nestjs/common';
 
+import { DatabaseModule } from '../../database/database.module';
 import { AgentsModule } from '../agents/agents.module';
+import { AuditModule } from '../audit/audit.module';
 import { AuthModule } from '../auth/auth.module';
+import { OrganizationsModule } from '../organizations/organizations.module';
 import { TemporalModule } from '../temporal/temporal.module';
 import { UsersModule } from '../users/users.module';
 import { WorkflowsModule } from '../workflows/workflows.module';
 
 import { ExecutionsController } from './executions.controller';
+import { ExecutionsService } from './executions.service';
+import { ExecutionsStore } from './executions.store';
+import { PostgresExecutionsStore } from './postgres-executions.store';
 
 @Module({
-  imports: [AuthModule, UsersModule, AgentsModule, WorkflowsModule, TemporalModule],
+  imports: [
+    DatabaseModule,
+    AuditModule,
+    AuthModule,
+    UsersModule,
+    AgentsModule,
+    WorkflowsModule,
+    TemporalModule,
+    OrganizationsModule,
+  ],
   controllers: [ExecutionsController],
+  providers: [
+    PostgresExecutionsStore,
+    {
+      provide: ExecutionsStore,
+      useExisting: PostgresExecutionsStore,
+    },
+    ExecutionsService,
+  ],
+  exports: [ExecutionsService, ExecutionsStore],
 })
 export class ExecutionsModule {}

@@ -404,6 +404,74 @@ export const ExecutionResponse = z.object({
   totalTokens: z.number().int().nonnegative(),
 });
 
+export const RecordExecutionStepRequest = z.object({
+  stepName: NonEmptyString.trim().max(120),
+  agentId: NonEmptyString.trim().max(120),
+  toolId: NonEmptyString.trim().max(120).optional(),
+  input: z.unknown().default({}),
+  output: z.unknown().default({}),
+  status: z.enum(EXECUTION_STATUSES),
+  durationMs: z.number().int().nonnegative().default(0),
+  retryCount: z.number().int().nonnegative().default(0),
+  error: z.string().max(4000).optional(),
+  costUsd: z.number().nonnegative().optional(),
+  tokens: z.number().int().nonnegative().optional(),
+});
+
+export const UpdateExecutionStatusRequest = z.object({
+  status: z.enum(EXECUTION_STATUSES),
+  totalCost: z.number().nonnegative().optional(),
+  totalTokens: z.number().int().nonnegative().optional(),
+});
+
+export const ListExecutionsQuery = z.object({
+  agentId: UUIDSchema.optional(),
+  workflowVersionId: UUIDSchema.optional(),
+  status: z.enum(EXECUTION_STATUSES).optional(),
+  from: z.string().datetime().optional(),
+  to: z.string().datetime().optional(),
+  includeDeleted: z.coerce.boolean().optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+
+export const ExecutionStepResponse = z.object({
+  id: UUIDSchema,
+  executionId: UUIDSchema,
+  organizationId: UUIDSchema,
+  stepName: NonEmptyString,
+  agentId: NonEmptyString,
+  toolId: z.string().nullable(),
+  input: z.unknown(),
+  output: z.unknown(),
+  status: z.enum(EXECUTION_STATUSES),
+  durationMs: z.number().int().nonnegative(),
+  retryCount: z.number().int().nonnegative(),
+  error: z.string().nullable(),
+  createdAt: z.string().datetime(),
+});
+
+export const ExecutionHistoryItemResponse = ExecutionResponse.extend({
+  agentId: UUIDSchema.nullable(),
+  input: z.record(z.string(), z.unknown()),
+  deletedAt: z.string().datetime().nullable(),
+});
+
+export const ExecutionDetailsResponse = ExecutionHistoryItemResponse.extend({
+  steps: z.array(ExecutionStepResponse),
+});
+
+export const PruneExecutionRetentionRequest = z.object({
+  dryRun: z.boolean().default(false),
+});
+
+export const PruneExecutionRetentionResponse = z.object({
+  organizationId: UUIDSchema,
+  retentionDays: z.number().int().positive(),
+  cutoffDate: z.string().datetime(),
+  prunedCount: z.number().int().nonnegative(),
+  dryRun: z.boolean(),
+});
+
 // ── Approval Schemas ──
 export const ApprovalDecisionSchema = z.object({
   decision: z.enum(['approve', 'reject']),
@@ -1132,6 +1200,14 @@ export type DiffWorkflowVersionsQueryDTO = z.infer<typeof DiffWorkflowVersionsQu
 export type WorkflowVersionDiffResponseDTO = z.infer<typeof WorkflowVersionDiffResponse>;
 export type CreateExecutionRequestDTO = z.infer<typeof CreateExecutionRequest>;
 export type ExecutionResponseDTO = z.infer<typeof ExecutionResponse>;
+export type RecordExecutionStepRequestDTO = z.infer<typeof RecordExecutionStepRequest>;
+export type UpdateExecutionStatusRequestDTO = z.infer<typeof UpdateExecutionStatusRequest>;
+export type ListExecutionsQueryDTO = z.infer<typeof ListExecutionsQuery>;
+export type ExecutionStepResponseDTO = z.infer<typeof ExecutionStepResponse>;
+export type ExecutionHistoryItemResponseDTO = z.infer<typeof ExecutionHistoryItemResponse>;
+export type ExecutionDetailsResponseDTO = z.infer<typeof ExecutionDetailsResponse>;
+export type PruneExecutionRetentionRequestDTO = z.infer<typeof PruneExecutionRetentionRequest>;
+export type PruneExecutionRetentionResponseDTO = z.infer<typeof PruneExecutionRetentionResponse>;
 export type ApprovalDecisionDTO = z.infer<typeof ApprovalDecisionSchema>;
 export type ApprovalRequestDTO = z.infer<typeof ApprovalRequestSchema>;
 export type EvaluationCaseDTO = z.infer<typeof EvaluationCaseSchema>;

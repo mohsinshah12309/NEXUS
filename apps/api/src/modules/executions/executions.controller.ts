@@ -1,18 +1,24 @@
 /**
- * @nexus/api - Executions RBAC & Agent Identity Controller
- * Phase 12 & Phase 13: Enforces executions:read, executions:approve, and executions:write (for users & agent credentials)
+ * @nexus/api - Executions RBAC, Agent Identity & History Controller
+ * Phases 12, 13, 18, 29 & 32: Persisted Executions, Immutable Steps, Filters, Export, Retention & Soft Delete
  */
 
 import crypto from 'node:crypto';
 
 import {
+  BadRequestException,
   Body,
   Controller,
-  ForbiddenException,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
+  Param,
+  Patch,
   Post,
+  Query,
+  Req,
+  Res,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
@@ -23,10 +29,21 @@ import {
   type ApproveExecutionRequestDTO,
   CreateExecutionRequest,
   type CreateExecutionRequestDTO,
-  type ExecutionResponseDTO,
+  type ExecutionDetailsResponseDTO,
+  type ExecutionHistoryItemResponseDTO,
+  type ExecutionStepResponseDTO,
+  ListExecutionsQuery,
+  type ListExecutionsQueryDTO,
+  PruneExecutionRetentionRequest,
+  type PruneExecutionRetentionRequestDTO,
+  type PruneExecutionRetentionResponseDTO,
+  RecordExecutionStepRequest,
+  type RecordExecutionStepRequestDTO,
   StartIncidentWorkflowRequest,
   type StartIncidentWorkflowRequestDTO,
   type StartIncidentWorkflowResponseDTO,
+  UpdateExecutionStatusRequest,
+  type UpdateExecutionStatusRequestDTO,
 } from '@nexus/contracts';
 import { Observability } from '@nexus/observability';
 import {
@@ -34,13 +51,11 @@ import {
   type AuthenticatedUser,
   asExecutionId,
   asOrganizationId,
-  asWorkflowVersionId,
 } from '@nexus/shared';
 
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { CurrentAgent } from '../agents/decorators/current-agent.decorator';
 import { ActorAuthGuard } from '../agents/guards/actor-auth.guard';
-import { AuditService } from '../audit/audit.service';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { IdempotentRoute, IdempotencyInterceptor } from '../idempotency/idempotency.interceptor';
@@ -49,9 +64,14 @@ import { RequirePermission } from '../users/decorators/require-permission.decora
 import { PermissionsGuard } from '../users/guards/permissions.guard';
 import { WorkflowsService } from '../workflows/workflows.service';
 
-export interface ExecutionCreatedWithTraceResponse extends ExecutionResponseDTO {
-  readonly agentId?: string | undefined;
-  readonly traceSpanId: string;
+import { type ExecutionCreatedWithTrace, ExecutionsService } from './executions.service';
+
+interface RequestWithIp {
+  readonly ip?: string | undefined;
+}
+
+interface HeaderWritableResponse {
+  setHeader(name: string, value: string): void;
 }
 
 @ApiTags('executions')
@@ -66,7 +86,7 @@ export class ExecutionsController {
   private readonly observability = new Observability();
 
   constructor(
-    private readonly auditService: AuditService,
+    private readonly executionsService: ExecutionsService,
     private readonly workflowsService: WorkflowsService,
     private readonly temporalService: TemporalService
   ) {}
@@ -74,14 +94,21 @@ export class ExecutionsController {
   @Get()
   @UseGuards(JwtAuthGuard, PermissionsGuard)
   @RequirePermission('executions:read')
-  @ApiOperation({ summary: 'List executions scoped to the active organization' })
-  listExecutions(@CurrentUser() user: AuthenticatedUser): {
+  @ApiOperation({
+    summary:
+      'List executions scoped to the active organization with agent, workflow, status, and date-range filters',
+  })
+  async listExecutions(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query(new ZodValidationPipe(ListExecutionsQuery)) query: ListExecutionsQueryDTO
+  ): Promise<{
     readonly organizationId: string;
-    readonly items: readonly unknown[];
-  } {
+    readonly items: readonly ExecutionHistoryItemResponseDTO[];
+  }> {
+    const items = await this.executionsService.listExecutions(user.organizationId, query);
     return {
       organizationId: user.organizationId,
-      items: [],
+      items,
     };
   }
 
@@ -99,57 +126,8 @@ export class ExecutionsController {
     @CurrentUser() user: AuthenticatedUser | undefined,
     @CurrentAgent() agent: AgentIdentityContext | undefined,
     @Body(new ZodValidationPipe(CreateExecutionRequest)) body: CreateExecutionRequestDTO
-  ): Promise<ExecutionCreatedWithTraceResponse> {
-    const organizationId = agent?.organizationId ?? user?.organizationId ?? '';
-
-    if (agent !== undefined && body.agentId !== undefined && body.agentId !== agent.agentId) {
-      const reason = `Agent impersonation denied: agent "${agent.agentId}" cannot start execution as "${body.agentId}"`;
-      await this.auditService.recordPermissionDenied({
-        organizationId: agent.organizationId,
-        actorUserId: null,
-        actorEmail: `agent:${agent.agentId}`,
-        action: 'POST',
-        resource: '/api/v1/executions',
-        requiredPermission: 'executions:write',
-        reason,
-      });
-      throw new ForbiddenException(reason);
-    }
-
-    const workflowVersion = await this.workflowsService.assertWorkflowVersionExists(
-      organizationId,
-      body.workflowVersionId
-    );
-
-    const effectiveAgentId = agent?.agentId ?? body.agentId;
-    const executionId = crypto.randomUUID();
-    const { result, span } = await this.observability.withAgentSpan(
-      'execution.create',
-      {
-        executionId: asExecutionId(executionId),
-        workflowId: workflowVersion.workflowId,
-        workflowVersionId: asWorkflowVersionId(workflowVersion.id),
-        organizationId: asOrganizationId(organizationId),
-        agentId: effectiveAgentId,
-        credentialId: agent?.credentialId,
-        actorType: agent !== undefined ? 'agent' : 'user',
-      },
-      () => ({
-        id: executionId,
-        workflowVersionId: workflowVersion.id,
-        organizationId,
-        status: 'pending' as const,
-        startedAt: new Date().toISOString(),
-        totalCost: 0,
-        totalTokens: 0,
-        ...(effectiveAgentId !== undefined ? { agentId: effectiveAgentId } : {}),
-      })
-    );
-
-    return {
-      ...result,
-      traceSpanId: span.id,
-    };
+  ): Promise<ExecutionCreatedWithTrace> {
+    return this.executionsService.createExecution({ user, agent, dto: body });
   }
 
   @Post('workflows/incident')
@@ -229,5 +207,143 @@ export class ExecutionsController {
       decidedAt: new Date().toISOString(),
       ...(body.comment !== undefined ? { comment: body.comment } : {}),
     };
+  }
+
+  @Post('retention/prune')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('settings:write')
+  @ApiOperation({
+    summary:
+      'Enforce per-organization execution history retention policy (default 90 days) via soft delete',
+  })
+  async pruneRetention(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe(PruneExecutionRetentionRequest))
+    body: PruneExecutionRetentionRequestDTO,
+    @Req() request: RequestWithIp
+  ): Promise<PruneExecutionRetentionResponseDTO> {
+    return this.executionsService.pruneByRetentionPolicy({
+      user,
+      dryRun: body.dryRun,
+      ipAddress: request.ip,
+    });
+  }
+
+  @Get(':id')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('executions:read')
+  @ApiOperation({ summary: 'Get persisted execution record along with immutable step timeline' })
+  async getExecution(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') executionId: string,
+    @Query('includeDeleted') includeDeletedRaw?: string
+  ): Promise<ExecutionDetailsResponseDTO> {
+    return this.executionsService.getExecutionDetails(
+      user.organizationId,
+      executionId,
+      includeDeletedRaw === 'true'
+    );
+  }
+
+  @Get(':id/steps')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('executions:read')
+  @ApiOperation({
+    summary: 'List immutable execution steps for an execution in chronological order',
+  })
+  async listExecutionSteps(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') executionId: string,
+    @Query('includeDeleted') includeDeletedRaw?: string
+  ): Promise<{
+    readonly executionId: string;
+    readonly items: readonly ExecutionStepResponseDTO[];
+  }> {
+    const items = await this.executionsService.listSteps(
+      user.organizationId,
+      executionId,
+      includeDeletedRaw === 'true'
+    );
+    return {
+      executionId,
+      items,
+    };
+  }
+
+  @Post(':id/steps')
+  @HttpCode(HttpStatus.CREATED)
+  @UseGuards(ActorAuthGuard, PermissionsGuard)
+  @RequirePermission('executions:write')
+  @ApiOperation({
+    summary: 'Append an immutable execution step record to persisted execution history',
+  })
+  async appendExecutionStep(
+    @CurrentUser() user: AuthenticatedUser | undefined,
+    @CurrentAgent() agent: AgentIdentityContext | undefined,
+    @Param('id') executionId: string,
+    @Body(new ZodValidationPipe(RecordExecutionStepRequest)) body: RecordExecutionStepRequestDTO
+  ): Promise<ExecutionStepResponseDTO> {
+    const organizationId = agent?.organizationId ?? user?.organizationId ?? '';
+    return this.executionsService.appendStep(organizationId, executionId, body);
+  }
+
+  @Patch(':id/status')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(ActorAuthGuard, PermissionsGuard)
+  @RequirePermission('executions:write')
+  @ApiOperation({ summary: 'Update execution lifecycle status, cost, and token totals' })
+  async updateExecutionStatus(
+    @CurrentUser() user: AuthenticatedUser | undefined,
+    @CurrentAgent() agent: AgentIdentityContext | undefined,
+    @Param('id') executionId: string,
+    @Body(new ZodValidationPipe(UpdateExecutionStatusRequest)) body: UpdateExecutionStatusRequestDTO
+  ): Promise<ExecutionHistoryItemResponseDTO> {
+    const organizationId = agent?.organizationId ?? user?.organizationId ?? '';
+    return this.executionsService.updateExecutionStatus(organizationId, executionId, body);
+  }
+
+  @Get(':id/export')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('executions:read')
+  @ApiOperation({ summary: 'Export execution history and immutable steps as JSON or CSV download' })
+  async exportExecutionHistory(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') executionId: string,
+    @Query('format') rawFormat: string | undefined,
+    @Res({ passthrough: true }) res: HeaderWritableResponse
+  ): Promise<string> {
+    const format = rawFormat === undefined ? 'json' : rawFormat.trim().toLowerCase();
+    if (format !== 'json' && format !== 'csv') {
+      throw new BadRequestException('Invalid export format: expected "json" or "csv"');
+    }
+
+    const exported = await this.executionsService.exportExecutionHistory(
+      user.organizationId,
+      executionId,
+      format
+    );
+    res.setHeader('Content-Type', exported.contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${exported.filename}"`);
+    return exported.body;
+  }
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('executions:write')
+  @ApiOperation({
+    summary: 'Soft delete an execution record while retaining immutable audit and compliance steps',
+  })
+  async softDeleteExecution(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') executionId: string,
+    @Req() request: RequestWithIp
+  ): Promise<ExecutionHistoryItemResponseDTO> {
+    return this.executionsService.softDeleteExecution({
+      user,
+      executionId,
+      ipAddress: request.ip,
+    });
   }
 }

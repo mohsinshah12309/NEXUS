@@ -24,6 +24,7 @@ import type {
   AgentStatus,
   ApprovalContextPayload,
   ApprovalStatus,
+  ExecutionStatus,
   IncidentSeverity,
   IncidentSource,
   IncidentStatus,
@@ -601,6 +602,69 @@ export const organizationPolicies = pgTable(
   })
 );
 
+export const executions = pgTable(
+  'executions',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    workflowVersionId: uuid('workflow_version_id')
+      .notNull()
+      .references(() => workflowVersions.id, { onDelete: 'restrict' }),
+    agentId: uuid('agent_id').references(() => agents.id, { onDelete: 'set null' }),
+    status: text('status').$type<ExecutionStatus>().notNull().default('pending'),
+    input: jsonb('input').$type<Record<string, unknown>>().notNull().default({}),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+    totalCost: numeric('total_cost', { precision: 12, scale: 6 }).notNull().default('0'),
+    totalTokens: integer('total_tokens').notNull().default(0),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  },
+  (table) => ({
+    execOrgStartedIdx: index('idx_pg_execution_org_started').on(
+      table.organizationId,
+      table.startedAt
+    ),
+    execOrgStatusIdx: index('idx_pg_execution_org_status').on(table.organizationId, table.status),
+    execOrgWorkflowVersionIdx: index('idx_pg_execution_org_wf_version').on(
+      table.organizationId,
+      table.workflowVersionId
+    ),
+    execOrgAgentIdx: index('idx_pg_execution_org_agent').on(table.organizationId, table.agentId),
+  })
+);
+
+export const executionSteps = pgTable(
+  'execution_steps',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    executionId: uuid('execution_id')
+      .notNull()
+      .references(() => executions.id, { onDelete: 'cascade' }),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    stepName: text('step_name').notNull(),
+    agentId: text('agent_id').notNull(),
+    toolId: text('tool_id'),
+    input: jsonb('input').$type<unknown>().notNull().default({}),
+    output: jsonb('output').$type<unknown>().notNull().default({}),
+    status: text('status').$type<ExecutionStatus>().notNull(),
+    durationMs: integer('duration_ms').notNull().default(0),
+    retryCount: integer('retry_count').notNull().default(0),
+    error: text('error'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    stepExecCreatedIdx: index('idx_pg_exec_step_exec_created').on(
+      table.executionId,
+      table.createdAt
+    ),
+    stepOrgExecIdx: index('idx_pg_exec_step_org_exec').on(table.organizationId, table.executionId),
+  })
+);
+
 export const relationalSchema = {
   organizations,
   users,
@@ -622,6 +686,8 @@ export const relationalSchema = {
   incidents,
   approvalRequests,
   organizationPolicies,
+  executions,
+  executionSteps,
 } as const;
 
 export type OrganizationRow = typeof organizations.$inferSelect;
@@ -683,3 +749,9 @@ export type NewApprovalRequestRow = typeof approvalRequests.$inferInsert;
 
 export type OrganizationPolicyRow = typeof organizationPolicies.$inferSelect;
 export type NewOrganizationPolicyRow = typeof organizationPolicies.$inferInsert;
+
+export type ExecutionRow = typeof executions.$inferSelect;
+export type NewExecutionRow = typeof executions.$inferInsert;
+
+export type ExecutionStepRow = typeof executionSteps.$inferSelect;
+export type NewExecutionStepRow = typeof executionSteps.$inferInsert;
