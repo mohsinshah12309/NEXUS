@@ -1120,8 +1120,8 @@ NEXUS/
 | 51    | Execution Trace Visualization  | Completed                                                      | eb901c1    | 2026-12-04 |
 | 52    | Security Center UI             | Completed                                                      | 58038d1    | 2026-12-04 |
 | 53    | Evaluation Center UI           | Completed                                                      | 5880dcb    | 2026-12-04 |
-| 54    | Failure Lab UI                 | Completed                                                      | PENDING    | 2026-12-04 |
-| 55    | MCP Server                     | Planned                                                        | -          | -          |
+| 54    | Failure Lab UI                 | Completed                                                      | 0acc7f3    | 2026-12-04 |
+| 55    | MCP Server                     | Completed                                                      | PENDING    | 2026-12-04 |
 | 56    | Developer SDK                  | Planned                                                        | -          | -          |
 | 57    | CLI Tool                       | Planned                                                        | -          | -          |
 | 58    | OpenAPI Spec                   | Planned                                                        | -          | -          |

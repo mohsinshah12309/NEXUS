@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "nexus": {
+      "command": "node",
+      "args": ["D:/Projects/NEXUS/apps/mcp-server/dist/index.js"],
+      "env": {
+        "NEXUS_API_BASE_URL": "http://localhost:3001/api/v1",
+        "NEXUS_MCP_API_KEY": "${NEXUS_MCP_API_KEY}"
+      }
+    }
+  }
+}
