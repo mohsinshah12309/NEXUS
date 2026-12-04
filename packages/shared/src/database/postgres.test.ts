@@ -194,6 +194,7 @@ describe('PostgreSQL helper & Drizzle schema', () => {
         'onlineEvaluations',
         'onlineDriftConfigs',
         'agentReleases',
+        'canaryDeployments',
       ]);
     });
   });

@@ -13,6 +13,9 @@ import {
   AgentResponse,
   AgentVersionDiffResponse,
   AuthTokenResponse,
+  CanaryDeploymentResponse,
+  CanaryEvaluationResponse,
+  CanaryRouteResponse,
   OrganizationInviteCreatedResponse,
   PaginatedAgentsResponse,
   RollbackAgentResponse,
@@ -438,6 +441,68 @@ describe.runIf(hasLivePostgres)(
       expect(rollbackPayload.newExecutionContext.regeneratedIdempotencyKeys.length).toBeGreaterThan(
         0
       );
+
+      // Phase 48: Live Canary Deployment creation, traffic routing & auto-rollback
+      const canaryStartRes = await fetch(`${baseUrl}/agents/${relAgent.id}/canary`, {
+        method: 'POST',
+        headers: adminAHeaders,
+        body: JSON.stringify({
+          baselineVersionNumber: 2,
+          canaryVersionNumber: 3,
+          percentage: 25,
+          durationMinutes: 60,
+          successCriteria: {
+            maxErrorRatePct: 10,
+            maxLatencyDeltaMs: 300,
+            maxCostDeltaUsd: 0.05,
+            minSamples: 5,
+          },
+        }),
+      });
+      expect(canaryStartRes.status).toBe(201);
+      const startedCanary = CanaryDeploymentResponse.parse(await canaryStartRes.json());
+      expect(startedCanary.status).toBe('active');
+
+      const routeRes = await fetch(`${baseUrl}/agents/${relAgent.id}/canary/route`, {
+        method: 'POST',
+        headers: devHeaders,
+        body: JSON.stringify({ incidentKey: 'live-canary-inc-01' }),
+      });
+      expect(routeRes.status).toBe(200);
+      const routed = CanaryRouteResponse.parse(await routeRes.json());
+      expect(routed.canaryId).toBe(startedCanary.id);
+
+      await fetch(`${baseUrl}/agents/${relAgent.id}/canary/record-sample`, {
+        method: 'POST',
+        headers: adminAHeaders,
+        body: JSON.stringify({ cohort: 'canary', isError: false, latencyMs: 110, costUsd: 0.002 }),
+      });
+      await fetch(`${baseUrl}/agents/${relAgent.id}/canary/record-sample`, {
+        method: 'POST',
+        headers: adminAHeaders,
+        body: JSON.stringify({ cohort: 'canary', isError: true, latencyMs: 120, costUsd: 0.002 }),
+      });
+      const rollbackEvalRes = await fetch(
+        `${baseUrl}/agents/${relAgent.id}/canary/record-sample`,
+        {
+          method: 'POST',
+          headers: adminAHeaders,
+          body: JSON.stringify({ cohort: 'canary', isError: true, latencyMs: 130, costUsd: 0.002 }),
+        }
+      );
+      expect(rollbackEvalRes.status).toBe(200);
+      const rollbackEval = CanaryEvaluationResponse.parse(await rollbackEvalRes.json());
+      expect(rollbackEval.action).toBe('auto_rollback');
+      expect(rollbackEval.canary.status).toBe('rolled_back');
+
+      const canaryHistoryRes = await fetch(`${baseUrl}/agents/${relAgent.id}/canary/history`, {
+        headers: devHeaders,
+      });
+      expect(canaryHistoryRes.status).toBe(200);
+      const canaryHistoryBody = (await canaryHistoryRes.json()) as {
+        readonly items: unknown[];
+      };
+      expect(canaryHistoryBody.items).toHaveLength(1);
 
       // 9. DELETE /agents/:id soft-deletes (sets deletedAt) and excludes from GET
       const deleteRes = await fetch(`${baseUrl}/agents/${agent2.id}`, {

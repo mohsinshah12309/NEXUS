@@ -25,6 +25,9 @@ import type {
   AgentStatus,
   ApprovalContextPayload,
   ApprovalStatus,
+  CanaryCohortMetrics,
+  CanaryStatus,
+  CanarySuccessCriteria,
   CostModelProvider,
   DlqResolutionStatus,
   EvaluationResult,
@@ -960,6 +963,40 @@ export const agentReleases = pgTable(
   })
 );
 
+export const canaryDeployments = pgTable(
+  'canary_deployments',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    agentId: uuid('agent_id')
+      .notNull()
+      .references(() => agents.id, { onDelete: 'cascade' }),
+    baselineVersionNumber: integer('baseline_version_number').notNull(),
+    canaryVersionNumber: integer('canary_version_number').notNull(),
+    percentage: integer('percentage').notNull().default(10),
+    durationMinutes: integer('duration_minutes').notNull().default(60),
+    successCriteria: jsonb('success_criteria').$type<CanarySuccessCriteria>().notNull(),
+    baselineMetrics: jsonb('baseline_metrics').$type<CanaryCohortMetrics>().notNull(),
+    canaryMetrics: jsonb('canary_metrics').$type<CanaryCohortMetrics>().notNull(),
+    status: text('status').$type<CanaryStatus>().notNull().default('active'),
+    decisionReason: text('decision_reason'),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+    endedAt: timestamp('ended_at', { withTimezone: true }),
+    createdBy: uuid('created_by').notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    canaryOrgAgentStatusIdx: index('idx_pg_canary_deployments_org_agent_status').on(
+      table.organizationId,
+      table.agentId,
+      table.status,
+      table.startedAt
+    ),
+  })
+);
+
 export const relationalSchema = {
   organizations,
   users,
@@ -992,6 +1029,7 @@ export const relationalSchema = {
   onlineEvaluations,
   onlineDriftConfigs,
   agentReleases,
+  canaryDeployments,
 } as const;
 
 export type OrganizationRow = typeof organizations.$inferSelect;
@@ -1086,3 +1124,6 @@ export type NewOnlineDriftConfigRow = typeof onlineDriftConfigs.$inferInsert;
 
 export type AgentReleaseRow = typeof agentReleases.$inferSelect;
 export type NewAgentReleaseRow = typeof agentReleases.$inferInsert;
+
+export type CanaryDeploymentRow = typeof canaryDeployments.$inferSelect;
+export type NewCanaryDeploymentRow = typeof canaryDeployments.$inferInsert;

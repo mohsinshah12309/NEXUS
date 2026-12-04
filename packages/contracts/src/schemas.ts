@@ -1808,6 +1808,86 @@ export const OnlineDriftReportResponse = z.object({
   trends: z.array(DriftTrendPointSchema),
 });
 
+// ── Canary Deployment Schemas (Phase 48) ──
+export const CANARY_STATUS_VALUES = ['active', 'promoted', 'rolled_back', 'cancelled'] as const;
+
+export const CanarySuccessCriteriaSchema = z.object({
+  maxErrorRatePct: z.number().min(0).max(100).default(5),
+  maxLatencyDeltaMs: z.number().min(0).max(60000).default(500),
+  maxCostDeltaUsd: z.number().min(0).max(100).default(0.05),
+  minSamples: z.number().int().min(1).max(10000).default(10),
+});
+
+export const StartCanaryDeploymentRequest = z.object({
+  baselineVersionNumber: z.number().int().positive().optional(),
+  canaryVersionNumber: z.number().int().positive(),
+  percentage: z.number().int().min(1).max(100).default(10),
+  durationMinutes: z.number().int().min(1).max(1440).default(60),
+  successCriteria: CanarySuccessCriteriaSchema.default({
+    maxErrorRatePct: 5,
+    maxLatencyDeltaMs: 500,
+    maxCostDeltaUsd: 0.05,
+    minSamples: 10,
+  }),
+});
+
+export const RouteCanaryRequest = z.object({
+  incidentKey: NonEmptyString.max(200),
+});
+
+export const RecordCanarySampleRequest = z.object({
+  cohort: z.enum(['baseline', 'canary']),
+  isError: z.boolean().default(false),
+  latencyMs: z.number().nonnegative().max(600000),
+  costUsd: z.number().nonnegative().max(1000).default(0),
+});
+
+export const CanaryCohortMetricsSchema = z.object({
+  sampleCount: z.number().int().nonnegative(),
+  errorCount: z.number().int().nonnegative(),
+  errorRatePct: z.number().min(0).max(100),
+  avgLatencyMs: z.number().nonnegative(),
+  avgCostUsd: z.number().nonnegative(),
+});
+
+export const CanaryDeploymentResponse = z.object({
+  id: UUIDSchema,
+  organizationId: UUIDSchema,
+  agentId: UUIDSchema,
+  baselineVersionNumber: z.number().int().positive(),
+  canaryVersionNumber: z.number().int().positive(),
+  percentage: z.number().int().min(1).max(100),
+  durationMinutes: z.number().int().positive(),
+  successCriteria: CanarySuccessCriteriaSchema,
+  baselineMetrics: CanaryCohortMetricsSchema,
+  canaryMetrics: CanaryCohortMetricsSchema,
+  status: z.enum(CANARY_STATUS_VALUES),
+  decisionReason: z.string().nullable(),
+  startedAt: z.string().datetime(),
+  endedAt: z.string().datetime().nullable(),
+  createdBy: UUIDSchema,
+  updatedAt: z.string().datetime(),
+});
+
+export const CanaryRouteResponse = z.object({
+  agentId: UUIDSchema,
+  routingKey: NonEmptyString,
+  cohort: z.enum(['baseline', 'canary']),
+  selectedVersionNumber: z.number().int().positive(),
+  canaryId: UUIDSchema.nullable(),
+  canaryPercentage: z.number().int().min(0).max(100),
+});
+
+export const CanaryEvaluationResponse = z.object({
+  action: z.enum(['continue', 'auto_promote', 'auto_rollback']),
+  reasons: z.array(z.string()),
+  elapsedMinutes: z.number().nonnegative(),
+  errorRateBreached: z.boolean(),
+  latencyBreached: z.boolean(),
+  costBreached: z.boolean(),
+  canary: CanaryDeploymentResponse,
+});
+
 // ── Exported Types ──
 export type ZodValidationIssueDTO = z.infer<typeof ZodValidationIssueSchema>;
 export type ApiErrorResponseDTO = z.infer<typeof ApiErrorResponseSchema>;
@@ -1973,3 +2053,10 @@ export type OfflineEvaluationReportResponseDTO = z.infer<typeof OfflineEvaluatio
 export type ConfigureDriftMonitorRequestDTO = z.infer<typeof ConfigureDriftMonitorRequest>;
 export type EvaluateOnlineExecutionRequestDTO = z.infer<typeof EvaluateOnlineExecutionRequest>;
 export type OnlineDriftReportResponseDTO = z.infer<typeof OnlineDriftReportResponse>;
+export type CanarySuccessCriteriaDTO = z.infer<typeof CanarySuccessCriteriaSchema>;
+export type StartCanaryDeploymentRequestDTO = z.infer<typeof StartCanaryDeploymentRequest>;
+export type RouteCanaryRequestDTO = z.infer<typeof RouteCanaryRequest>;
+export type RecordCanarySampleRequestDTO = z.infer<typeof RecordCanarySampleRequest>;
+export type CanaryDeploymentResponseDTO = z.infer<typeof CanaryDeploymentResponse>;
+export type CanaryRouteResponseDTO = z.infer<typeof CanaryRouteResponse>;
+export type CanaryEvaluationResponseDTO = z.infer<typeof CanaryEvaluationResponse>;

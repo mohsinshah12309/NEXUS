@@ -10,4 +10,5 @@ export * from './idempotency';
 export * from './policy';
 export * from './evaluation';
 export * from './cost';
+export * from './canary';
 export * from './json-schema';

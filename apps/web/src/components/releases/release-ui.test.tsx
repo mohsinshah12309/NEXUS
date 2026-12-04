@@ -116,6 +116,78 @@ describe('Phase 45 Readiness Scorecard UI unit tests', () => {
     expect(withVersions).toContain('Immutable Versions &amp; Instant Rollback');
     expect(withVersions).toContain('POST /agents/agent-ver-ui/rollback/ver-1');
 
+    const withCanary = renderToStaticMarkup(
+      <ReadinessScorecardPanel
+        scorecard={{
+          agentId: 'agent-canary-ui',
+          agentName: 'Canary Agent',
+          status: 'production_ready',
+          readinessScore: 95,
+          minimumScoreThreshold: 80,
+          highRiskBlocked: false,
+          categoryScores: { tests: 30, eval: 25, security: 20, ops: 20 },
+          checklist: [],
+          blockers: [],
+        }}
+        activeCanary={{
+          id: 'canary-1',
+          baselineVersionNumber: 2,
+          canaryVersionNumber: 3,
+          percentage: 10,
+          durationMinutes: 60,
+          status: 'active',
+          decisionReason: null,
+          baselineMetrics: {
+            sampleCount: 100,
+            errorCount: 1,
+            errorRatePct: 1,
+            avgLatencyMs: 210,
+            avgCostUsd: 0.004,
+          },
+          canaryMetrics: {
+            sampleCount: 12,
+            errorCount: 0,
+            errorRatePct: 0,
+            avgLatencyMs: 185,
+            avgCostUsd: 0.0035,
+          },
+          startedAt: '2026-12-04T22:00:00.000Z',
+          endedAt: null,
+        }}
+        canaryHistory={[
+          {
+            id: 'canary-prev',
+            baselineVersionNumber: 1,
+            canaryVersionNumber: 2,
+            percentage: 100,
+            durationMinutes: 60,
+            status: 'promoted',
+            decisionReason: 'Healthy canary samples across full window',
+            baselineMetrics: {
+              sampleCount: 50,
+              errorCount: 1,
+              errorRatePct: 2,
+              avgLatencyMs: 220,
+              avgCostUsd: 0.004,
+            },
+            canaryMetrics: {
+              sampleCount: 25,
+              errorCount: 0,
+              errorRatePct: 0,
+              avgLatencyMs: 190,
+              avgCostUsd: 0.003,
+            },
+            startedAt: '2026-12-04T20:00:00.000Z',
+            endedAt: '2026-12-04T21:00:00.000Z',
+          },
+        ]}
+      />
+    );
+    expect(withCanary).toContain('Live Canary Rollout');
+    expect(withCanary).toContain('Canary (v3)');
+    expect(withCanary).toContain('Canary History');
+    expect(withCanary).toContain('Healthy canary samples across full window');
+
     const empty = renderToStaticMarkup(<ReleasesPage />);
     expect(empty).toContain('Incident Investigation Agent (0/100)');
   });

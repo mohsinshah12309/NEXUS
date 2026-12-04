@@ -59,3 +59,25 @@ export interface UiAgentVersionItem {
   readonly passRate?: number | undefined;
   readonly createdAt: string;
 }
+
+export interface UiCanaryCohortMetrics {
+  readonly sampleCount: number;
+  readonly errorCount: number;
+  readonly errorRatePct: number;
+  readonly avgLatencyMs: number;
+  readonly avgCostUsd: number;
+}
+
+export interface UiCanaryDeploymentItem {
+  readonly id: string;
+  readonly baselineVersionNumber: number;
+  readonly canaryVersionNumber: number;
+  readonly percentage: number;
+  readonly durationMinutes: number;
+  readonly status: 'active' | 'promoted' | 'rolled_back' | 'cancelled';
+  readonly decisionReason: string | null;
+  readonly baselineMetrics: UiCanaryCohortMetrics;
+  readonly canaryMetrics: UiCanaryCohortMetrics;
+  readonly startedAt: string;
+  readonly endedAt: string | null;
+}
