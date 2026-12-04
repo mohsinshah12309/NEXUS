@@ -91,4 +91,30 @@ describe('Phase 5 Docker Compose & local infrastructure config', () => {
     expect(startScript).toContain('docker compose');
     expect(startScript).toContain('.env.local.example');
   });
+
+  it('should define otel-collector and signoz services under observability profile with config', () => {
+    const raw = fs.readFileSync(path.join(rootDir, 'docker-compose.yml'), 'utf-8');
+    const parsed = loadYaml(raw) as ComposeFile;
+
+    const collector = parsed.services['otel-collector'];
+    expect(collector).toBeDefined();
+    expect(collector?.profiles).toContain('observability');
+    expect(collector?.ports?.some((p) => p.endsWith(':4317'))).toBe(true);
+    expect(collector?.ports?.some((p) => p.endsWith(':4318'))).toBe(true);
+    expect(collector?.healthcheck?.test).toBeDefined();
+
+    const signoz = parsed.services['signoz'];
+    expect(signoz).toBeDefined();
+    expect(signoz?.profiles).toContain('observability');
+    expect(signoz?.ports?.some((p) => p.endsWith(':3301'))).toBe(true);
+    expect(signoz?.depends_on?.['otel-collector']?.condition).toBe('service_healthy');
+
+    const collectorConfig = fs.readFileSync(
+      path.join(rootDir, 'infrastructure/docker/otel/otel-collector-config.yaml'),
+      'utf-8'
+    );
+    expect(collectorConfig).toContain('otlp:');
+    expect(collectorConfig).toContain('0.0.0.0:4318');
+    expect(collectorConfig).toContain('health_check:');
+  });
 });

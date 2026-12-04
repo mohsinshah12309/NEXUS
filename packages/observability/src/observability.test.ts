@@ -14,6 +14,7 @@ import {
   NEXUS_SPAN_NAMES,
   NEXUS_TRACER_NAME,
   Observability,
+  TraceStore,
   extractW3CTraceparentFromHeaders,
   initializeNexusOpenTelemetry,
   injectW3CTraceHeaders,
@@ -154,5 +155,165 @@ describe('Phase 36 OpenTelemetry SDK, Standard Spans, W3C Propagation & OTLP Exp
       const { trace } = await import('@opentelemetry/api');
       trace.disable();
     }
+  });
+});
+
+describe('Phase 37 Distributed Tracing Store, Waterfall, Span Links, Search & Anomaly Detection', () => {
+  it('builds sequential + parallel waterfall, links approval to execution, breaks down duration, flags >2x median slow spans, searches, and exports JSON', () => {
+    const store = new TraceStore();
+    const traceId = 'aaaabbbbccccddddeeeeffff00001111';
+    const baseMs = 1_700_000_000_000;
+
+    store.recordSpan({
+      spanId: 'span-root-wf',
+      traceId,
+      name: 'workflow.start',
+      category: 'orchestration',
+      startTimeMs: baseMs,
+      endTimeMs: baseMs + 100,
+      durationMs: 100,
+      status: 'OK',
+      executionId: 'exec-trace-1',
+      agentId: 'agent-triage',
+      organizationId: 'org-1',
+      attributes: { executionId: 'exec-trace-1' },
+      events: [],
+      links: [],
+    });
+
+    // Two parallel child spans under span-root-wf
+    store.recordSpan({
+      spanId: 'span-tool-logs',
+      traceId,
+      parentSpanId: 'span-root-wf',
+      name: 'tool.call',
+      category: 'tool',
+      startTimeMs: baseMs + 100,
+      endTimeMs: baseMs + 220,
+      durationMs: 120,
+      status: 'OK',
+      executionId: 'exec-trace-1',
+      agentId: 'agent-triage',
+      toolId: 'read-logs',
+      organizationId: 'org-1',
+      attributes: { toolId: 'read-logs' },
+      events: [],
+      links: [],
+    });
+
+    store.recordSpan({
+      spanId: 'span-tool-metrics',
+      traceId,
+      parentSpanId: 'span-root-wf',
+      name: 'tool.call',
+      category: 'tool',
+      startTimeMs: baseMs + 110,
+      endTimeMs: baseMs + 210,
+      durationMs: 100,
+      status: 'OK',
+      executionId: 'exec-trace-1',
+      agentId: 'agent-triage',
+      toolId: 'query-metrics',
+      organizationId: 'org-1',
+      attributes: { toolId: 'query-metrics' },
+      events: [],
+      links: [],
+    });
+
+    // Slow LLM call (> 2x median duration!)
+    store.recordSpan({
+      spanId: 'span-llm-reason',
+      traceId,
+      parentSpanId: 'span-root-wf',
+      name: 'llm.call',
+      category: 'llm',
+      startTimeMs: baseMs + 220,
+      endTimeMs: baseMs + 1020,
+      durationMs: 800,
+      status: 'OK',
+      executionId: 'exec-trace-1',
+      agentId: 'agent-triage',
+      organizationId: 'org-1',
+      attributes: { 'tokens.input': 900, 'tokens.output': 210 },
+      events: [],
+      links: [],
+    });
+
+    // Approval wait span linked back to execution span
+    store.recordSpan({
+      spanId: 'span-approval-wait',
+      traceId,
+      parentSpanId: 'span-root-wf',
+      name: 'approval.wait',
+      category: 'approval',
+      startTimeMs: baseMs + 1020,
+      endTimeMs: baseMs + 1140,
+      durationMs: 120,
+      status: 'OK',
+      executionId: 'exec-trace-1',
+      agentId: 'agent-exec',
+      organizationId: 'org-1',
+      attributes: { riskLevel: 'high' },
+      events: [{ name: 'approve', timestampMs: baseMs + 1140 }],
+      links: [],
+    });
+
+    expect(
+      store.linkApprovalToExecution({
+        approvalTraceId: traceId,
+        approvalSpanId: 'span-approval-wait',
+        executionTraceId: traceId,
+        executionSpanId: 'span-root-wf',
+      })
+    ).toBe(true);
+
+    // Second error trace for search filtering
+    store.recordSpan({
+      spanId: 'span-err-1',
+      traceId: '11112222333344445555666677778888',
+      name: 'tool.call',
+      category: 'tool',
+      startTimeMs: baseMs + 5000,
+      endTimeMs: baseMs + 5090,
+      durationMs: 90,
+      status: 'ERROR',
+      errorMessage: 'Database connection pool exhausted',
+      executionId: 'exec-trace-err',
+      agentId: 'agent-db',
+      organizationId: 'org-1',
+      attributes: {},
+      events: [],
+      links: [],
+    });
+
+    const report = store.getTraceReport('exec-trace-1', { organizationId: 'org-1' });
+    expect(report).toBeDefined();
+    // Durations sorted: [100, 100, 120, 120, 800] -> median = 120ms -> >240ms flagged
+    expect(report?.medianSpanDurationMs).toBe(120);
+    expect(report?.anomalyCount).toBe(1);
+    expect(report?.spans.find((s) => s.spanId === 'span-llm-reason')?.isSlowAnomaly).toBe(true);
+    expect(report?.spans.find((s) => s.spanId === 'span-tool-logs')?.isParallel).toBe(true);
+    expect(report?.spans.find((s) => s.spanId === 'span-tool-metrics')?.isParallel).toBe(true);
+    expect(report?.breakdown).toEqual({
+      llmMs: 800,
+      toolMs: 220,
+      approvalWaitMs: 120,
+      orchestrationMs: 100,
+      totalMs: 1240,
+      llmPct: 64.52,
+      toolPct: 17.74,
+      approvalWaitPct: 9.68,
+      orchestrationPct: 8.06,
+    });
+    expect(report?.spanLinks).toHaveLength(1);
+    expect(report?.spanLinks[0]?.relationship).toBe('approval_to_execution');
+
+    expect(store.searchTraces({ executionId: 'exec-trace-1' })).toHaveLength(1);
+    expect(store.searchTraces({ agentId: 'agent-triage' })).toHaveLength(1);
+    expect(store.searchTraces({ error: 'connection pool' })).toHaveLength(1);
+
+    const exported = store.exportTraceJson('exec-trace-1');
+    expect(exported?.format).toBe('nexus-otel-trace-v1');
+    expect(exported?.resourceSpans[0]?.scopeSpans[0]?.spans).toHaveLength(5);
   });
 });

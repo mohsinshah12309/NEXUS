@@ -19,8 +19,17 @@ import type {
 } from '@nexus/shared';
 
 import { NEXUS_TRACER_NAME } from './telemetry';
+import {
+  type RecordedSpanEvent,
+  type RecordedSpanRecord,
+  type SpanLinkRecord,
+  type TraceStore,
+  classifySpanCategory,
+  getGlobalTraceStore,
+} from './trace-store';
 
 export * from './telemetry';
+export * from './trace-store';
 
 export const NEXUS_SPAN_NAMES = [
   'workflow.start',
@@ -212,11 +221,21 @@ export interface ActiveNexusSpanHandle {
   readonly traceparent: string;
   addEvent(event: NexusSpanEvent | string, attributes?: SpanAttributes): void;
   setAttributes(attributes: SpanAttributes): void;
+  addLink(link: SpanLinkRecord): void;
 }
 
 export class Observability {
   private readonly tracer = trace.getTracer(NEXUS_TRACER_NAME);
   private readonly contextStorage = new AsyncLocalStorage<TraceSpanContext>();
+  private readonly traceStore: TraceStore;
+
+  constructor(options: { readonly traceStore?: TraceStore | undefined } = {}) {
+    this.traceStore = options.traceStore ?? getGlobalTraceStore();
+  }
+
+  getTraceStore(): TraceStore {
+    return this.traceStore;
+  }
 
   getTracerName(): string {
     return NEXUS_TRACER_NAME;
@@ -247,15 +266,54 @@ export class Observability {
     otelSpan.setStatus({ code: SpanStatusCode.OK });
     otelSpan.end();
 
-    const fallbackId = crypto.randomUUID();
-    return {
-      id: spanContext.spanId.length > 0 ? spanContext.spanId : fallbackId,
-      traceId: spanContext.traceId.length > 0 ? spanContext.traceId : fallbackId,
+    const fallbackTraceId = crypto.randomBytes(16).toString('hex');
+    const fallbackSpanId = fallbackTraceId.slice(0, 16);
+    const resolvedSpanId =
+      spanContext.spanId.length > 0 && !/^0+$/.test(spanContext.spanId)
+        ? spanContext.spanId
+        : fallbackSpanId;
+    const resolvedTraceId =
+      parseTraceparentHeader(mergedContext?.traceparent)?.traceId ??
+      (spanContext.traceId.length > 0 && !/^0+$/.test(spanContext.traceId)
+        ? spanContext.traceId
+        : fallbackTraceId);
+    const now = Date.now();
+    const record: TraceSpan = {
+      id: resolvedSpanId,
+      traceId: resolvedTraceId,
       name,
       durationMs,
       context: mergedContext,
       attributes,
     };
+
+    const recorded: RecordedSpanRecord = {
+      spanId: resolvedSpanId,
+      traceId: resolvedTraceId,
+      ...(parseTraceparentHeader(mergedContext?.traceparent)?.spanId !== undefined
+        ? { parentSpanId: parseTraceparentHeader(mergedContext?.traceparent)?.spanId }
+        : {}),
+      name,
+      category: classifySpanCategory(name),
+      startTimeMs: now,
+      endTimeMs: now + Math.max(0, durationMs),
+      durationMs: Math.max(0, durationMs),
+      status: 'OK',
+      ...(mergedContext?.executionId !== undefined
+        ? { executionId: mergedContext.executionId }
+        : {}),
+      ...(mergedContext?.agentId !== undefined ? { agentId: mergedContext.agentId } : {}),
+      ...(mergedContext?.toolId !== undefined ? { toolId: mergedContext.toolId } : {}),
+      ...(mergedContext?.organizationId !== undefined
+        ? { organizationId: mergedContext.organizationId }
+        : {}),
+      attributes,
+      events: [],
+      links: [],
+    };
+    this.traceStore.recordSpan(recorded);
+
+    return record;
   }
 
   async withAgentContext<TResult>(
@@ -344,8 +402,9 @@ export class Observability {
       return otelContext.with(activeOtelCtx, async () => {
         const rawCtx = otelSpan.spanContext();
         const fallbackId = crypto.randomBytes(16).toString('hex');
+        const parsedParent = parseTraceparentHeader(incomingTraceparent);
         const resolvedTraceId =
-          parseTraceparentHeader(incomingTraceparent)?.traceId ??
+          parsedParent?.traceId ??
           (rawCtx.traceId.length === 32 && !/^0+$/.test(rawCtx.traceId)
             ? rawCtx.traceId
             : fallbackId);
@@ -354,6 +413,9 @@ export class Observability {
             ? rawCtx.spanId
             : fallbackId.slice(0, 16);
         const traceparent = formatTraceparent(resolvedTraceId, resolvedSpanId);
+        const recordedEvents: RecordedSpanEvent[] = [];
+        const recordedLinks: SpanLinkRecord[] = [];
+        const dynamicAttributes: Record<string, string | number | boolean> = { ...attributes };
 
         const handle: ActiveNexusSpanHandle = {
           spanId: resolvedSpanId,
@@ -361,17 +423,48 @@ export class Observability {
           traceparent,
           addEvent: (event, eventAttrs): void => {
             otelSpan.addEvent(event, eventAttrs);
+            recordedEvents.push({
+              name: event,
+              timestampMs: Date.now(),
+              ...(eventAttrs !== undefined ? { attributes: eventAttrs } : {}),
+            });
           },
           setAttributes: (extraAttrs): void => {
             otelSpan.setAttributes(extraAttrs);
+            Object.assign(dynamicAttributes, extraAttrs);
+          },
+          addLink: (link): void => {
+            recordedLinks.push(link);
           },
         };
 
         try {
           const result = await fn(handle);
-          const durationMs = Date.now() - startedAt;
+          const endedAt = Date.now();
+          const durationMs = Math.max(0, endedAt - startedAt);
           otelSpan.setStatus({ code: SpanStatusCode.OK });
           otelSpan.end();
+
+          this.traceStore.recordSpan({
+            spanId: resolvedSpanId,
+            traceId: resolvedTraceId,
+            ...(parsedParent?.spanId !== undefined ? { parentSpanId: parsedParent.spanId } : {}),
+            name,
+            category: classifySpanCategory(name),
+            startTimeMs: startedAt,
+            endTimeMs: endedAt,
+            durationMs,
+            status: 'OK',
+            ...(merged.executionId !== undefined ? { executionId: merged.executionId } : {}),
+            ...(merged.agentId !== undefined ? { agentId: merged.agentId } : {}),
+            ...(merged.toolId !== undefined ? { toolId: merged.toolId } : {}),
+            ...(merged.organizationId !== undefined
+              ? { organizationId: merged.organizationId }
+              : {}),
+            attributes: dynamicAttributes,
+            events: recordedEvents,
+            links: recordedLinks,
+          });
 
           return {
             result,
@@ -381,12 +474,35 @@ export class Observability {
               name,
               durationMs,
               context: merged,
-              attributes,
+              attributes: dynamicAttributes,
               traceparent,
             },
           };
         } catch (error: unknown) {
+          const endedAt = Date.now();
+          const durationMs = Math.max(0, endedAt - startedAt);
           const message = error instanceof Error ? error.message : String(error);
+          this.traceStore.recordSpan({
+            spanId: resolvedSpanId,
+            traceId: resolvedTraceId,
+            ...(parsedParent?.spanId !== undefined ? { parentSpanId: parsedParent.spanId } : {}),
+            name,
+            category: classifySpanCategory(name),
+            startTimeMs: startedAt,
+            endTimeMs: endedAt,
+            durationMs,
+            status: 'ERROR',
+            errorMessage: message,
+            ...(merged.executionId !== undefined ? { executionId: merged.executionId } : {}),
+            ...(merged.agentId !== undefined ? { agentId: merged.agentId } : {}),
+            ...(merged.toolId !== undefined ? { toolId: merged.toolId } : {}),
+            ...(merged.organizationId !== undefined
+              ? { organizationId: merged.organizationId }
+              : {}),
+            attributes: dynamicAttributes,
+            events: recordedEvents,
+            links: recordedLinks,
+          });
           otelSpan.recordException(error instanceof Error ? error : new Error(message));
           otelSpan.setStatus({ code: SpanStatusCode.ERROR, message });
           otelSpan.end();

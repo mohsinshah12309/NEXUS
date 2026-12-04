@@ -124,6 +124,50 @@ services:
     networks:
       - nexus-network
 
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.114.0
+    container_name: nexus-otel-collector
+    restart: unless-stopped
+    profiles:
+      - observability
+    command: ['--config=/etc/otelcol-contrib/config.yaml']
+    ports:
+      - '${OTEL_GRPC_PORT:-4317}:4317'
+      - '${OTEL_HTTP_PORT:-4318}:4318'
+      - '${OTEL_HEALTH_PORT:-13133}:13133'
+    volumes:
+      - ./infrastructure/docker/otel/otel-collector-config.yaml:/etc/otelcol-contrib/config.yaml:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:13133/ >/dev/null 2>&1 || exit 1']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - nexus-network
+
+  signoz:
+    image: signoz/signoz:v0.55.0
+    container_name: nexus-signoz
+    restart: unless-stopped
+    profiles:
+      - observability
+    depends_on:
+      otel-collector:
+        condition: service_healthy
+    environment:
+      SIGNOZ_OTLP_ENDPOINT: http://otel-collector:4318
+    ports:
+      - '${SIGNOZ_PORT:-3301}:3301'
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3301/api/v1/health >/dev/null 2>&1 || exit 1']
+      interval: 20s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+    networks:
+      - nexus-network
+
 volumes:
   postgres_data:
   redis_data:
