@@ -14,6 +14,7 @@ import {
   HttpStatus,
   Post,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
 
@@ -42,6 +43,7 @@ import { ActorAuthGuard } from '../agents/guards/actor-auth.guard';
 import { AuditService } from '../audit/audit.service';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { IdempotentRoute, IdempotencyInterceptor } from '../idempotency/idempotency.interceptor';
 import { TemporalService } from '../temporal/temporal.service';
 import { RequirePermission } from '../users/decorators/require-permission.decorator';
 import { PermissionsGuard } from '../users/guards/permissions.guard';
@@ -87,6 +89,8 @@ export class ExecutionsController {
   @HttpCode(HttpStatus.CREATED)
   @UseGuards(ActorAuthGuard, PermissionsGuard)
   @RequirePermission('executions:write')
+  @UseInterceptors(IdempotencyInterceptor)
+  @IdempotentRoute({ required: false })
   @ApiOperation({
     summary:
       'Create an execution using user permissions or a scoped agent credential with executions:write',

@@ -13,6 +13,7 @@ import {
   Post,
   Req,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
 
@@ -37,6 +38,7 @@ import { CurrentAgent } from '../agents/decorators/current-agent.decorator';
 import { ActorAuthGuard } from '../agents/guards/actor-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { IdempotentRoute, IdempotencyInterceptor } from '../idempotency/idempotency.interceptor';
 import { RequirePermission } from '../users/decorators/require-permission.decorator';
 import { PermissionsGuard } from '../users/guards/permissions.guard';
 
@@ -61,6 +63,8 @@ export class ApprovalsController {
   @HttpCode(HttpStatus.CREATED)
   @UseGuards(ActorAuthGuard, PermissionsGuard)
   @RequirePermission('executions:write')
+  @UseInterceptors(IdempotencyInterceptor)
+  @IdempotentRoute({ required: false })
   @ApiOperation({ summary: 'Create a human approval request with 1-hour expiry and context' })
   async createApproval(
     @CurrentUser() user: AuthenticatedUser | undefined,

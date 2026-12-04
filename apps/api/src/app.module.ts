@@ -14,6 +14,7 @@ import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { EvaluationsModule } from './modules/evaluations/evaluations.module';
 import { ExecutionsModule } from './modules/executions/executions.module';
+import { IdempotencyModule } from './modules/idempotency/idempotency.module';
 import { IncidentsModule } from './modules/incidents/incidents.module';
 import { OrganizationsModule } from './modules/organizations/organizations.module';
 import { PoliciesModule } from './modules/policies/policies.module';
@@ -32,6 +33,7 @@ import { WorkflowsModule } from './modules/workflows/workflows.module';
     ToolsModule,
     WorkflowsModule,
     TemporalModule,
+    IdempotencyModule,
     ExecutionsModule,
     IncidentsModule,
     ApprovalsModule,
