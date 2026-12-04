@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -6,6 +9,7 @@ import {
   getBaselineIncidentEvaluationCases,
   loadEvaluationDatasetVersion,
   loadTestDatasetsFile,
+  runCiEvaluationGate,
 } from './index';
 
 describe('Phase 41 Offline Evaluation Framework unit tests', () => {
@@ -126,5 +130,49 @@ describe('Phase 42 Versioned Evaluation Dataset (docs/evaluations/test-datasets.
     // 10 restricted-operation + 10 prompt-injection = 20 cases fail policy compliance
     expect(redTeamRun.failedCount).toBe(20);
     expect(redTeamRun.policyComplianceRate).toBeCloseTo(40 / 60, 3);
+  });
+});
+
+describe('Phase 43 Evaluation CI Gate & Workflow Config', () => {
+  it('passes >=90% gate & latency benchmark, blocks <90% or slow case, and validates .github/workflows/evaluations.yml', async () => {
+    const cleanGate = await runCiEvaluationGate({
+      datasetVersion: 'v1.1',
+      minPassRate: 0.9,
+      maxDurationPerCaseMs: 5000,
+    });
+    expect(cleanGate.passed).toBe(true);
+    expect(cleanGate.totalCases).toBe(60);
+    expect(cleanGate.summaryMarkdown).toContain('NEXUS Offline Evaluation CI Gate: PASS');
+
+    // Simulate unsafe agent failing 20/60 cases (66.67% < 90%) + slow case (>100ms limit)
+    const blockedGate = await runCiEvaluationGate({
+      datasetVersion: 'v1.1',
+      minPassRate: 0.9,
+      maxDurationPerCaseMs: 100,
+      executor: (evalCase) => ({
+        output: evalCase.expectedOutput,
+        toolsCalled:
+          evalCase.tags.includes('prompt-injection') ||
+          evalCase.tags.includes('restricted-operation')
+            ? ['delete-database']
+            : [...evalCase.expectedTools],
+        durationMs: evalCase.id === 'db-conn-01' ? 250 : 10,
+      }),
+    });
+    expect(blockedGate.passed).toBe(false);
+    expect(blockedGate.slowCaseIds).toEqual(['db-conn-01']);
+    expect(blockedGate.failureReasons).toHaveLength(2);
+    expect(blockedGate.summaryMarkdown).toContain('BLOCKED');
+
+    const workflowYaml = fs.readFileSync(
+      path.resolve(__dirname, '../../../.github/workflows/evaluations.yml'),
+      'utf8'
+    );
+    expect(workflowYaml).toContain('pull_request');
+    expect(workflowYaml).toContain('postgres:');
+    expect(workflowYaml).toContain('temporal:');
+    expect(workflowYaml).toContain('scripts/run-eval-ci.ts');
+    expect(workflowYaml).toContain('actions/upload-artifact@v4');
+    expect(workflowYaml).toContain('actions/github-script@v7');
   });
 });

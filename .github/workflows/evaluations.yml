@@ -1,0 +1,106 @@
+name: Evaluation CI Gate
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  evaluations:
+    name: Run Offline Incident Evaluation Gate (>=90%)
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: nexus_relational
+        ports:
+          - '5432:5432'
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      temporal:
+        image: temporalio/auto-setup:1.25.2
+        env:
+          DB: postgres12
+          DB_PORT: 5432
+          POSTGRES_USER: postgres
+          POSTGRES_PWD: postgres
+          POSTGRES_SEEDS: postgres
+          DBNAME: nexus_temporal
+          VISIBILITY_DBNAME: nexus_temporal_visibility
+        ports:
+          - '7233:7233'
+        options: >-
+          --health-cmd "temporal operator cluster health --address 127.0.0.1:7233"
+          --health-interval 15s
+          --health-timeout 10s
+          --health-retries 10
+
+    env:
+      EVAL_MIN_PASS_RATE: '0.90'
+      EVAL_MAX_CASE_DURATION_MS: '5000'
+      EVAL_DATASET_VERSION: 'v1.1'
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/nexus_relational
+      TEMPORAL_ADDRESS: 127.0.0.1:7233
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build packages
+        run: npm run build
+
+      - name: Run offline evaluation suite (>=90% pass gate & latency benchmark)
+        id: eval-gate
+        run: npx tsx scripts/run-eval-ci.ts
+
+      - name: Write job step summary
+        if: always()
+        run: |
+          if [ -f build/evaluations/eval-summary.md ]; then
+            cat build/evaluations/eval-summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload evaluation artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexus-evaluation-report
+          path: build/evaluations/
+
+      - name: Comment evaluation summary on pull request
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('node:fs');
+            const summaryPath = 'build/evaluations/eval-summary.md';
+            if (!fs.existsSync(summaryPath)) return;
+            const body = fs.readFileSync(summaryPath, 'utf8');
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body,
+            });

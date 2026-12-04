@@ -1108,8 +1108,8 @@ NEXUS/
 | 39    | Cost Estimation                | Completed                                                      | 49c2998    | 2026-12-04 |
 | 40    | Budget Enforcement             | Completed                                                      | ddda5cf    | 2026-12-04 |
 | 41    | Offline Evaluation Framework   | Completed                                                      | 2581ee4    | 2026-12-04 |
-| 42    | Evaluation Test Cases          | Completed                                                      | -          | 2026-12-04 |
-| 43    | Evaluation CI Integration      | Planned                                                        | -          | -          |
+| 42    | Evaluation Test Cases          | Completed                                                      | b3e6ea4    | 2026-12-04 |
+| 43    | Evaluation CI Integration      | Completed                                                      | -          | 2026-12-04 |
 | 44    | Online Evaluation              | Planned                                                        | -          | -          |
 | 45    | Production Readiness Scorecard | Planned                                                        | -          | -          |
 | 46    | Release Management             | Planned                                                        | -          | -          |
