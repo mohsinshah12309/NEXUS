@@ -7,9 +7,10 @@ import fs from 'node:fs/promises';
 import { createRequire } from 'node:module';
 
 import { Command } from 'commander';
+
 import type { CreateWorkflowRequestDTO } from '@nexus/contracts';
-import type { ChaosScenario } from '@nexus/shared';
 import { NexusClient } from '@nexus/sdk';
+import type { ChaosScenario } from '@nexus/shared';
 
 import {
   type NexusCliConfig,

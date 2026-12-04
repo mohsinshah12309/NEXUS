@@ -4,8 +4,9 @@
  */
 
 import { Injectable } from '@nestjs/common';
-import { type ChaosEnvironment, type ChaosScenario, chaosExperiments } from '@nexus/shared';
 import { desc } from 'drizzle-orm';
+
+import { type ChaosEnvironment, type ChaosScenario, chaosExperiments } from '@nexus/shared';
 
 import { DatabaseService } from '../../database/database.service';
 import { TenantScopedPgRepository } from '../../database/tenant-scoped.repository';

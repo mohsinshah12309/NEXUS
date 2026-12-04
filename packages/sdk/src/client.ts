@@ -115,7 +115,60 @@ export class NexusClient {
     this.retryDelayMs = Math.max(0, config.retryDelayMs ?? 50);
     this.fetchImpl = config.fetchImpl ?? fetch;
 
-    const self = this;
+    const listCursor = async (
+      params: {
+        readonly cursor?: string | undefined;
+        readonly limit?: number | undefined;
+        readonly status?: string | undefined;
+      } = {}
+    ): Promise<CursorPage<Record<string, unknown>>> => {
+      const qs = new URLSearchParams();
+      qs.set('limit', String(params.limit ?? 20));
+      if (params.cursor !== undefined) qs.set('cursor', params.cursor);
+      if (params.status !== undefined) qs.set('status', params.status);
+      const res = await this.request<{
+        readonly items?: readonly Record<string, unknown>[] | undefined;
+        readonly nextCursor?: string | null | undefined;
+        readonly hasMore?: boolean | undefined;
+        readonly pagination?:
+          | { readonly hasNext?: boolean | undefined; readonly page?: number | undefined }
+          | undefined;
+      }>(`/executions/search?${qs.toString()}`);
+      const items = res.items ?? [];
+      const nextCursor =
+        res.nextCursor ??
+        (res.pagination?.hasNext === true && res.pagination.page !== undefined
+          ? String(res.pagination.page + 1)
+          : null);
+      return {
+        items,
+        nextCursor,
+        hasMore: res.hasMore ?? nextCursor !== null,
+      };
+    };
+
+    const iterateCursor = async function* (
+      params: {
+        readonly limit?: number | undefined;
+        readonly status?: string | undefined;
+      } = {}
+    ): AsyncGenerator<Record<string, unknown>, void, unknown> {
+      let cursor: string | undefined;
+      for (let safetyPages = 0; safetyPages < 100; safetyPages += 1) {
+        const page = await listCursor({
+          cursor,
+          limit: params.limit,
+          status: params.status,
+        });
+        for (const item of page.items) {
+          yield item;
+        }
+        if (!page.hasMore || page.nextCursor === null) {
+          break;
+        }
+        cursor = page.nextCursor;
+      }
+    };
 
     this.executions = {
       create: async (input: CreateExecutionRequestDTO): Promise<ExecutionResponseDTO> => {
@@ -127,57 +180,15 @@ export class NexusClient {
             parsed.error.issues
           );
         }
-        return self.request<ExecutionResponseDTO>('/executions', {
+        return this.request<ExecutionResponseDTO>('/executions', {
           method: 'POST',
           body: parsed.data,
         });
       },
       inspect: (executionId: string): Promise<Record<string, unknown>> =>
-        self.request<Record<string, unknown>>(`/executions/${encodeURIComponent(executionId)}`),
-      listCursor: async (params = {}): Promise<CursorPage<Record<string, unknown>>> => {
-        const qs = new URLSearchParams();
-        qs.set('limit', String(params.limit ?? 20));
-        if (params.cursor !== undefined) qs.set('cursor', params.cursor);
-        if (params.status !== undefined) qs.set('status', params.status);
-        const res = await self.request<{
-          readonly items?: readonly Record<string, unknown>[] | undefined;
-          readonly nextCursor?: string | null | undefined;
-          readonly hasMore?: boolean | undefined;
-          readonly pagination?:
-            | { readonly hasNext?: boolean | undefined; readonly page?: number | undefined }
-            | undefined;
-        }>(`/executions/search?${qs.toString()}`);
-        const items = res.items ?? [];
-        const nextCursor =
-          res.nextCursor ??
-          (res.pagination?.hasNext === true && res.pagination.page !== undefined
-            ? String(res.pagination.page + 1)
-            : null);
-        return {
-          items,
-          nextCursor,
-          hasMore: res.hasMore ?? nextCursor !== null,
-        };
-      },
-      async *iterateCursor(params = {}): AsyncGenerator<Record<string, unknown>, void, unknown> {
-        let cursor: string | undefined;
-        let safetyPages = 0;
-        while (safetyPages < 100) {
-          safetyPages += 1;
-          const page = await self.executions.listCursor({
-            cursor,
-            limit: params.limit,
-            status: params.status,
-          });
-          for (const item of page.items) {
-            yield item;
-          }
-          if (!page.hasMore || page.nextCursor === null) {
-            break;
-          }
-          cursor = page.nextCursor;
-        }
-      },
+        this.request<Record<string, unknown>>(`/executions/${encodeURIComponent(executionId)}`),
+      listCursor,
+      iterateCursor,
     };
 
     this.agents = {
@@ -187,12 +198,12 @@ export class NexusClient {
         if (params.limit !== undefined) qs.set('limit', String(params.limit));
         if (params.status !== undefined) qs.set('status', params.status);
         const queryStr = qs.toString();
-        return self.request<PaginatedAgentsResponseDTO>(
+        return this.request<PaginatedAgentsResponseDTO>(
           `/agents${queryStr.length > 0 ? `?${queryStr}` : ''}`
         );
       },
       promote: (agentId: string, input: PromoteAgentRequestDTO): Promise<Record<string, unknown>> =>
-        self.request<Record<string, unknown>>(`/agents/${encodeURIComponent(agentId)}/promote`, {
+        this.request<Record<string, unknown>>(`/agents/${encodeURIComponent(agentId)}/promote`, {
           method: 'POST',
           body: input,
         }),
@@ -227,7 +238,7 @@ export class NexusClient {
             parsed.error.issues
           );
         }
-        return self.request<OfflineEvaluationReportResponseDTO>('/evaluations/runs', {
+        return this.request<OfflineEvaluationReportResponseDTO>('/evaluations/runs', {
           method: 'POST',
           body: parsed.data,
         });
@@ -244,7 +255,7 @@ export class NexusClient {
             parsed.error.issues
           );
         }
-        return self.request<ChaosExperimentResponseDTO>('/failure-lab/experiments', {
+        return this.request<ChaosExperimentResponseDTO>('/failure-lab/experiments', {
           method: 'POST',
           body: parsed.data,
         });
@@ -253,7 +264,7 @@ export class NexusClient {
 
     this.approvals = {
       listPending: (): Promise<{ readonly items: readonly Record<string, unknown>[] }> =>
-        self.request<{ readonly items: readonly Record<string, unknown>[] }>(
+        this.request<{ readonly items: readonly Record<string, unknown>[] }>(
           '/approvals?status=pending'
         ),
       decide: (
@@ -261,7 +272,7 @@ export class NexusClient {
         decision: 'approved' | 'rejected',
         comment = 'Decided via NEXUS SDK'
       ): Promise<Record<string, unknown>> =>
-        self.request<Record<string, unknown>>(
+        this.request<Record<string, unknown>>(
           `/approvals/${encodeURIComponent(approvalId)}/decide`,
           {
             method: 'POST',
@@ -301,8 +312,7 @@ export class NexusClient {
       serializedBody = JSON.stringify(init.body);
     }
 
-    let attempt = 0;
-    while (true) {
+    for (let attempt = 0; attempt <= this.maxRetries; attempt += 1) {
       const controller = new AbortController();
       const timeoutHandle = setTimeout(() => {
         controller.abort();
@@ -324,8 +334,7 @@ export class NexusClient {
 
         if (!response.ok) {
           if (RETRYABLE_STATUSES.has(response.status) && attempt < this.maxRetries) {
-            attempt += 1;
-            await this.sleep(this.retryDelayMs * 2 ** (attempt - 1));
+            await this.sleep(this.retryDelayMs * 2 ** attempt);
             continue;
           }
           throw this.mapHttpError(response.status, response.headers, parsed);
@@ -338,8 +347,7 @@ export class NexusClient {
           throw error;
         }
         if (attempt < this.maxRetries) {
-          attempt += 1;
-          await this.sleep(this.retryDelayMs * 2 ** (attempt - 1));
+          await this.sleep(this.retryDelayMs * 2 ** attempt);
           continue;
         }
         throw new NexusApiError({
@@ -349,6 +357,11 @@ export class NexusClient {
         });
       }
     }
+    throw new NexusApiError({
+      status: 0,
+      code: 'NETWORK_OR_TIMEOUT',
+      message: 'Exhausted retries',
+    });
   }
 
   private mapHttpError(status: number, headers: Headers, body: unknown): NexusApiError {

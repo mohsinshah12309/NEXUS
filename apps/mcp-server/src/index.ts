@@ -3,7 +3,9 @@
  * Phase 55: Expose NEXUS read-only tools over MCP stdio
  */
 
+// eslint-disable-next-line import/no-unresolved -- NodeNext ESM subpath export in @modelcontextprotocol/sdk
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+
 import type { AgentStatus } from '@nexus/shared';
 
 import { type NexusMcpServerConfig, NexusMcpController } from './server';

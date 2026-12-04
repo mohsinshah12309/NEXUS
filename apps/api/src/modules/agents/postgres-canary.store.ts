@@ -4,13 +4,14 @@
  */
 
 import { Injectable } from '@nestjs/common';
+import { and, desc, eq } from 'drizzle-orm';
+
 import {
   type CanaryCohortMetrics,
   type CanaryStatus,
   type CanarySuccessCriteria,
   canaryDeployments,
 } from '@nexus/shared';
-import { and, desc, eq } from 'drizzle-orm';
 
 import { DatabaseService } from '../../database/database.service';
 import { TenantScopedPgRepository } from '../../database/tenant-scoped.repository';
