@@ -193,6 +193,7 @@ describe('PostgreSQL helper & Drizzle schema', () => {
         'evaluationRuns',
         'onlineEvaluations',
         'onlineDriftConfigs',
+        'agentReleases',
       ]);
     });
   });

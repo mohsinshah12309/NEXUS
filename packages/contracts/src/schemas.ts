@@ -201,6 +201,52 @@ export const PromoteAgentRequest = z.object({
   targetStatus: z.enum(AGENT_STATUSES),
   approvedBy: UUIDSchema.optional(),
   comment: z.string().max(500).optional(),
+  canaryPercentage: z.number().int().min(0).max(100).optional(),
+  canaryDurationMinutes: z.number().int().min(1).max(1440).optional(),
+  releaseNotesSummary: z.string().max(500).optional(),
+});
+
+export const PromoteToStagingRequest = z.object({
+  comment: z.string().max(500).optional(),
+  releaseNotesSummary: z.string().max(500).optional(),
+});
+
+export const PromoteToProductionRequest = z.object({
+  approvedBy: UUIDSchema.optional(),
+  comment: z.string().max(500).optional(),
+  canaryPercentage: z.number().int().min(0).max(100).optional(),
+  canaryDurationMinutes: z.number().int().min(1).max(1440).optional(),
+  releaseNotesSummary: z.string().max(500).optional(),
+});
+
+export const AgentReleaseNotesSchema = z.object({
+  summary: NonEmptyString,
+  promptChanged: z.boolean(),
+  previousPrompt: z.string().nullable(),
+  nextPrompt: z.string(),
+  toolsAdded: z.array(z.string()),
+  toolsRemoved: z.array(z.string()),
+  modelChanged: z.boolean(),
+  previousModel: ModelConfigSchema.nullable(),
+  nextModel: ModelConfigSchema,
+});
+
+export const AgentReleaseResponse = z.object({
+  id: UUIDSchema,
+  organizationId: UUIDSchema,
+  agentId: UUIDSchema,
+  fromStatus: z.enum(AGENT_STATUSES),
+  toStatus: z.enum(AGENT_STATUSES),
+  versionNumber: z.number().int().positive(),
+  previousVersionNumber: z.number().int().positive().nullable(),
+  canaryPercentage: z.number().int().min(0).max(100),
+  canaryDurationMinutes: z.number().int().min(1).max(1440),
+  releaseNotes: AgentReleaseNotesSchema,
+  reason: NonEmptyString,
+  promotedBy: UUIDSchema,
+  approvedBy: UUIDSchema.nullable(),
+  isRollback: z.boolean(),
+  createdAt: z.string().datetime(),
 });
 
 export const AgentResponse = z.object({
@@ -1787,6 +1833,9 @@ export type AgentReadinessScorecardDTO = z.infer<typeof AgentReadinessScorecardS
 export type ListAgentsQueryDTO = z.infer<typeof ListAgentsQuery>;
 export type PaginatedAgentsResponseDTO = z.infer<typeof PaginatedAgentsResponse>;
 export type PromoteAgentRequestDTO = z.infer<typeof PromoteAgentRequest>;
+export type PromoteToStagingRequestDTO = z.infer<typeof PromoteToStagingRequest>;
+export type PromoteToProductionRequestDTO = z.infer<typeof PromoteToProductionRequest>;
+export type AgentReleaseResponseDTO = z.infer<typeof AgentReleaseResponse>;
 export type EvaluateAgentRequestDTO = z.infer<typeof EvaluateAgentRequest>;
 export type AgentDetailsResponseDTO = z.infer<typeof AgentDetailsResponse>;
 export type ToolExampleDTO = z.infer<typeof ToolExampleSchema>;

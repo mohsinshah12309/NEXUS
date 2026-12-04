@@ -12,6 +12,7 @@ import {
   Injectable,
   InternalServerErrorException,
   NotFoundException,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
@@ -20,6 +21,7 @@ import {
   type AgentCredentialCreatedResponseDTO,
   type AgentCredentialResponseDTO,
   type AgentDetailsResponseDTO,
+  type AgentReleaseResponseDTO,
   type AgentResponseDTO,
   type AgentToolCheckResponseDTO,
   type AgentToolPermissionResponseDTO,
@@ -29,6 +31,8 @@ import {
   type ListAgentsQueryDTO,
   type PaginatedAgentsResponseDTO,
   type PromoteAgentRequestDTO,
+  type PromoteToProductionRequestDTO,
+  type PromoteToStagingRequestDTO,
   type UpdateAgentRequestDTO,
   UUIDSchema,
 } from '@nexus/contracts';
@@ -48,14 +52,17 @@ import {
   asOrganizationId,
   asUserId,
   computeAgentReadinessScorecard,
+  computeAgentReleaseNotes,
   transitionAgentStatus,
 } from '@nexus/shared';
 
+import { AuditService } from '../audit/audit.service';
 import { UsersService } from '../users/users.service';
 
 import {
   type AgentCredentialRecord,
   type AgentRecord,
+  type AgentReleaseRecord,
   type AgentToolPermissionRecord,
   AgentsStore,
 } from './agents.store';
@@ -163,7 +170,8 @@ export class AgentsService {
   constructor(
     private readonly agentsStore: AgentsStore,
     private readonly jwtService: JwtService,
-    private readonly usersService: UsersService
+    private readonly usersService: UsersService,
+    @Optional() private readonly auditService?: AuditService
   ) {}
 
   private getJwtSecret(): string {
@@ -421,6 +429,63 @@ export class AgentsService {
       throw new NotFoundException(`Agent "${validId}" not found in active organization`);
     }
 
+    const versions = await this.agentsStore.listAgentVersionsScoped(actor.organizationId, validId);
+    const previousSnapshot = versions.find((v) => v.versionNumber === existing.version);
+    const releaseNotes = computeAgentReleaseNotes({
+      previous:
+        previousSnapshot !== undefined
+          ? {
+              prompt: previousSnapshot.prompt,
+              modelConfig: previousSnapshot.modelConfig,
+              toolPermissions: previousSnapshot.toolPermissions,
+            }
+          : {
+              prompt: existing.prompt,
+              modelConfig: existing.modelConfig,
+              toolPermissions: existing.toolPermissions,
+            },
+      current: {
+        prompt: promoted.prompt,
+        modelConfig: promoted.modelConfig,
+        toolPermissions: promoted.toolPermissions,
+      },
+      customSummary: input.releaseNotesSummary,
+    });
+
+    const reason =
+      input.comment ?? `Promoted agent from "${existing.status}" to "${input.targetStatus}"`;
+    await this.agentsStore.createReleaseScoped({
+      organizationId: actor.organizationId,
+      agentId: validId,
+      fromStatus: existing.status,
+      toStatus: input.targetStatus,
+      versionNumber: promoted.version,
+      previousVersionNumber: existing.version,
+      canaryPercentage: input.canaryPercentage ?? 0,
+      canaryDurationMinutes: input.canaryDurationMinutes ?? 60,
+      releaseNotes,
+      reason,
+      promotedBy: actor.userId,
+      approvedBy: input.targetStatus === 'production' ? approverId : null,
+      isRollback: false,
+    });
+
+    await this.auditService?.recordSecurityEvent({
+      organizationId: actor.organizationId,
+      actorUserId: actor.userId,
+      actorEmail: actor.email,
+      action:
+        input.targetStatus === 'production'
+          ? 'AGENT_PROMOTED_TO_PRODUCTION'
+          : 'AGENT_PROMOTED_TO_STAGING',
+      resource: `agents/${validId}`,
+      requiredPermission:
+        input.targetStatus === 'production' ? 'executions:approve' : 'agents:write',
+      outcome: 'allowed',
+      reason,
+      ipAddress: null,
+    });
+
     this.observability.createSpan('agent.promote', {
       agentId: asAgentId(validId),
       organizationId: asOrganizationId(actor.organizationId),
@@ -428,6 +493,80 @@ export class AgentsService {
     });
 
     return toAgentResponse(promoted);
+  }
+
+  async promoteToStaging(
+    actor: AuthenticatedUser,
+    agentId: string,
+    input: PromoteToStagingRequestDTO
+  ): Promise<{ readonly agent: AgentResponseDTO; readonly release: AgentReleaseResponseDTO }> {
+    const agent = await this.promoteAgent(actor, agentId, {
+      targetStatus: 'staging',
+      comment: input.comment,
+      canaryPercentage: 0,
+      canaryDurationMinutes: 60,
+      releaseNotesSummary: input.releaseNotesSummary,
+    });
+    const releases = await this.listReleases(actor.organizationId, agentId);
+    const latest = releases[0];
+    if (latest === undefined) {
+      throw new InternalServerErrorException('Release record missing after staging promotion');
+    }
+    return { agent, release: latest };
+  }
+
+  async promoteToProduction(
+    actor: AuthenticatedUser,
+    agentId: string,
+    input: PromoteToProductionRequestDTO
+  ): Promise<{ readonly agent: AgentResponseDTO; readonly release: AgentReleaseResponseDTO }> {
+    const agent = await this.promoteAgent(actor, agentId, {
+      targetStatus: 'production',
+      approvedBy: input.approvedBy,
+      comment: input.comment,
+      canaryPercentage: input.canaryPercentage ?? 10,
+      canaryDurationMinutes: input.canaryDurationMinutes ?? 60,
+      releaseNotesSummary: input.releaseNotesSummary,
+    });
+    const releases = await this.listReleases(actor.organizationId, agentId);
+    const latest = releases[0];
+    if (latest === undefined) {
+      throw new InternalServerErrorException('Release record missing after production promotion');
+    }
+    return { agent, release: latest };
+  }
+
+  async listReleases(
+    organizationId: string,
+    agentId: string
+  ): Promise<readonly AgentReleaseResponseDTO[]> {
+    const validId = validateUuidOrThrow(agentId, 'Agent identifier');
+    const existing = await this.agentsStore.findAgentByIdScoped(organizationId, validId);
+    if (existing === undefined) {
+      throw new NotFoundException(`Agent "${validId}" not found in active organization`);
+    }
+    const rows = await this.agentsStore.listReleasesScoped(organizationId, validId);
+    return rows.map((row: AgentReleaseRecord) => ({
+      id: row.id,
+      organizationId: row.organizationId,
+      agentId: row.agentId,
+      fromStatus: row.fromStatus,
+      toStatus: row.toStatus,
+      versionNumber: row.versionNumber,
+      previousVersionNumber: row.previousVersionNumber,
+      canaryPercentage: row.canaryPercentage,
+      canaryDurationMinutes: row.canaryDurationMinutes,
+      releaseNotes: {
+        ...row.releaseNotes,
+        toolsAdded: [...row.releaseNotes.toolsAdded],
+        toolsRemoved: [...row.releaseNotes.toolsRemoved],
+      },
+      reason: row.reason,
+      promotedBy: row.promotedBy,
+      approvedBy: row.approvedBy,
+      isRollback: row.isRollback,
+      createdAt: row.createdAt.toISOString(),
+    }));
   }
 
   async getReadinessScorecard(

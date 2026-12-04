@@ -341,6 +341,74 @@ export interface AgentVersion {
   readonly createdAt: Date;
 }
 
+export interface AgentReleaseNotes {
+  readonly summary: string;
+  readonly promptChanged: boolean;
+  readonly previousPrompt: string | null;
+  readonly nextPrompt: string;
+  readonly toolsAdded: readonly string[];
+  readonly toolsRemoved: readonly string[];
+  readonly modelChanged: boolean;
+  readonly previousModel: ModelConfig | null;
+  readonly nextModel: ModelConfig;
+}
+
+export function computeAgentReleaseNotes(params: {
+  readonly previous?:
+    | {
+        readonly prompt: string;
+        readonly modelConfig: ModelConfig;
+        readonly toolPermissions: readonly string[];
+      }
+    | undefined;
+  readonly current: {
+    readonly prompt: string;
+    readonly modelConfig: ModelConfig;
+    readonly toolPermissions: readonly string[];
+  };
+  readonly customSummary?: string | undefined;
+}): AgentReleaseNotes {
+  const prevTools = new Set(params.previous?.toolPermissions ?? []);
+  const nextTools = new Set(params.current.toolPermissions);
+  const toolsAdded = [...nextTools].filter((t) => !prevTools.has(t));
+  const toolsRemoved = [...prevTools].filter((t) => !nextTools.has(t));
+  const promptChanged =
+    params.previous !== undefined && params.previous.prompt !== params.current.prompt;
+  const modelChanged =
+    params.previous !== undefined &&
+    (params.previous.modelConfig.provider !== params.current.modelConfig.provider ||
+      params.previous.modelConfig.model !== params.current.modelConfig.model ||
+      params.previous.modelConfig.temperature !== params.current.modelConfig.temperature ||
+      params.previous.modelConfig.maxTokens !== params.current.modelConfig.maxTokens);
+
+  const changeParts: string[] = [];
+  if (params.previous === undefined) {
+    changeParts.push('Initial release snapshot');
+  } else {
+    if (promptChanged) changeParts.push('prompt updated');
+    if (toolsAdded.length > 0) changeParts.push(`tools added (${toolsAdded.join(', ')})`);
+    if (toolsRemoved.length > 0) changeParts.push(`tools removed (${toolsRemoved.join(', ')})`);
+    if (modelChanged) {
+      changeParts.push(
+        `model changed (${params.previous.modelConfig.model} -> ${params.current.modelConfig.model})`
+      );
+    }
+    if (changeParts.length === 0) changeParts.push('promotion with identical prompt/model/tools');
+  }
+
+  return {
+    summary: params.customSummary ?? changeParts.join('; '),
+    promptChanged,
+    previousPrompt: params.previous?.prompt ?? null,
+    nextPrompt: params.current.prompt,
+    toolsAdded,
+    toolsRemoved,
+    modelChanged,
+    previousModel: params.previous?.modelConfig ?? null,
+    nextModel: params.current.modelConfig,
+  };
+}
+
 export type AgentLifecycleState =
   | { readonly status: 'draft'; readonly editable: true }
   | { readonly status: 'staging'; readonly editable: false; readonly promotedAt: Date }

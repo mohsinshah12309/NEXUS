@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
   AgentDetailsResponse,
+  AgentReleaseResponse,
   AgentResponse,
   AuthTokenResponse,
   OrganizationInviteCreatedResponse,
@@ -347,6 +348,55 @@ describe.runIf(hasLivePostgres)(
           .where(eq(agentVersions.agentId, agent1.id));
         expect(versionRows.length).toBeGreaterThanOrEqual(2);
       }
+
+      // Phase 46: Release history & promote-to-staging / promote-to-production canary workflow
+      const relAgentRes = await fetch(`${baseUrl}/agents`, {
+        method: 'POST',
+        headers: devHeaders,
+        body: JSON.stringify({
+          name: `Release Agent ${suffix}`,
+          description: 'Phase 46 release pipeline agent',
+          prompt: 'Prompt v1',
+          modelConfig: {
+            provider: 'ollama',
+            model: 'llama3.1:8b',
+            temperature: 0.2,
+            maxTokens: 1024,
+          },
+          toolPermissions: ['read-logs'],
+          budgetLimit: 30,
+        }),
+      });
+      expect(relAgentRes.status).toBe(201);
+      const relAgent = AgentResponse.parse(await relAgentRes.json());
+
+      await fetch(`${baseUrl}/agents/${relAgent.id}/evaluations`, {
+        method: 'POST',
+        headers: devHeaders,
+        body: JSON.stringify({ passRate: 0.96, promptInjectionPassed: true }),
+      });
+
+      const stageRes = await fetch(`${baseUrl}/agents/${relAgent.id}/promote-to-staging`, {
+        method: 'POST',
+        headers: devHeaders,
+        body: JSON.stringify({ comment: 'Staging gate check' }),
+      });
+      expect(stageRes.status).toBe(200);
+
+      const prodRes = await fetch(`${baseUrl}/agents/${relAgent.id}/promote-to-production`, {
+        method: 'POST',
+        headers: adminAHeaders,
+        body: JSON.stringify({
+          comment: 'Canary 10%',
+          canaryPercentage: 10,
+          canaryDurationMinutes: 60,
+        }),
+      });
+      expect(prodRes.status).toBe(200);
+      const prodPayload = (await prodRes.json()) as { readonly release: unknown };
+      const parsedRel = AgentReleaseResponse.parse(prodPayload.release);
+      expect(parsedRel.canaryPercentage).toBe(10);
+      expect(parsedRel.toStatus).toBe('production');
 
       // 9. DELETE /agents/:id soft-deletes (sets deletedAt) and excludes from GET
       const deleteRes = await fetch(`${baseUrl}/agents/${agent2.id}`, {

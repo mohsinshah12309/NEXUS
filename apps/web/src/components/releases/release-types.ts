@@ -30,3 +30,21 @@ export interface UiReadinessScorecard {
   readonly checklist: readonly UiReadinessChecklistItem[];
   readonly blockers: readonly string[];
 }
+
+export interface UiAgentReleaseItem {
+  readonly id: string;
+  readonly fromStatus: string;
+  readonly toStatus: string;
+  readonly versionNumber: number;
+  readonly canaryPercentage: number;
+  readonly canaryDurationMinutes: number;
+  readonly summary: string;
+  readonly promptChanged: boolean;
+  readonly toolsAdded: readonly string[];
+  readonly toolsRemoved: readonly string[];
+  readonly reason: string;
+  readonly promotedBy: string;
+  readonly approvedBy: string | null;
+  readonly isRollback: boolean;
+  readonly createdAt: string;
+}

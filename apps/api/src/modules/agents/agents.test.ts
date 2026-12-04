@@ -38,10 +38,13 @@ import { AgentsService, hashAgentCredentialToken } from './agents.service';
 import {
   type AgentCredentialRecord,
   type AgentRecord,
+  type AgentReleaseRecord,
   type AgentToolPermissionRecord,
+  type AgentVersionSnapshotRecord,
   AgentsStore,
   type CreateAgentCredentialRecordInput,
   type CreateAgentRecordInput,
+  type CreateAgentReleaseInput,
   type ListAgentsFilter,
   type PagedAgentsResult,
   type UpdateDraftAgentInput,
@@ -57,6 +60,8 @@ class InMemoryAgentsStore extends AgentsStore {
   readonly agents = new Map<string, AgentRecord>();
   readonly toolPerms = new Map<string, AgentToolPermissionRecord[]>();
   readonly credentials = new Map<string, AgentCredentialRecord>();
+  readonly versions: AgentVersionSnapshotRecord[] = [];
+  readonly releases: AgentReleaseRecord[] = [];
 
   async createAgentScoped(input: CreateAgentRecordInput): Promise<AgentRecord> {
     const duplicate = Array.from(this.agents.values()).find(
@@ -89,6 +94,20 @@ class InMemoryAgentsStore extends AgentsStore {
       deletedAt: null,
     };
     this.agents.set(id, record);
+    this.versions.push({
+      id: crypto.randomUUID(),
+      organizationId: input.organizationId,
+      agentId: id,
+      versionNumber: 1,
+      status: 'draft',
+      prompt: record.prompt,
+      modelConfig: record.modelConfig,
+      toolPermissions: record.toolPermissions,
+      budgetLimit: record.budgetLimit,
+      evaluationSummary: {},
+      createdBy: input.createdBy,
+      createdAt: now,
+    });
     this.toolPerms.set(
       id,
       uniqueTools.map((toolName) => ({
@@ -246,6 +265,20 @@ class InMemoryAgentsStore extends AgentsStore {
       updatedAt: new Date(),
     };
     this.agents.set(input.agentId, promoted);
+    this.versions.push({
+      id: crypto.randomUUID(),
+      organizationId: promoted.organizationId,
+      agentId: promoted.id,
+      versionNumber: promoted.version,
+      status: promoted.status,
+      prompt: promoted.prompt,
+      modelConfig: promoted.modelConfig,
+      toolPermissions: promoted.toolPermissions,
+      budgetLimit: promoted.budgetLimit,
+      evaluationSummary: promoted.evaluationSummary,
+      createdBy: input.actorUserId,
+      createdAt: new Date(),
+    });
     return promoted;
   }
 
@@ -344,6 +377,46 @@ class InMemoryAgentsStore extends AgentsStore {
     const revoked: AgentCredentialRecord = { ...cred, revokedAt: new Date() };
     this.credentials.set(credentialId, revoked);
     return revoked;
+  }
+
+  async createReleaseScoped(input: CreateAgentReleaseInput): Promise<AgentReleaseRecord> {
+    const row: AgentReleaseRecord = {
+      id: crypto.randomUUID(),
+      organizationId: input.organizationId,
+      agentId: input.agentId,
+      fromStatus: input.fromStatus,
+      toStatus: input.toStatus,
+      versionNumber: input.versionNumber,
+      previousVersionNumber: input.previousVersionNumber ?? null,
+      canaryPercentage: input.canaryPercentage,
+      canaryDurationMinutes: input.canaryDurationMinutes,
+      releaseNotes: input.releaseNotes,
+      reason: input.reason,
+      promotedBy: input.promotedBy,
+      approvedBy: input.approvedBy ?? null,
+      isRollback: input.isRollback ?? false,
+      createdAt: new Date(),
+    };
+    this.releases.unshift(row);
+    return row;
+  }
+
+  async listReleasesScoped(
+    organizationId: string,
+    agentId: string
+  ): Promise<readonly AgentReleaseRecord[]> {
+    return this.releases.filter(
+      (r) => r.organizationId === organizationId && r.agentId === agentId
+    );
+  }
+
+  async listAgentVersionsScoped(
+    organizationId: string,
+    agentId: string
+  ): Promise<readonly AgentVersionSnapshotRecord[]> {
+    return this.versions
+      .filter((v) => v.organizationId === organizationId && v.agentId === agentId)
+      .sort((a, b) => b.versionNumber - a.versionNumber);
   }
 }
 
@@ -847,5 +920,69 @@ describe('Phase 13 Agent Identity, Credentials & Least-Privilege unit tests', ()
       targetStatus: 'staging',
     });
     expect(promoted.status).toBe('staging');
+  });
+
+  it('Phase 46: enforces promote-to-staging and promote-to-production gates, canary 10% config, release notes diff & release audit', async () => {
+    const { agentsService } = createFixture();
+    const devCreator = {
+      userId: developerUser,
+      organizationId: orgA,
+      email: 'dev@nexus.dev',
+      role: 'developer' as const,
+    };
+    const adminApprover = {
+      userId: adminUser,
+      organizationId: orgA,
+      email: 'admin@nexus.dev',
+      role: 'admin' as const,
+    };
+
+    const agent = await agentsService.createAgent(devCreator, {
+      name: 'Release Managed Agent',
+      description: 'Formal release test agent',
+      prompt: 'Triage alerts v1',
+      modelConfig: {
+        provider: 'ollama',
+        model: 'llama3.1:8b',
+        temperature: 0.2,
+        maxTokens: 1024,
+      },
+      toolPermissions: ['read-logs'],
+      budgetLimit: 40,
+    });
+
+    await expect(
+      agentsService.promoteToStaging(devCreator, agent.id, { comment: 'untested release' })
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    await agentsService.updateAgent(devCreator, agent.id, {
+      prompt: 'Triage alerts v2 with stricter sanitization',
+      toolPermissions: ['read-logs', 'query-metrics'],
+    });
+    await agentsService.evaluateAgent(devCreator, agent.id, {
+      passRate: 0.96,
+      promptInjectionPassed: true,
+    });
+
+    const staged = await agentsService.promoteToStaging(devCreator, agent.id, {
+      comment: 'Passed 96% eval suite',
+    });
+    expect(staged.agent.status).toBe('staging');
+    expect(staged.release.toStatus).toBe('staging');
+    expect(staged.release.releaseNotes.promptChanged).toBe(true);
+    expect(staged.release.releaseNotes.toolsAdded).toEqual(['query-metrics']);
+
+    const prod = await agentsService.promoteToProduction(adminApprover, agent.id, {
+      comment: 'Canary rollout to 10% prod traffic',
+      canaryPercentage: 10,
+      canaryDurationMinutes: 60,
+    });
+    expect(prod.agent.status).toBe('production');
+    expect(prod.release.canaryPercentage).toBe(10);
+    expect(prod.release.canaryDurationMinutes).toBe(60);
+    expect(prod.release.approvedBy).toBe(adminUser);
+
+    const history = await agentsService.listReleases(orgA, agent.id);
+    expect(history).toHaveLength(2);
   });
 });

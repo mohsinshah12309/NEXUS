@@ -7,6 +7,7 @@ import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 
 import { DatabaseModule } from '../../database/database.module';
+import { AuditModule } from '../audit/audit.module';
 import { AuthModule } from '../auth/auth.module';
 import { UsersModule } from '../users/users.module';
 
@@ -17,7 +18,7 @@ import { ActorAuthGuard } from './guards/actor-auth.guard';
 import { PostgresAgentsStore } from './postgres-agents.store';
 
 @Module({
-  imports: [DatabaseModule, AuthModule, UsersModule, JwtModule.register({})],
+  imports: [DatabaseModule, AuthModule, UsersModule, AuditModule, JwtModule.register({})],
   controllers: [AgentsController],
   providers: [
     PostgresAgentsStore,

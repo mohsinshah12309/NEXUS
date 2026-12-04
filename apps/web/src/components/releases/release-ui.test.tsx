@@ -49,6 +49,43 @@ describe('Phase 45 Readiness Scorecard UI unit tests', () => {
     expect(html).toContain('Tests (30%) <strong>30</strong>');
     expect(html).toContain('FAIL (failed)');
 
+    const withRelease = renderToStaticMarkup(
+      <ReadinessScorecardPanel
+        scorecard={{
+          agentId: 'agent-rel-1',
+          agentName: 'Incident Triager',
+          status: 'production_ready',
+          readinessScore: 98,
+          minimumScoreThreshold: 80,
+          highRiskBlocked: false,
+          categoryScores: { tests: 30, eval: 24, security: 20, ops: 24 },
+          checklist: [],
+          blockers: [],
+        }}
+        releases={[
+          {
+            id: 'rel-1',
+            fromStatus: 'staging',
+            toStatus: 'production',
+            versionNumber: 3,
+            canaryPercentage: 10,
+            canaryDurationMinutes: 60,
+            summary: 'prompt updated; tools added (query-metrics)',
+            promptChanged: true,
+            toolsAdded: ['query-metrics'],
+            toolsRemoved: [],
+            reason: '10% canary rollout',
+            promotedBy: 'admin@nexus.dev',
+            approvedBy: 'admin@nexus.dev',
+            isRollback: false,
+            createdAt: '2026-12-04T22:00:00.000Z',
+          },
+        ]}
+      />
+    );
+    expect(withRelease).toContain('10% for 60m');
+    expect(withRelease).toContain('prompt updated; tools added (query-metrics)');
+
     const empty = renderToStaticMarkup(<ReleasesPage />);
     expect(empty).toContain('Incident Investigation Agent (0/100)');
   });

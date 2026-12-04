@@ -8,8 +8,11 @@ import { type SQL, and, desc, eq, ilike, isNull, or, sql } from 'drizzle-orm';
 
 import {
   type AgentEvaluationMetrics,
+  type AgentReleaseRow,
   type AgentStatus,
+  type AgentVersionRow,
   agentCredentials,
+  agentReleases,
   agentToolPermissions,
   agentVersions,
   agents,
@@ -21,10 +24,13 @@ import { TenantScopedPgRepository } from '../../database/tenant-scoped.repositor
 import {
   type AgentCredentialRecord,
   type AgentRecord,
+  type AgentReleaseRecord,
   type AgentToolPermissionRecord,
+  type AgentVersionSnapshotRecord,
   AgentsStore,
   type CreateAgentCredentialRecordInput,
   type CreateAgentRecordInput,
+  type CreateAgentReleaseInput,
   type ListAgentsFilter,
   type PagedAgentsResult,
   type UpdateDraftAgentInput,
@@ -583,5 +589,122 @@ export class PostgresAgentsStore extends TenantScopedPgRepository implements Age
       .returning(CREDENTIAL_SELECT_COLUMNS);
 
     return rows[0];
+  }
+
+  async createReleaseScoped(input: CreateAgentReleaseInput): Promise<AgentReleaseRecord> {
+    const db = this.databaseService.getDb();
+    const scopedOrgId = this.requireOrganizationId(input.organizationId);
+    const rows = await db
+      .insert(agentReleases)
+      .values({
+        organizationId: scopedOrgId,
+        agentId: input.agentId,
+        fromStatus: input.fromStatus,
+        toStatus: input.toStatus,
+        versionNumber: input.versionNumber,
+        previousVersionNumber: input.previousVersionNumber ?? null,
+        canaryPercentage: input.canaryPercentage,
+        canaryDurationMinutes: input.canaryDurationMinutes,
+        releaseNotes: input.releaseNotes,
+        reason: input.reason,
+        promotedBy: input.promotedBy,
+        approvedBy: input.approvedBy ?? null,
+        isRollback: input.isRollback ?? false,
+      })
+      .returning();
+
+    const created: AgentReleaseRow | undefined = rows[0];
+    if (created === undefined) {
+      throw new Error('Failed to insert agent release record');
+    }
+
+    return {
+      id: created.id,
+      organizationId: created.organizationId,
+      agentId: created.agentId,
+      fromStatus: created.fromStatus,
+      toStatus: created.toStatus,
+      versionNumber: created.versionNumber,
+      previousVersionNumber: created.previousVersionNumber,
+      canaryPercentage: created.canaryPercentage,
+      canaryDurationMinutes: created.canaryDurationMinutes,
+      releaseNotes: created.releaseNotes,
+      reason: created.reason,
+      promotedBy: created.promotedBy,
+      approvedBy: created.approvedBy,
+      isRollback: created.isRollback,
+      createdAt: created.createdAt,
+    };
+  }
+
+  async listReleasesScoped(
+    organizationId: string,
+    agentId: string
+  ): Promise<readonly AgentReleaseRecord[]> {
+    const db = this.databaseService.getDb();
+    const scopedOrgId = this.requireOrganizationId(organizationId);
+    const rows = await db
+      .select()
+      .from(agentReleases)
+      .where(
+        this.scopeWhere(
+          agentReleases.organizationId,
+          scopedOrgId,
+          eq(agentReleases.agentId, agentId)
+        )
+      )
+      .orderBy(desc(agentReleases.createdAt));
+
+    return rows.map((row) => ({
+      id: row.id,
+      organizationId: row.organizationId,
+      agentId: row.agentId,
+      fromStatus: row.fromStatus,
+      toStatus: row.toStatus,
+      versionNumber: row.versionNumber,
+      previousVersionNumber: row.previousVersionNumber,
+      canaryPercentage: row.canaryPercentage,
+      canaryDurationMinutes: row.canaryDurationMinutes,
+      releaseNotes: row.releaseNotes,
+      reason: row.reason,
+      promotedBy: row.promotedBy,
+      approvedBy: row.approvedBy,
+      isRollback: row.isRollback,
+      createdAt: row.createdAt,
+    }));
+  }
+
+  async listAgentVersionsScoped(
+    organizationId: string,
+    agentId: string
+  ): Promise<readonly AgentVersionSnapshotRecord[]> {
+    const db = this.databaseService.getDb();
+    const scopedOrgId = this.requireOrganizationId(organizationId);
+    const rows = await db
+      .select()
+      .from(agentVersions)
+      .where(
+        this.scopeWhere(
+          agentVersions.organizationId,
+          scopedOrgId,
+          eq(agentVersions.agentId, agentId)
+        )
+      )
+      .orderBy(desc(agentVersions.versionNumber));
+
+    return rows.map((row: AgentVersionRow) => ({
+      id: row.id,
+      organizationId: row.organizationId,
+      agentId: row.agentId,
+      versionNumber: row.versionNumber,
+      status: row.status,
+      prompt: row.prompt,
+      modelConfig: row.modelConfig,
+      toolPermissions: row.toolPermissions,
+      budgetLimit: Number(row.budgetLimit),
+      evaluationSummary: row.evaluationSummary,
+      createdBy: row.createdBy,
+      createdAt: row.createdAt,
+    }));
   }
 }

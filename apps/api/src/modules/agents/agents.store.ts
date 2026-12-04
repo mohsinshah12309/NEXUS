@@ -3,7 +3,12 @@
  * Phase 13 & Phase 14: Agent CRUD, pagination/filtering, tool permissions, and lifecycle promotion
  */
 
-import type { AgentEvaluationMetrics, AgentStatus, ModelConfig } from '@nexus/shared';
+import type {
+  AgentEvaluationMetrics,
+  AgentReleaseNotes,
+  AgentStatus,
+  ModelConfig,
+} from '@nexus/shared';
 
 export interface AgentRecord {
   readonly id: string;
@@ -44,6 +49,55 @@ export interface AgentCredentialRecord {
   readonly revokedAt: Date | null;
   readonly createdBy: string;
   readonly createdAt: Date;
+}
+
+export interface AgentReleaseRecord {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly agentId: string;
+  readonly fromStatus: AgentStatus;
+  readonly toStatus: AgentStatus;
+  readonly versionNumber: number;
+  readonly previousVersionNumber: number | null;
+  readonly canaryPercentage: number;
+  readonly canaryDurationMinutes: number;
+  readonly releaseNotes: AgentReleaseNotes;
+  readonly reason: string;
+  readonly promotedBy: string;
+  readonly approvedBy: string | null;
+  readonly isRollback: boolean;
+  readonly createdAt: Date;
+}
+
+export interface AgentVersionSnapshotRecord {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly agentId: string;
+  readonly versionNumber: number;
+  readonly status: AgentStatus;
+  readonly prompt: string;
+  readonly modelConfig: ModelConfig;
+  readonly toolPermissions: readonly string[];
+  readonly budgetLimit: number;
+  readonly evaluationSummary: AgentEvaluationMetrics;
+  readonly createdBy: string;
+  readonly createdAt: Date;
+}
+
+export interface CreateAgentReleaseInput {
+  readonly organizationId: string;
+  readonly agentId: string;
+  readonly fromStatus: AgentStatus;
+  readonly toStatus: AgentStatus;
+  readonly versionNumber: number;
+  readonly previousVersionNumber?: number | null | undefined;
+  readonly canaryPercentage: number;
+  readonly canaryDurationMinutes: number;
+  readonly releaseNotes: AgentReleaseNotes;
+  readonly reason: string;
+  readonly promotedBy: string;
+  readonly approvedBy?: string | null | undefined;
+  readonly isRollback?: boolean | undefined;
 }
 
 export interface CreateAgentRecordInput {
@@ -156,4 +210,16 @@ export abstract class AgentsStore {
     agentId: string,
     credentialId: string
   ): Promise<AgentCredentialRecord | undefined>;
+
+  abstract createReleaseScoped(input: CreateAgentReleaseInput): Promise<AgentReleaseRecord>;
+
+  abstract listReleasesScoped(
+    organizationId: string,
+    agentId: string
+  ): Promise<readonly AgentReleaseRecord[]>;
+
+  abstract listAgentVersionsScoped(
+    organizationId: string,
+    agentId: string
+  ): Promise<readonly AgentVersionSnapshotRecord[]>;
 }

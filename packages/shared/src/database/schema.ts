@@ -21,6 +21,7 @@ import {
 
 import type {
   AgentEvaluationMetrics,
+  AgentReleaseNotes,
   AgentStatus,
   ApprovalContextPayload,
   ApprovalStatus,
@@ -927,6 +928,38 @@ export const onlineDriftConfigs = pgTable(
   })
 );
 
+export const agentReleases = pgTable(
+  'agent_releases',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    agentId: uuid('agent_id')
+      .notNull()
+      .references(() => agents.id, { onDelete: 'cascade' }),
+    fromStatus: text('from_status').$type<AgentStatus>().notNull(),
+    toStatus: text('to_status').$type<AgentStatus>().notNull(),
+    versionNumber: integer('version_number').notNull(),
+    previousVersionNumber: integer('previous_version_number'),
+    canaryPercentage: integer('canary_percentage').notNull().default(0),
+    canaryDurationMinutes: integer('canary_duration_minutes').notNull().default(60),
+    releaseNotes: jsonb('release_notes').$type<AgentReleaseNotes>().notNull(),
+    reason: text('reason').notNull(),
+    promotedBy: uuid('promoted_by').notNull(),
+    approvedBy: uuid('approved_by'),
+    isRollback: boolean('is_rollback').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    agentReleaseOrgAgentIdx: index('idx_pg_agent_releases_org_agent').on(
+      table.organizationId,
+      table.agentId,
+      table.createdAt
+    ),
+  })
+);
+
 export const relationalSchema = {
   organizations,
   users,
@@ -958,6 +991,7 @@ export const relationalSchema = {
   evaluationRuns,
   onlineEvaluations,
   onlineDriftConfigs,
+  agentReleases,
 } as const;
 
 export type OrganizationRow = typeof organizations.$inferSelect;
@@ -1049,3 +1083,6 @@ export type NewOnlineEvaluationRow = typeof onlineEvaluations.$inferInsert;
 
 export type OnlineDriftConfigRow = typeof onlineDriftConfigs.$inferSelect;
 export type NewOnlineDriftConfigRow = typeof onlineDriftConfigs.$inferInsert;
+
+export type AgentReleaseRow = typeof agentReleases.$inferSelect;
+export type NewAgentReleaseRow = typeof agentReleases.$inferInsert;

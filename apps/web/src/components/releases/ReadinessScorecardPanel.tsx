@@ -3,15 +3,17 @@
  * Phase 45: Weighted Score (Tests 30%, Eval 25%, Security 20%, Ops 25%) & Checklist Explanations
  */
 
-import type { UiReadinessScorecard } from './release-types';
+import type { UiAgentReleaseItem, UiReadinessScorecard } from './release-types';
 
 export interface ReadinessScorecardPanelProps {
   readonly scorecard: UiReadinessScorecard;
+  readonly releases?: readonly UiAgentReleaseItem[] | undefined;
   readonly onPromote?: ((agentId: string) => void) | undefined;
 }
 
 export function ReadinessScorecardPanel({
   scorecard,
+  releases = [],
   onPromote,
 }: ReadinessScorecardPanelProps): JSX.Element {
   const ready =
@@ -92,6 +94,55 @@ export function ReadinessScorecardPanel({
           </tbody>
         </table>
       </div>
+
+      {releases.length > 0 ? (
+        <section aria-label="Release History & Canary Pipeline">
+          <h2>Release Audit &amp; Canary Rollouts</h2>
+          <div
+            tabIndex={0}
+            role="region"
+            aria-labelledby="release-audit-caption"
+            style={{ overflow: 'auto', maxInlineSize: '100%' }}
+          >
+            <table>
+              <caption id="release-audit-caption">
+                Environment promotions, canary traffic split, release notes diff &amp; audit trail
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Version</th>
+                  <th scope="col">Transition</th>
+                  <th scope="col">Canary</th>
+                  <th scope="col">Release Notes Diff</th>
+                  <th scope="col">Reason</th>
+                  <th scope="col">Promoted By</th>
+                </tr>
+              </thead>
+              <tbody>
+                {releases.map((rel) => (
+                  <tr key={rel.id}>
+                    <th scope="row">
+                      v{rel.versionNumber}
+                      {rel.isRollback ? ' (Rollback)' : ''}
+                    </th>
+                    <td>
+                      {rel.fromStatus} &rarr; {rel.toStatus}
+                    </td>
+                    <td>
+                      {rel.canaryPercentage > 0
+                        ? `${rel.canaryPercentage}% for ${rel.canaryDurationMinutes}m`
+                        : 'Full rollout'}
+                    </td>
+                    <td>{rel.summary}</td>
+                    <td>{rel.reason}</td>
+                    <td>{rel.promotedBy}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
     </section>
   );
 }

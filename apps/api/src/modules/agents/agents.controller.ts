@@ -23,6 +23,7 @@ import {
   type AgentCredentialCreatedResponseDTO,
   type AgentCredentialResponseDTO,
   type AgentDetailsResponseDTO,
+  type AgentReleaseResponseDTO,
   type AgentResponseDTO,
   AgentToolCheckRequest,
   type AgentToolCheckRequestDTO,
@@ -39,6 +40,10 @@ import {
   type PaginatedAgentsResponseDTO,
   PromoteAgentRequest,
   type PromoteAgentRequestDTO,
+  PromoteToProductionRequest,
+  type PromoteToProductionRequestDTO,
+  PromoteToStagingRequest,
+  type PromoteToStagingRequestDTO,
   UpdateAgentRequest,
   type UpdateAgentRequestDTO,
   UpdateAgentToolPermissionsRequest,
@@ -177,6 +182,59 @@ export class AgentsController {
     @Body(new ZodValidationPipe(PromoteAgentRequest)) body: PromoteAgentRequestDTO
   ): Promise<AgentResponseDTO> {
     return this.agentsService.promoteAgent(user, id, body);
+  }
+
+  @Post(':id/promote-to-staging')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('agents:write')
+  @ApiOperation({
+    summary: 'Promote agent draft -> staging (requires eval pass) and record release notes',
+  })
+  async promoteToStaging(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(PromoteToStagingRequest)) body: PromoteToStagingRequestDTO
+  ): Promise<{ readonly agent: AgentResponseDTO; readonly release: AgentReleaseResponseDTO }> {
+    return this.agentsService.promoteToStaging(user, id, body);
+  }
+
+  @Post(':id/promote-to-production')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('agents:write')
+  @ApiOperation({
+    summary:
+      'Promote agent staging -> production (requires scorecard pass + admin approval + optional 10% canary)',
+  })
+  async promoteToProduction(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(PromoteToProductionRequest)) body: PromoteToProductionRequestDTO
+  ): Promise<{ readonly agent: AgentResponseDTO; readonly release: AgentReleaseResponseDTO }> {
+    return this.agentsService.promoteToProduction(user, id, body);
+  }
+
+  @Get(':id/releases')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('agents:read')
+  @ApiOperation({
+    summary: 'List agent release history with release notes diffs, canary config & audit metadata',
+  })
+  async listReleases(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string
+  ): Promise<{
+    readonly organizationId: string;
+    readonly agentId: string;
+    readonly items: readonly AgentReleaseResponseDTO[];
+  }> {
+    const items = await this.agentsService.listReleases(user.organizationId, id);
+    return {
+      organizationId: user.organizationId,
+      agentId: id,
+      items,
+    };
   }
 
   @Put(':id/tool-permissions')
