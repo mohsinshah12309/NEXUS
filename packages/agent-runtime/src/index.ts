@@ -8,6 +8,7 @@ import type { AgentId, ExecutionId, ExecutionStatus } from '@nexus/shared';
 export * from './utils';
 export * from './triage-agent';
 export * from './investigation-agent';
+export * from './root-cause-analyzer';
 
 export interface AgentRuntimeContext {
   readonly agentId: AgentId;

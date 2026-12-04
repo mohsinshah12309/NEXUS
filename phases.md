@@ -1088,8 +1088,8 @@ NEXUS/
 | 19    | Temporal Activity Registration | In Progress | 6ccdd38    | 2026-12-04 |
 | 20    | Incident Intake API            | In Progress | 6de9f52    | 2026-12-04 |
 | 21    | Triage Agent                   | Completed   | f2e207e    | 2026-12-04 |
-| 22    | Investigation Agent            | Completed   | -          | 2026-12-04 |
-| 23    | Root Cause Analysis            | Planned     | -          | -          |
+| 22    | Investigation Agent            | Completed   | fecaf3f    | 2026-12-04 |
+| 23    | Root Cause Analysis            | Completed   | -          | 2026-12-04 |
 | 24    | Remediation Planner            | Planned     | -          | -          |
 | 25    | Human Approval Workflow        | Planned     | -          | -          |
 | 26    | Approval Request API & UI      | Planned     | -          | -          |

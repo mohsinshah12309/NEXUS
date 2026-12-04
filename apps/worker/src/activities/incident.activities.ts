@@ -6,6 +6,8 @@
 import type {
   InvestigationAgent,
   InvestigationResult,
+  RootCauseAnalysisResult,
+  RootCauseAnalyzer,
   TriageAgent,
   TriageAgentResult,
 } from '@nexus/agent-runtime';
@@ -34,6 +36,8 @@ export interface IncidentWorkflowInput {
   readonly workflowVersionId?: string | undefined;
   readonly agentId?: string | undefined;
   readonly toolPermissions?: readonly string[] | undefined;
+  readonly triageResult?: TriageAgentResult | undefined;
+  readonly investigationResult?: InvestigationResult | undefined;
 }
 
 export interface ActivityStageResult {
@@ -45,6 +49,7 @@ export interface ActivityStageResult {
   readonly completedAt: string;
   readonly triageResult?: TriageAgentResult | undefined;
   readonly investigationResult?: InvestigationResult | undefined;
+  readonly rcaResult?: RootCauseAnalysisResult | undefined;
 }
 
 export interface LLMCompletionActivityInput {
@@ -73,6 +78,7 @@ export interface IncidentActivitiesDependencies {
   readonly llmProvider?: LLMProvider | undefined;
   readonly triageAgent?: TriageAgent | undefined;
   readonly investigationAgent?: InvestigationAgent | undefined;
+  readonly rootCauseAnalyzer?: RootCauseAnalyzer | undefined;
   readonly heartbeatIntervalMs?: number | undefined;
   readonly heartbeatFn?: ((detail: unknown) => void) | undefined;
 }
@@ -98,7 +104,14 @@ export function createIncidentActivities(
   async function runStageActivity(
     stage: string,
     input: IncidentWorkflowInput,
-    buildSummary: () => string
+    executeStage: (idempotencyKey: string) => Promise<{
+      readonly summary: string;
+      readonly completedAt?: string | undefined;
+      readonly tokenUsage?: TokenUsage | undefined;
+      readonly triageResult?: TriageAgentResult | undefined;
+      readonly investigationResult?: InvestigationResult | undefined;
+      readonly rcaResult?: RootCauseAnalysisResult | undefined;
+    }>
   ): Promise<ActivityStageResult> {
     const idempotencyKey = `${input.executionId}:${stage}`;
     const outcome = await executeIdempotentActivity<
@@ -113,13 +126,22 @@ export function createIncidentActivities(
       heartbeatFn: deps.heartbeatFn,
       execute: async (emitHeartbeat) => {
         emitHeartbeat({ stage, incidentId: input.incidentId });
+        const stageOutcome = await executeStage(idempotencyKey);
         return {
+          ...(stageOutcome.tokenUsage !== undefined ? { tokenUsage: stageOutcome.tokenUsage } : {}),
           result: {
             stage,
             status: 'completed',
-            summary: buildSummary(),
+            summary: stageOutcome.summary,
             idempotencyKey,
-            completedAt: new Date().toISOString(),
+            completedAt: stageOutcome.completedAt ?? new Date().toISOString(),
+            ...(stageOutcome.triageResult !== undefined
+              ? { triageResult: stageOutcome.triageResult }
+              : {}),
+            ...(stageOutcome.investigationResult !== undefined
+              ? { investigationResult: stageOutcome.investigationResult }
+              : {}),
+            ...(stageOutcome.rcaResult !== undefined ? { rcaResult: stageOutcome.rcaResult } : {}),
           },
         };
       },
@@ -132,143 +154,129 @@ export function createIncidentActivities(
   }
 
   return {
-    triageActivity: async (input: IncidentWorkflowInput): Promise<ActivityStageResult> => {
-      if (deps.triageAgent !== undefined) {
-        const triageAgent = deps.triageAgent;
-        const idempotencyKey = `${input.executionId}:triage`;
-        const outcome = await executeIdempotentActivity<
-          Omit<ActivityStageResult, 'reusedCachedResult'>
-        >({
-          executionId: input.executionId,
-          organizationId: input.organizationId,
-          stepName: 'triage',
-          idempotencyKey,
-          historyStore,
-          heartbeatIntervalMs: deps.heartbeatIntervalMs,
-          heartbeatFn: deps.heartbeatFn,
-          execute: async (emitHeartbeat) => {
-            emitHeartbeat({ stage: 'triage', incidentId: input.incidentId });
-            const triageResult = await triageAgent.triage({
-              executionId: input.executionId,
-              incidentId: input.incidentId,
-              organizationId: input.organizationId,
-              agentId: input.agentId ?? 'triage-agent',
-              toolPermissions: input.toolPermissions ?? ['read-logs', 'read-deployments'],
-              title: input.title,
-              description: input.description,
-              initialSeverity: input.severity,
-              affectedServices: input.affectedServices,
-            });
-            return {
-              tokenUsage: triageResult.tokenUsage,
-              result: {
-                stage: 'triage',
-                status: 'completed',
-                summary: `Triaged incident "${input.title}" as ${triageResult.assessment.severityAssessment} (confidence=${triageResult.assessment.confidence}, route=${triageResult.routingDecision})`,
-                idempotencyKey,
-                completedAt: triageResult.completedAt,
-                triageResult,
-              },
-            };
-          },
-        });
+    triageActivity: async (input: IncidentWorkflowInput): Promise<ActivityStageResult> =>
+      runStageActivity('triage', input, async () => {
+        if (deps.triageAgent !== undefined) {
+          const triageResult = await deps.triageAgent.triage({
+            executionId: input.executionId,
+            incidentId: input.incidentId,
+            organizationId: input.organizationId,
+            agentId: input.agentId ?? 'triage-agent',
+            toolPermissions: input.toolPermissions ?? ['read-logs', 'read-deployments'],
+            title: input.title,
+            description: input.description,
+            initialSeverity: input.severity,
+            affectedServices: input.affectedServices,
+          });
+          return {
+            summary: `Triaged incident "${input.title}" as ${triageResult.assessment.severityAssessment} (confidence=${triageResult.assessment.confidence}, route=${triageResult.routingDecision})`,
+            completedAt: triageResult.completedAt,
+            tokenUsage: triageResult.tokenUsage,
+            triageResult,
+          };
+        }
 
         return {
-          ...outcome.result,
-          reusedCachedResult: outcome.reusedCachedResult,
+          summary: `Triaged incident "${input.title}" at severity ${input.severity}`,
         };
-      }
+      }),
 
-      return runStageActivity(
-        'triage',
-        input,
-        () => `Triaged incident "${input.title}" at severity ${input.severity}`
-      );
-    },
-
-    investigateActivity: async (input: IncidentWorkflowInput): Promise<ActivityStageResult> => {
-      if (deps.investigationAgent !== undefined) {
-        const investigationAgent = deps.investigationAgent;
-        const idempotencyKey = `${input.executionId}:investigate`;
-        const outcome = await executeIdempotentActivity<
-          Omit<ActivityStageResult, 'reusedCachedResult'>
-        >({
-          executionId: input.executionId,
-          organizationId: input.organizationId,
-          stepName: 'investigate',
-          idempotencyKey,
-          historyStore,
-          heartbeatIntervalMs: deps.heartbeatIntervalMs,
-          heartbeatFn: deps.heartbeatFn,
-          execute: async (emitHeartbeat) => {
-            emitHeartbeat({ stage: 'investigate', incidentId: input.incidentId });
-            const investigationResult = await investigationAgent.investigate({
-              executionId: input.executionId,
-              incidentId: input.incidentId,
-              organizationId: input.organizationId,
-              agentId: input.agentId ?? 'investigation-agent',
-              toolPermissions: input.toolPermissions ?? [
-                'read-logs',
-                'read-deployments',
-                'read-runbooks',
-              ],
-              title: input.title,
-              description: input.description,
-              severity: input.severity,
-              affectedServices: input.affectedServices,
-            });
-            return {
-              tokenUsage: {
-                inputTokens: investigationResult.totalTokens,
-                outputTokens: 0,
-                totalTokens: investigationResult.totalTokens,
-              },
-              result: {
-                stage: 'investigate',
-                status: 'completed',
-                summary: `Investigated incident "${input.title}" using ${investigationResult.distinctToolsUsed.length} tool(s) across ${investigationResult.iterations} iteration(s)`,
-                idempotencyKey,
-                completedAt: investigationResult.completedAt,
-                investigationResult,
-              },
-            };
-          },
-        });
+    investigateActivity: async (input: IncidentWorkflowInput): Promise<ActivityStageResult> =>
+      runStageActivity('investigate', input, async () => {
+        if (deps.investigationAgent !== undefined) {
+          const investigationResult = await deps.investigationAgent.investigate({
+            executionId: input.executionId,
+            incidentId: input.incidentId,
+            organizationId: input.organizationId,
+            agentId: input.agentId ?? 'investigation-agent',
+            toolPermissions: input.toolPermissions ?? [
+              'read-logs',
+              'read-deployments',
+              'read-runbooks',
+            ],
+            title: input.title,
+            description: input.description,
+            severity: input.severity,
+            affectedServices: input.affectedServices,
+          });
+          return {
+            summary: `Investigated incident "${input.title}" using ${investigationResult.distinctToolsUsed.length} tool(s) across ${investigationResult.iterations} iteration(s)`,
+            completedAt: investigationResult.completedAt,
+            tokenUsage: {
+              inputTokens: investigationResult.totalTokens,
+              outputTokens: 0,
+              totalTokens: investigationResult.totalTokens,
+            },
+            investigationResult,
+          };
+        }
 
         return {
-          ...outcome.result,
-          reusedCachedResult: outcome.reusedCachedResult,
+          summary: `Collected diagnostic signals for services: ${input.affectedServices.join(', ') || 'unspecified'}`,
         };
-      }
+      }),
 
-      return runStageActivity(
-        'investigate',
-        input,
-        () =>
-          `Collected diagnostic signals for services: ${input.affectedServices.join(', ') || 'unspecified'}`
-      );
-    },
+    planRemediationActivity: async (input: IncidentWorkflowInput): Promise<ActivityStageResult> =>
+      runStageActivity('planRemediation', input, async () => {
+        if (deps.rootCauseAnalyzer !== undefined) {
+          const savedInvestigation = await historyStore.findCompletedStep(
+            input.executionId,
+            `${input.executionId}:investigate`
+          );
+          const storedInvResult =
+            savedInvestigation !== undefined
+              ? (savedInvestigation.result as ActivityStageResult | undefined)?.investigationResult
+              : undefined;
+          const investigation = input.investigationResult ?? storedInvResult;
+          if (investigation === undefined) {
+            throw new Error(
+              `RootCauseAnalyzer requires prior investigationResult for execution "${input.executionId}"`
+            );
+          }
 
-    planRemediationActivity: (input) =>
-      runStageActivity(
-        'planRemediation',
-        input,
-        () => `Prepared remediation options for incident "${input.incidentId}"`
-      ),
+          const savedTriage = await historyStore.findCompletedStep(
+            input.executionId,
+            `${input.executionId}:triage`
+          );
+          const storedTriageResult =
+            savedTriage !== undefined
+              ? (savedTriage.result as ActivityStageResult | undefined)?.triageResult
+              : undefined;
+
+          const rcaResult = await deps.rootCauseAnalyzer.analyze({
+            executionId: input.executionId,
+            incidentId: input.incidentId,
+            organizationId: input.organizationId,
+            agentId: input.agentId ?? 'rca-agent',
+            title: input.title,
+            description: input.description,
+            severity: input.severity,
+            triage: input.triageResult ?? storedTriageResult,
+            investigation,
+          });
+
+          return {
+            summary: rcaResult.humanReadableSummary,
+            completedAt: rcaResult.completedAt,
+            tokenUsage: rcaResult.tokenUsage,
+            rcaResult,
+          };
+        }
+
+        return {
+          summary: `Prepared remediation options for incident "${input.incidentId}"`,
+        };
+      }),
 
     executeRemediationActivity: (input) =>
-      runStageActivity(
-        'executeRemediation',
-        input,
-        () => `Evaluated approved remediation step for incident "${input.incidentId}"`
-      ),
+      runStageActivity('executeRemediation', input, async () => ({
+        summary: `Evaluated approved remediation step for incident "${input.incidentId}"`,
+      })),
 
     verifyRecoveryActivity: (input) =>
-      runStageActivity(
-        'verifyRecovery',
-        input,
-        () => `Verified service health recovery for incident "${input.incidentId}"`
-      ),
+      runStageActivity('verifyRecovery', input, async () => ({
+        summary: `Verified service health recovery for incident "${input.incidentId}"`,
+      })),
 
     llmCompletionActivity: async (
       input: LLMCompletionActivityInput

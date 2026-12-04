@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { InvestigationAgent, TriageAgent } from '@nexus/agent-runtime';
+import {
+  InMemoryRcaBenchmarkStore,
+  InvestigationAgent,
+  RootCauseAnalyzer,
+  TriageAgent,
+} from '@nexus/agent-runtime';
 import { type LLMProvider, MockLLMProvider } from '@nexus/ai-core';
 
 import {
@@ -331,5 +336,82 @@ describe('Phase 18 Temporal Worker Initialization unit tests', () => {
 
     expect(out.investigationResult?.possibleCauses).toHaveLength(1);
     expect(out.investigationResult?.distinctToolsUsed).toContain('read-logs');
+  });
+
+  it('Phase 23: synthesizes ranked RootCauseHypothesis[] via planRemediationActivity and stores benchmark record', async () => {
+    const rcaProvider: LLMProvider = {
+      name: 'mock',
+      complete: async () => ({
+        content: JSON.stringify({
+          hypotheses: [
+            {
+              cause: 'Connection pool exhaustion on primary DB',
+              evidence: {
+                logSnippets: ['read-logs: connection pool saturated'],
+                deploymentTimestamps: ['2026-12-04T08:00:00Z'],
+                runbookReferences: ['runbooks/db-pool.md'],
+              },
+              confidence: 0.9,
+              confidenceExplanation: 'Log errors and deployment timing align directly.',
+              suggestedRemediation: 'Rollback deployment rev-2026.12',
+            },
+          ],
+          humanReadableSummary:
+            'Top root cause (90%): DB connection pool exhausted by recent deploy. Approve rollback.',
+        }),
+        provider: 'mock',
+        model: 'mock',
+        usage: { inputTokens: 90, outputTokens: 50, totalTokens: 140 },
+        durationMs: 6,
+      }),
+    };
+
+    const invProvider: LLMProvider = {
+      name: 'mock',
+      complete: async () => ({
+        content: JSON.stringify({
+          action: 'conclude',
+          possibleCauses: [
+            {
+              cause: 'Connection pool exhaustion',
+              evidence: ['read-logs: pool saturated'],
+              confidence: 0.88,
+            },
+          ],
+          summary: 'Pool exhausted',
+        }),
+        provider: 'mock',
+        model: 'mock',
+        usage: { inputTokens: 50, outputTokens: 25, totalTokens: 75 },
+        durationMs: 3,
+      }),
+    };
+
+    const benchmarkStore = new InMemoryRcaBenchmarkStore();
+    const historyStore = new InMemoryExecutionHistoryStore();
+    const activities = createIncidentActivities({
+      historyStore,
+      investigationAgent: new InvestigationAgent({ llmProvider: invProvider }),
+      rootCauseAnalyzer: new RootCauseAnalyzer({ llmProvider: rcaProvider, benchmarkStore }),
+    });
+
+    const stageInput = {
+      executionId: 'exec-rca-pipeline-1',
+      incidentId: 'inc-rca-pipeline-1',
+      organizationId: 'org-worker-1',
+      title: 'Orders DB exhaustion',
+      description: 'Pool full across all pods',
+      severity: 'critical' as const,
+      affectedServices: ['orders-api'],
+    };
+
+    await activities.investigateActivity(stageInput);
+    const rcaStage = await activities.planRemediationActivity(stageInput);
+
+    expect(rcaStage.rcaResult?.topHypothesis.confidence).toBe(0.9);
+    expect(rcaStage.rcaResult?.humanReadableSummary).toContain('90%');
+
+    const stored = await benchmarkStore.findByExecutionId('org-worker-1', 'exec-rca-pipeline-1');
+    expect(stored?.hypotheses).toHaveLength(1);
   });
 });
