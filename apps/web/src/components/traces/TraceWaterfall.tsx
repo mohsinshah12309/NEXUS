@@ -378,10 +378,11 @@ export function TraceWaterfall({
                           <div
                             aria-hidden="true"
                             style={{
-                              background: 'rgba(148, 163, 184, 0.2)',
+                              background: 'var(--nx-input-bg)',
+                              border: '1px solid var(--nx-border)',
                               blockSize: '8px',
                               inlineSize: '100%',
-                              borderRadius: '4px',
+                              borderRadius: '2px',
                               position: 'relative',
                               marginBlock: '0.25rem',
                             }}
@@ -392,12 +393,12 @@ export function TraceWaterfall({
                                 insetInlineStart: `${span.offsetPct}%`,
                                 inlineSize: `${span.widthPct}%`,
                                 blockSize: '100%',
-                                borderRadius: '4px',
+                                borderRadius: '2px',
                                 background: span.isSlowAnomaly
-                                  ? '#f97316'
+                                  ? '#f2b949'
                                   : span.status === 'ERROR'
-                                    ? '#ef4444'
-                                    : '#38bdf8',
+                                    ? '#f45d6c'
+                                    : '#eb7a44',
                               }}
                             />
                           </div>

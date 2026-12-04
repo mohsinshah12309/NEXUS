@@ -80,7 +80,7 @@ export function SecurityCenterDashboard({
       >
         <div>
           <h1>Security &amp; Governance Center — {organizationName}</h1>
-          <p style={{ color: '#94a3b8' }}>
+          <p className="nx-muted">
             Policy-as-Code enforcement, least-privilege permissions matrix, red-team defenses &amp;
             immutable audit trail.
           </p>
@@ -88,7 +88,7 @@ export function SecurityCenterDashboard({
 
         <NexusCard title="Security Score">
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-            <strong style={{ fontSize: '1.75rem' }}>{securityScore}/100</strong>
+            <strong className="nx-kpi-value">{securityScore}/100</strong>
             <NexusBadge variant={securityScore >= 85 ? 'success' : 'warning'}>
               Red-Team {redTeamPassCount}/{redTeamResults.length} · Violations {violations.length}
             </NexusBadge>
@@ -97,7 +97,7 @@ export function SecurityCenterDashboard({
       </header>
 
       {statusNotice !== null ? (
-        <div role="status" aria-live="polite" style={{ color: '#6ee7b7' }}>
+        <div role="status" aria-live="polite">
           {statusNotice}
         </div>
       ) : null}
@@ -198,15 +198,8 @@ export function SecurityCenterDashboard({
               onChange={(e): void => {
                 setDraftRuleText(readTargetValue(e.currentTarget));
               }}
-              style={{
-                flex: '1 1 20rem',
-                minBlockSize: '44px',
-                padding: '0.5rem',
-                background: '#0b1020',
-                color: '#f8fafc',
-                border: '1px solid rgba(148, 163, 184, 0.4)',
-                borderRadius: '0.5rem',
-              }}
+              className="nx-input"
+              style={{ flex: '1 1 20rem' }}
             />
             <NexusButton type="submit" variant="primary">
               Save Rule
@@ -269,8 +262,9 @@ export function SecurityCenterDashboard({
               <li
                 key={apr.id}
                 style={{
-                  border: '1px solid rgba(148, 163, 184, 0.25)',
-                  borderRadius: '0.5rem',
+                  border: '1px solid var(--nx-border)',
+                  borderRadius: 'var(--nx-radius-md)',
+                  background: 'var(--nx-surface-alt)',
                   padding: '0.75rem',
                   display: 'flex',
                   flexWrap: 'wrap',
@@ -284,7 +278,9 @@ export function SecurityCenterDashboard({
                   <NexusBadge variant={apr.riskLevel === 'high' ? 'danger' : 'warning'}>
                     {apr.riskLevel} risk
                   </NexusBadge>
-                  <div style={{ color: '#94a3b8', fontSize: '0.875rem' }}>{apr.reason}</div>
+                  <div className="nx-muted" style={{ fontSize: '0.875rem' }}>
+                    {apr.reason}
+                  </div>
                 </div>
                 <div style={{ display: 'flex', gap: '0.5rem' }}>
                   <NexusButton
@@ -414,15 +410,8 @@ export function SecurityCenterDashboard({
               onChange={(e): void => {
                 setAuditSearch(readTargetValue(e.currentTarget));
               }}
-              style={{
-                minBlockSize: '44px',
-                minInlineSize: '18rem',
-                padding: '0.5rem 0.75rem',
-                background: '#0b1020',
-                color: '#f8fafc',
-                border: '1px solid rgba(148, 163, 184, 0.4)',
-                borderRadius: '0.5rem',
-              }}
+              className="nx-input"
+              style={{ minInlineSize: '18rem' }}
             />
           </search>
 

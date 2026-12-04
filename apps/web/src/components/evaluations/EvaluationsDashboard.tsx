@@ -89,7 +89,7 @@ export function EvaluationsDashboard({
       >
         <div>
           <h1>Evaluation Quality Center — {organizationName}</h1>
-          <p style={{ color: '#94a3b8' }}>Configured Test Cases: {datasetCount}</p>
+          <p className="nx-muted">Configured Test Cases: {datasetCount}</p>
         </div>
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
@@ -109,16 +109,7 @@ export function EvaluationsDashboard({
             onClick={(): void => {
               onExportReport?.('pdf');
             }}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              minBlockSize: '44px',
-              padding: '0.5rem 0.9rem',
-              borderRadius: '0.5rem',
-              border: '1px solid rgba(148, 163, 184, 0.35)',
-              color: '#f8fafc',
-              textDecoration: 'none',
-            }}
+            className="nx-action-link"
           >
             Download Evaluation PDF
           </a>
@@ -128,16 +119,7 @@ export function EvaluationsDashboard({
             onClick={(): void => {
               onExportReport?.('json');
             }}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              minBlockSize: '44px',
-              padding: '0.5rem 0.9rem',
-              borderRadius: '0.5rem',
-              border: '1px solid rgba(148, 163, 184, 0.35)',
-              color: '#f8fafc',
-              textDecoration: 'none',
-            }}
+            className="nx-action-link"
           >
             Download Evaluation JSON
           </a>
@@ -145,7 +127,7 @@ export function EvaluationsDashboard({
       </header>
 
       {actionStatus !== null ? (
-        <div role="status" aria-live="polite" style={{ color: '#6ee7b7' }}>
+        <div role="status" aria-live="polite">
           {actionStatus}
         </div>
       ) : null}
@@ -201,8 +183,8 @@ export function EvaluationsDashboard({
           >
             <polyline
               fill="none"
-              stroke="#38bdf8"
-              strokeWidth={3}
+              stroke="#eb7a44"
+              strokeWidth={2.5}
               points={regressionHistory30d
                 .map((pt, idx) => {
                   const denom = Math.max(1, regressionHistory30d.length - 1);
@@ -218,8 +200,15 @@ export function EvaluationsDashboard({
               const y = 135 - Math.min(100, Math.max(0, pt.passRatePct));
               return (
                 <g key={pt.dayLabel}>
-                  <circle cx={x} cy={y} r={4} fill="#34d399" />
-                  <text x={x} y={152} fontSize={10} fill="#94a3b8" textAnchor="middle">
+                  <circle cx={x} cy={y} r={4} fill="#bfe852" />
+                  <text
+                    x={x}
+                    y={152}
+                    fontSize={10}
+                    fill="#a89d8d"
+                    fontFamily="var(--nx-font-mono)"
+                    textAnchor="middle"
+                  >
                     {pt.dayLabel}
                   </text>
                 </g>

@@ -5,6 +5,11 @@ import AgentsPage from '../app/agents/page';
 import NotFound from '../app/not-found';
 import SettingsPage from '../app/settings/page';
 import { LoginForm } from '../components/auth/LoginForm';
+import {
+  SettingsConsole,
+  validateBudgetCap,
+  validateWebhookUrl,
+} from '../components/settings/SettingsConsole';
 import { NexusModalDialog, WorkflowDagCanvas } from '../components/ui/primitives';
 
 import { NexusWebApiClient, type NexusWebApiError } from './api-client';
@@ -120,5 +125,32 @@ describe('Phase 49 Next.js Frontend Foundation tests', () => {
 
     const notFoundHtml = renderToStaticMarkup(<NotFound />);
     expect(notFoundHtml).toContain('404 — NEXUS Route Not Found');
+  });
+
+  it('validates /settings webhook URLs, budget boundaries, and cookie policy rendering', () => {
+    expect(validateWebhookUrl('')).toBe('Enter an n8n incident webhook URL.');
+    expect(validateWebhookUrl('ftp://example.com/hook')).toBe(
+      'Webhook URL must be http:// or https://.'
+    );
+    expect(validateWebhookUrl('not-a-url')).toContain('valid URL');
+    expect(validateWebhookUrl('https://n8n.internal/webhook/incident')).toBeNull();
+
+    expect(validateBudgetCap('')).toBe('Enter a monthly budget cap in USD.');
+    expect(validateBudgetCap('0')).toContain('positive number');
+    expect(validateBudgetCap('-25')).toContain('positive number');
+    expect(validateBudgetCap('abc')).toContain('positive number');
+    expect(validateBudgetCap('1000001')).toContain('positive number');
+    expect(validateBudgetCap('250.50')).toBeNull();
+
+    const bearerHtml = renderToStaticMarkup(
+      <SettingsConsole
+        organizationName="Test Org"
+        enforceHttpOnlyCookies={false}
+        monthlyBudgetLimitUsd={250}
+      />
+    );
+    expect(bearerHtml).toContain('Header Bearer Only');
+    expect(bearerHtml).toContain('value="250"');
+    expect(bearerHtml).toContain('Control-Plane Diagnostics');
   });
 });

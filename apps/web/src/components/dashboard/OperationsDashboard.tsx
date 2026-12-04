@@ -103,7 +103,7 @@ export function OperationsDashboard({
       >
         <div>
           <h1 style={{ margin: 0 }}>AI Operations Command Center — {organizationName}</h1>
-          <p style={{ marginBlockStart: '0.25rem', color: '#94a3b8' }}>
+          <p className="nx-muted" style={{ marginBlockStart: '0.25rem' }}>
             Source: <code>/executions/stats</code> · Refresh: every{' '}
             {Math.round(refreshIntervalMs / 1000)} seconds · {lastUpdatedLabel}
           </p>
@@ -121,17 +121,11 @@ export function OperationsDashboard({
           </NexusButton>
           <a
             href="/approvals"
+            className="nx-action-link"
             style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              minBlockSize: '44px',
-              padding: '0.5rem 0.95rem',
-              borderRadius: '0.5rem',
-              border: '1px solid rgba(251, 191, 36, 0.45)',
-              background: 'rgba(251, 191, 36, 0.12)',
-              color: '#fde68a',
-              textDecoration: 'none',
-              fontWeight: 600,
+              borderColor: 'var(--nx-warning-border)',
+              background: 'var(--nx-warning-fill)',
+              color: 'var(--nx-warning)',
             }}
           >
             View Pending Approvals ({metrics.pendingApprovalsCount})
@@ -140,22 +134,13 @@ export function OperationsDashboard({
       </header>
 
       {actionNotice !== null ? (
-        <div role="status" aria-live="polite" style={{ color: '#6ee7b7' }}>
+        <div role="status" aria-live="polite">
           {actionNotice}
         </div>
       ) : null}
 
       {hasAnyAlert ? (
-        <div
-          role="alert"
-          aria-label="Operations Alert Banner"
-          style={{
-            border: '1px solid rgba(251, 113, 133, 0.5)',
-            borderRadius: '0.75rem',
-            background: 'rgba(136, 19, 55, 0.25)',
-            padding: '0.875rem 1rem',
-          }}
-        >
+        <div role="alert" aria-label="Operations Alert Banner">
           <strong>Operational Alerts:</strong>{' '}
           {metrics.alerts.budgetWarnings.length > 0
             ? `Budget Warnings (${metrics.alerts.budgetWarnings.join('; ')}) · `
@@ -177,21 +162,21 @@ export function OperationsDashboard({
         }}
       >
         <NexusCard title="Active Agents">
-          <strong style={{ fontSize: '1.6rem' }}>{metrics.activeAgents}</strong>
+          <strong className="nx-kpi-value">{metrics.activeAgents}</strong>
         </NexusCard>
         <NexusCard title="Executions Today">
-          <strong style={{ fontSize: '1.6rem' }}>{metrics.executionsToday}</strong>
+          <strong className="nx-kpi-value">{metrics.executionsToday}</strong>
         </NexusCard>
         <NexusCard title="Success Rate">
-          <strong style={{ fontSize: '1.6rem', color: '#6ee7b7' }}>
+          <strong className="nx-kpi-value nx-kpi-value-signal">
             {metrics.successRatePct.toFixed(1)}%
           </strong>
         </NexusCard>
         <NexusCard title="Avg Latency">
-          <strong style={{ fontSize: '1.6rem' }}>{metrics.avgLatencyMs} ms</strong>
+          <strong className="nx-kpi-value">{metrics.avgLatencyMs} ms</strong>
         </NexusCard>
         <NexusCard title="Cost Today">
-          <strong style={{ fontSize: '1.6rem' }}>${metrics.costTodayUsd.toFixed(4)}</strong>
+          <strong className="nx-kpi-value">${metrics.costTodayUsd.toFixed(4)}</strong>
         </NexusCard>
         <NexusCard title="Failure Trend">
           <NexusBadge variant={metrics.failureTrendPct <= 0 ? 'success' : 'danger'}>
@@ -238,8 +223,8 @@ export function OperationsDashboard({
                       y={y}
                       width={barWidth}
                       height={height}
-                      rx={3}
-                      fill={point.failedCount > 0 ? '#fbbf24' : '#38bdf8'}
+                      rx={2}
+                      fill={point.failedCount > 0 ? '#f2b949' : '#eb7a44'}
                     />
                     <title>
                       {`${point.hourLabel}: ${point.count} executions (${point.failedCount} failed)`}
@@ -279,8 +264,9 @@ export function OperationsDashboard({
                     aria-valuemax={100}
                     style={{
                       blockSize: '10px',
-                      borderRadius: '999px',
-                      background: '#1e293b',
+                      borderRadius: '2px',
+                      background: 'var(--nx-input-bg)',
+                      border: '1px solid var(--nx-border)',
                       overflow: 'hidden',
                     }}
                   >
@@ -288,7 +274,8 @@ export function OperationsDashboard({
                       style={{
                         inlineSize: `${Math.min(100, Math.max(0, agent.successRatePct))}%`,
                         blockSize: '100%',
-                        background: agent.successRatePct >= 90 ? '#34d399' : '#fbbf24',
+                        background:
+                          agent.successRatePct >= 90 ? 'var(--nx-signal)' : 'var(--nx-warning)',
                       }}
                     />
                   </div>
@@ -313,8 +300,8 @@ export function OperationsDashboard({
             >
               <polyline
                 fill="none"
-                stroke="#34d399"
-                strokeWidth={3}
+                stroke="#bfe852"
+                strokeWidth={2.5}
                 points={metrics.costTrend7d
                   .map((pt, idx) => {
                     const denom = Math.max(1, metrics.costTrend7d.length - 1);
@@ -330,8 +317,15 @@ export function OperationsDashboard({
                 const y = 130 - (pt.costUsd / maxCost) * 100;
                 return (
                   <g key={pt.dayLabel}>
-                    <circle cx={x} cy={y} r={4} fill="#38bdf8" />
-                    <text x={x} y={150} fontSize={10} fill="#94a3b8" textAnchor="middle">
+                    <circle cx={x} cy={y} r={4} fill="#eb7a44" />
+                    <text
+                      x={x}
+                      y={150}
+                      fontSize={10}
+                      fill="#a89d8d"
+                      fontFamily="var(--nx-font-mono)"
+                      textAnchor="middle"
+                    >
                       {pt.dayLabel}
                     </text>
                   </g>
@@ -378,14 +372,7 @@ export function OperationsDashboard({
             onChange={(e): void => {
               setIncidentTitle(readTargetValue(e.currentTarget));
             }}
-            style={{
-              minBlockSize: '44px',
-              padding: '0.5rem',
-              background: '#0b1020',
-              color: '#f8fafc',
-              border: '1px solid rgba(148, 163, 184, 0.4)',
-              borderRadius: '0.5rem',
-            }}
+            className="nx-input"
           />
 
           <label htmlFor="ops-inc-severity">Severity</label>
@@ -398,14 +385,7 @@ export function OperationsDashboard({
                 readTargetValue(e.currentTarget) as 'low' | 'medium' | 'high' | 'critical'
               );
             }}
-            style={{
-              minBlockSize: '44px',
-              padding: '0.5rem',
-              background: '#0b1020',
-              color: '#f8fafc',
-              border: '1px solid rgba(148, 163, 184, 0.4)',
-              borderRadius: '0.5rem',
-            }}
+            className="nx-input"
           >
             <option value="low">Low</option>
             <option value="medium">Medium</option>
@@ -422,13 +402,7 @@ export function OperationsDashboard({
             onChange={(e): void => {
               setIncidentDesc(readTargetValue(e.currentTarget));
             }}
-            style={{
-              padding: '0.5rem',
-              background: '#0b1020',
-              color: '#f8fafc',
-              border: '1px solid rgba(148, 163, 184, 0.4)',
-              borderRadius: '0.5rem',
-            }}
+            className="nx-input"
           />
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>

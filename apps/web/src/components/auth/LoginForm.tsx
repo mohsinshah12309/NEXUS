@@ -57,14 +57,7 @@ export function LoginForm({
             spellCheck={false}
             enterKeyHint="next"
             aria-invalid={errorMessage !== null ? true : undefined}
-            style={{
-              minBlockSize: '44px',
-              padding: '0.5rem 0.75rem',
-              borderRadius: '0.5rem',
-              border: '1px solid rgba(148, 163, 184, 0.4)',
-              background: '#0b1020',
-              color: '#f8fafc',
-            }}
+            className="nx-input"
           />
         </div>
 
@@ -80,13 +73,10 @@ export function LoginForm({
               onClick={(): void => {
                 setShowPassword((prev) => !prev);
               }}
+              className="nx-btn"
               style={{
                 minBlockSize: '36px',
-                padding: '0.25rem 0.6rem',
-                borderRadius: '0.375rem',
-                border: '1px solid rgba(148, 163, 184, 0.3)',
-                background: 'transparent',
-                color: '#cbd5e1',
+                padding: '0.25rem 0.65rem',
                 fontSize: '0.8rem',
               }}
             >
@@ -103,22 +93,15 @@ export function LoginForm({
             enterKeyHint="done"
             aria-describedby="nexus-login-pw-hint"
             aria-invalid={errorMessage !== null ? true : undefined}
-            style={{
-              minBlockSize: '44px',
-              padding: '0.5rem 0.75rem',
-              borderRadius: '0.5rem',
-              border: '1px solid rgba(148, 163, 184, 0.4)',
-              background: '#0b1020',
-              color: '#f8fafc',
-            }}
+            className="nx-input"
           />
-          <span id="nexus-login-pw-hint" style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
+          <span id="nexus-login-pw-hint" className="nx-muted" style={{ fontSize: '0.8rem' }}>
             Minimum 8 characters. Protected routes redirect here automatically without a session.
           </span>
         </div>
 
         {errorMessage !== null ? (
-          <div role="alert" aria-live="polite" style={{ color: '#fda4af', fontSize: '0.875rem' }}>
+          <div role="alert" aria-live="polite">
             {errorMessage}
           </div>
         ) : null}

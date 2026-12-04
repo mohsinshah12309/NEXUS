@@ -81,7 +81,7 @@ export function FailureLabDashboard({
       >
         <div>
           <h1>Failure Lab Chaos Console — {organizationName}</h1>
-          <p style={{ color: '#94a3b8' }}>
+          <p className="nx-muted">
             Controlled fault injection into agent workflows.{' '}
             <NexusBadge variant={environment === 'production' ? 'danger' : 'success'}>
               Safety Guard: {environment} (Sandbox/Staging Only by Default)
@@ -91,23 +91,10 @@ export function FailureLabDashboard({
 
         <NexusCard title="Resilience Score">
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-            <strong style={{ fontSize: '1.75rem', color: '#6ee7b7' }}>
+            <strong className="nx-kpi-value nx-kpi-value-signal">
               {resilienceScorePct.toFixed(1)}%
             </strong>
-            <a
-              href={pdfHref}
-              download="nexus-chaos-report.pdf"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                minBlockSize: '44px',
-                padding: '0.45rem 0.85rem',
-                borderRadius: '0.5rem',
-                border: '1px solid rgba(148, 163, 184, 0.35)',
-                color: '#f8fafc',
-                textDecoration: 'none',
-              }}
-            >
+            <a href={pdfHref} download="nexus-chaos-report.pdf" className="nx-action-link">
               Download Chaos PDF
             </a>
           </div>
@@ -166,14 +153,7 @@ export function FailureLabDashboard({
               onChange={(e): void => {
                 setScenario(readTargetValue(e.currentTarget) as ChaosScenario);
               }}
-              style={{
-                minBlockSize: '44px',
-                padding: '0.5rem',
-                background: '#0b1020',
-                color: '#f8fafc',
-                border: '1px solid rgba(148, 163, 184, 0.4)',
-                borderRadius: '0.5rem',
-              }}
+              className="nx-input"
             >
               {CHAOS_SCENARIOS.map((sc) => (
                 <option key={sc} value={sc}>
@@ -192,14 +172,7 @@ export function FailureLabDashboard({
               onChange={(e): void => {
                 setTargetAgentId(readTargetValue(e.currentTarget));
               }}
-              style={{
-                minBlockSize: '44px',
-                padding: '0.5rem',
-                background: '#0b1020',
-                color: '#f8fafc',
-                border: '1px solid rgba(148, 163, 184, 0.4)',
-                borderRadius: '0.5rem',
-              }}
+              className="nx-input"
             >
               {availableAgents.map((agent) => (
                 <option key={agent} value={agent}>
@@ -220,14 +193,7 @@ export function FailureLabDashboard({
               onChange={(e): void => {
                 setProbability(readTargetValue(e.currentTarget));
               }}
-              style={{
-                minBlockSize: '44px',
-                padding: '0.5rem',
-                background: '#0b1020',
-                color: '#f8fafc',
-                border: '1px solid rgba(148, 163, 184, 0.4)',
-                borderRadius: '0.5rem',
-              }}
+              className="nx-input"
             />
           </div>
 
@@ -242,14 +208,7 @@ export function FailureLabDashboard({
               onChange={(e): void => {
                 setDurationSeconds(readTargetValue(e.currentTarget));
               }}
-              style={{
-                minBlockSize: '44px',
-                padding: '0.5rem',
-                background: '#0b1020',
-                color: '#f8fafc',
-                border: '1px solid rgba(148, 163, 184, 0.4)',
-                borderRadius: '0.5rem',
-              }}
+              className="nx-input"
             />
           </div>
 
@@ -261,11 +220,7 @@ export function FailureLabDashboard({
         </form>
 
         {notice !== null ? (
-          <div
-            role="status"
-            aria-live="polite"
-            style={{ marginBlockStart: '0.75rem', color: '#7dd3fc' }}
-          >
+          <div role="status" aria-live="polite" style={{ marginBlockStart: '0.75rem' }}>
             {notice}
           </div>
         ) : null}

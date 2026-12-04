@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * @nexus/web - Accessible Composable UI Primitives & React Flow-Compatible Workflow DAG Canvas
- * Phase 49: shadcn/ui-inspired cards, badges, buttons, native <dialog> modals & workflow canvas
+ * @nexus/web - Accessible Composable UI Primitives & Workflow Topology Schematic
+ * Phase 49: Token-driven Obsidian Basalt & Burnished Copper cards, badges, buttons, dialogs & DAG
  */
 
 import type { ReactNode } from 'react';
@@ -21,25 +21,11 @@ export function NexusCard({
   className = '',
 }: NexusCardProps): JSX.Element {
   return (
-    <section
-      className={`rounded-xl border border-slate-700/60 bg-slate-900/90 p-5 text-slate-100 shadow-sm ${className}`}
-      style={{
-        border: '1px solid rgba(148, 163, 184, 0.24)',
-        borderRadius: '0.75rem',
-        background: '#11182c',
-        padding: '1.125rem',
-      }}
-    >
+    <section className={`nx-card ${className}`.trim()}>
       {title !== undefined ? (
-        <header style={{ marginBlockEnd: '0.75rem' }}>
-          <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: '#f8fafc' }}>
-            {title}
-          </h2>
-          {subtitle !== undefined ? (
-            <p style={{ marginBlockStart: '0.25rem', fontSize: '0.85rem', color: '#94a3b8' }}>
-              {subtitle}
-            </p>
-          ) : null}
+        <header className="nx-card-header">
+          <h2 className="nx-card-title">{title}</h2>
+          {subtitle !== undefined ? <p className="nx-card-subtitle">{subtitle}</p> : null}
         </header>
       ) : null}
       {children}
@@ -49,14 +35,12 @@ export function NexusCard({
 
 export type NexusBadgeVariant = 'neutral' | 'success' | 'warning' | 'danger' | 'info';
 
-const BADGE_STYLES: Readonly<
-  Record<NexusBadgeVariant, { readonly bg: string; readonly border: string; readonly fg: string }>
-> = {
-  neutral: { bg: 'rgba(148, 163, 184, 0.14)', border: 'rgba(148, 163, 184, 0.35)', fg: '#e2e8f0' },
-  success: { bg: 'rgba(52, 211, 153, 0.14)', border: 'rgba(52, 211, 153, 0.45)', fg: '#6ee7b7' },
-  warning: { bg: 'rgba(251, 191, 36, 0.14)', border: 'rgba(251, 191, 36, 0.45)', fg: '#fde68a' },
-  danger: { bg: 'rgba(251, 113, 133, 0.14)', border: 'rgba(251, 113, 133, 0.45)', fg: '#fda4af' },
-  info: { bg: 'rgba(56, 189, 248, 0.14)', border: 'rgba(56, 189, 248, 0.45)', fg: '#7dd3fc' },
+const BADGE_CLASS: Readonly<Record<NexusBadgeVariant, string>> = {
+  neutral: 'nx-badge',
+  success: 'nx-badge nx-badge-success',
+  warning: 'nx-badge nx-badge-warning',
+  danger: 'nx-badge nx-badge-danger',
+  info: 'nx-badge nx-badge-info',
 };
 
 export function NexusBadge({
@@ -66,24 +50,7 @@ export function NexusBadge({
   readonly variant?: NexusBadgeVariant | undefined;
   readonly children: ReactNode;
 }): JSX.Element {
-  const palette = BADGE_STYLES[variant];
-  return (
-    <span
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        padding: '0.18rem 0.55rem',
-        borderRadius: '9999px',
-        fontSize: '0.75rem',
-        fontWeight: 600,
-        backgroundColor: palette.bg,
-        border: `1px solid ${palette.border}`,
-        color: palette.fg,
-      }}
-    >
-      {children}
-    </span>
-  );
+  return <span className={BADGE_CLASS[variant]}>{children}</span>;
 }
 
 export function NexusButton({
@@ -99,34 +66,15 @@ export function NexusButton({
   readonly onClick?: (() => void) | undefined;
   readonly children: ReactNode;
 }): JSX.Element {
-  const styleByVariant =
+  const variantClass =
     variant === 'primary'
-      ? { background: '#0284c7', borderColor: '#38bdf8', color: '#ffffff' }
+      ? 'nx-btn nx-btn-primary'
       : variant === 'danger'
-        ? { background: 'rgba(225, 29, 72, 0.25)', borderColor: '#fb7185', color: '#ffe4e6' }
-        : {
-            background: 'rgba(30, 41, 59, 0.9)',
-            borderColor: 'rgba(148, 163, 184, 0.35)',
-            color: '#f8fafc',
-          };
+        ? 'nx-btn nx-btn-danger'
+        : 'nx-btn';
 
   return (
-    <button
-      type={type}
-      disabled={disabled}
-      onClick={onClick}
-      style={{
-        minBlockSize: '44px',
-        padding: '0.5rem 0.95rem',
-        borderRadius: '0.5rem',
-        border: `1px solid ${styleByVariant.borderColor}`,
-        background: styleByVariant.background,
-        color: styleByVariant.color,
-        fontWeight: 600,
-        cursor: disabled ? 'not-allowed' : 'pointer',
-        opacity: disabled ? 0.55 : 1,
-      }}
-    >
+    <button type={type} disabled={disabled} onClick={onClick} className={variantClass}>
       {children}
     </button>
   );
@@ -150,13 +98,7 @@ export function NexusModalDialog({
       id={id}
       open={open ? true : undefined}
       aria-labelledby={`${id}-title`}
-      style={{
-        border: '1px solid rgba(148, 163, 184, 0.3)',
-        borderRadius: '0.75rem',
-        background: '#11182c',
-        color: '#f8fafc',
-        padding: '1.25rem',
-      }}
+      className="nx-dialog"
     >
       <div
         style={{
@@ -195,6 +137,25 @@ export interface WorkflowDagEdge {
   readonly label?: string | undefined;
 }
 
+function getNodePalette(role: WorkflowDagNode['role']): {
+  readonly stroke: string;
+  readonly dot: string;
+  readonly tag: string;
+} {
+  switch (role) {
+    case 'approval':
+      return { stroke: '#f2b949', dot: '#f2b949', tag: '#fef3c7' };
+    case 'tool':
+    case 'compensation':
+      return { stroke: '#bfe852', dot: '#bfe852', tag: '#d9f99d' };
+    case 'trigger':
+      return { stroke: '#e8c374', dot: '#e8c374', tag: '#fde68a' };
+    case 'agent':
+    default:
+      return { stroke: '#eb7a44', dot: '#eb7a44', tag: '#ffa173' };
+  }
+}
+
 export function WorkflowDagCanvas({
   title,
   nodes,
@@ -205,15 +166,21 @@ export function WorkflowDagCanvas({
   readonly edges: readonly WorkflowDagEdge[];
 }): JSX.Element {
   const nodeMap = new Map(nodes.map((node) => [node.id, node]));
-  const width = Math.max(640, ...nodes.map((n) => n.x + 190));
+  const width = Math.max(760, ...nodes.map((n) => n.x + 190));
   const height = Math.max(220, ...nodes.map((n) => n.y + 90));
 
   return (
-    <NexusCard title={title} subtitle="React Flow-compatible durable Temporal workflow graph">
+    <NexusCard title={title} subtitle="React Flow-compatible durable Temporal workflow schematic">
       <div
         role="region"
         aria-label={`Workflow graph: ${title}`}
-        style={{ overflowX: 'auto', paddingBlock: '0.5rem' }}
+        style={{
+          overflowX: 'auto',
+          paddingBlock: '0.5rem',
+          background: 'var(--nx-input-bg)',
+          border: '1px solid var(--nx-border)',
+          borderRadius: 'var(--nx-radius-md)',
+        }}
       >
         <svg
           width={width}
@@ -221,50 +188,106 @@ export function WorkflowDagCanvas({
           viewBox={`0 0 ${width} ${height}`}
           role="img"
           aria-label={`${title} workflow topology with ${nodes.length} nodes and ${edges.length} edges`}
+          style={{ display: 'block', maxInlineSize: '100%', height: 'auto' }}
         >
+          <defs>
+            <pattern id="nx-dag-grid" width="24" height="24" patternUnits="userSpaceOnUse">
+              <path
+                d="M 24 0 L 0 0 0 24"
+                fill="none"
+                stroke="rgba(214, 205, 191, 0.06)"
+                strokeWidth="1"
+              />
+            </pattern>
+            <marker
+              id="nx-dag-arrow"
+              markerWidth="8"
+              markerHeight="8"
+              refX="7"
+              refY="4"
+              orient="auto"
+            >
+              <path d="M 0 1 L 7 4 L 0 7 z" fill="#eb7a44" />
+            </marker>
+          </defs>
+
+          <rect width={width} height={height} fill="url(#nx-dag-grid)" />
+
           {edges.map((edge) => {
             const src = nodeMap.get(edge.source);
             const tgt = nodeMap.get(edge.target);
             if (src === undefined || tgt === undefined) return null;
-            const x1 = src.x + 150;
-            const y1 = src.y + 26;
-            const x2 = tgt.x;
-            const y2 = tgt.y + 26;
+            const x1 = src.x + 154;
+            const y1 = src.y + 27;
+            const x2 = tgt.x - 4;
+            const y2 = tgt.y + 27;
             return (
               <g key={edge.id}>
-                <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#38bdf8" strokeWidth={2} />
+                <line
+                  x1={x1}
+                  y1={y1}
+                  x2={x2}
+                  y2={y2}
+                  stroke="#eb7a44"
+                  strokeWidth={1.75}
+                  markerEnd="url(#nx-dag-arrow)"
+                />
                 {edge.label !== undefined ? (
-                  <text
-                    x={(x1 + x2) / 2}
-                    y={(y1 + y2) / 2 - 6}
-                    fill="#94a3b8"
-                    fontSize={11}
-                    textAnchor="middle"
-                  >
-                    {edge.label}
-                  </text>
+                  <g>
+                    <rect
+                      x={(x1 + x2) / 2 - Math.max(44, edge.label.length * 6.5 + 12) / 2}
+                      y={(y1 + y2) / 2 - 9}
+                      width={Math.max(44, edge.label.length * 6.5 + 12)}
+                      height={18}
+                      rx={2}
+                      fill="#14120f"
+                      stroke="rgba(214, 205, 191, 0.28)"
+                    />
+                    <text
+                      x={(x1 + x2) / 2}
+                      y={(y1 + y2) / 2 + 3}
+                      fill="#f4eee4"
+                      fontSize={10}
+                      fontFamily="var(--nx-font-mono)"
+                      textAnchor="middle"
+                    >
+                      {edge.label}
+                    </text>
+                  </g>
                 ) : null}
               </g>
             );
           })}
-          {nodes.map((node) => (
-            <g key={node.id} transform={`translate(${node.x}, ${node.y})`}>
-              <rect
-                width={150}
-                height={52}
-                rx={10}
-                fill="#18223d"
-                stroke={node.role === 'approval' ? '#fbbf24' : '#38bdf8'}
-                strokeWidth={1.5}
-              />
-              <text x={12} y={22} fill="#f8fafc" fontSize={12} fontWeight={700}>
-                {node.label}
-              </text>
-              <text x={12} y={39} fill="#94a3b8" fontSize={10}>
-                {node.role.toUpperCase()}
-              </text>
-            </g>
-          ))}
+
+          {nodes.map((node) => {
+            const palette = getNodePalette(node.role);
+            return (
+              <g key={node.id} transform={`translate(${node.x}, ${node.y})`}>
+                <rect
+                  width={154}
+                  height={54}
+                  rx={4}
+                  fill="#181512"
+                  stroke={palette.stroke}
+                  strokeWidth={1.5}
+                />
+                <rect width={4} height={54} rx={2} fill={palette.stroke} />
+                <circle cx={142} cy={14} r={3} fill={palette.dot} />
+                <text x={14} y={23} fill="#f4eee4" fontSize={12} fontWeight={700}>
+                  {node.label}
+                </text>
+                <text
+                  x={14}
+                  y={40}
+                  fill={palette.tag}
+                  fontSize={10}
+                  fontFamily="var(--nx-font-mono)"
+                >
+                  {node.role.toUpperCase()}
+                </text>
+              </g>
+            );
+          })}
         </svg>
       </div>
     </NexusCard>

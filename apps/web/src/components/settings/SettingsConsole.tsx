@@ -5,7 +5,7 @@
  * Phase 49: Organization Auth Policy, n8n Automation Webhooks & Budget Settings
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { readTargetValue } from '../ui/form-helpers';
 import { NexusBadge, NexusButton, NexusCard } from '../ui/primitives';
@@ -17,6 +17,51 @@ export interface SettingsConsoleProps {
   readonly monthlyBudgetLimitUsd?: number | undefined;
 }
 
+const STORAGE_KEY = 'nexus.workspace.settings.v1';
+
+interface PersistedWorkspaceSettings {
+  readonly n8nWebhookUrl?: string;
+  readonly monthlyBudgetLimitUsd?: string;
+}
+
+interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+function getBrowserStorage(): StorageLike | null {
+  const g = globalThis as unknown as { readonly localStorage?: StorageLike | undefined };
+  return g.localStorage ?? null;
+}
+
+export function validateWebhookUrl(rawUrl: string): string | null {
+  const trimmed = rawUrl.trim();
+  if (trimmed.length === 0) {
+    return 'Enter an n8n incident webhook URL.';
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return 'Webhook URL must be http:// or https://.';
+    }
+    return null;
+  } catch {
+    return 'Webhook URL must be a valid URL (e.g. http://localhost:5678/webhook/nexus-incident-intake).';
+  }
+}
+
+export function validateBudgetCap(rawValue: string): string | null {
+  const trimmed = rawValue.trim();
+  if (trimmed.length === 0) {
+    return 'Enter a monthly budget cap in USD.';
+  }
+  const numeric = Number(trimmed);
+  if (!Number.isFinite(numeric) || numeric <= 0 || numeric > 1_000_000) {
+    return 'Monthly budget cap must be a positive number up to 1,000,000 USD.';
+  }
+  return null;
+}
+
 export function SettingsConsole({
   organizationName,
   n8nWebhookUrl = 'http://localhost:5678/webhook/nexus-incident-intake',
@@ -26,85 +71,188 @@ export function SettingsConsole({
   const [webhookUrl, setWebhookUrl] = useState(n8nWebhookUrl);
   const [budgetCap, setBudgetCap] = useState(String(monthlyBudgetLimitUsd));
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const [webhookInvalid, setWebhookInvalid] = useState(false);
+  const [budgetInvalid, setBudgetInvalid] = useState(false);
+  const [apiHealthLabel, setApiHealthLabel] = useState<string>('Checking API health...');
+
+  useEffect(() => {
+    try {
+      const storage = getBrowserStorage();
+      if (storage !== null) {
+        const raw = storage.getItem(STORAGE_KEY);
+        if (raw !== null) {
+          const parsed = JSON.parse(raw) as PersistedWorkspaceSettings;
+          if (typeof parsed.n8nWebhookUrl === 'string' && parsed.n8nWebhookUrl.length > 0) {
+            setWebhookUrl(parsed.n8nWebhookUrl);
+          }
+          if (
+            typeof parsed.monthlyBudgetLimitUsd === 'string' &&
+            parsed.monthlyBudgetLimitUsd.length > 0
+          ) {
+            setBudgetCap(parsed.monthlyBudgetLimitUsd);
+          }
+        }
+      }
+    } catch {
+      // Ignore malformed browser storage
+    }
+
+    const controller = new AbortController();
+    void fetch('/health', { signal: controller.signal, credentials: 'include' })
+      .then(async (res) => {
+        if (!res.ok) {
+          setApiHealthLabel(`API proxy responded HTTP ${res.status}`);
+          return;
+        }
+        const body = (await res.json()) as { readonly status?: string };
+        setApiHealthLabel(
+          body.status === 'ok' ? 'Connected (API & Dependencies Healthy)' : 'API Degraded'
+        );
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setApiHealthLabel('API offline — local workspace validation active');
+        }
+      });
+
+    return (): void => {
+      controller.abort();
+    };
+  }, []);
 
   return (
     <section aria-label="Organization Settings Console" style={{ display: 'grid', gap: '1.25rem' }}>
       <header>
         <h1>Workspace Settings — {organizationName}</h1>
-        <p style={{ color: '#94a3b8' }}>
+        <p className="nx-muted">
           Configure authentication cookies, n8n workflow webhook endpoints, and monthly organization
           budget limits.
         </p>
       </header>
 
-      <NexusCard title="Authentication & Cookie Security Policy">
-        <p>
-          JWT transport:{' '}
-          <NexusBadge variant={enforceHttpOnlyCookies ? 'success' : 'warning'}>
-            {enforceHttpOnlyCookies ? 'httpOnly + SameSite=Lax Enforced' : 'Header Bearer Only'}
-          </NexusBadge>
-        </p>
-      </NexusCard>
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(17rem, 1fr))',
+          gap: '1rem',
+        }}
+      >
+        <NexusCard title="Authentication & Cookie Security Policy">
+          <p>
+            JWT transport:{' '}
+            <NexusBadge variant={enforceHttpOnlyCookies ? 'success' : 'warning'}>
+              {enforceHttpOnlyCookies ? 'httpOnly + SameSite=Lax Enforced' : 'Header Bearer Only'}
+            </NexusBadge>
+          </p>
+          <p className="nx-muted" style={{ fontSize: '0.84rem' }}>
+            Access and refresh tokens remain unreadable to client JavaScript and travel
+            automatically on same-origin <code>/api/v1</code> requests.
+          </p>
+        </NexusCard>
+
+        <NexusCard title="Control-Plane Diagnostics">
+          <p>
+            Backend proxy:{' '}
+            <NexusBadge variant={apiHealthLabel.startsWith('Connected') ? 'success' : 'info'}>
+              {apiHealthLabel}
+            </NexusBadge>
+          </p>
+          <p className="nx-muted" style={{ fontSize: '0.84rem' }}>
+            Upstream rewrite targets <code>/api/v1/*</code> and <code>/health</code> with
+            <code>X-Request-Id</code> propagation.
+          </p>
+        </NexusCard>
+      </div>
 
       <NexusCard title="Automation & Budget Configuration">
         <form
+          noValidate
           onSubmit={(event): void => {
             event.preventDefault();
-            setSavedNotice(`Settings validated (n8n webhook ${webhookUrl}, cap $${budgetCap}).`);
+            const urlErr = validateWebhookUrl(webhookUrl);
+            const capErr = validateBudgetCap(budgetCap);
+            setWebhookInvalid(urlErr !== null);
+            setBudgetInvalid(capErr !== null);
+
+            if (urlErr !== null || capErr !== null) {
+              setSavedNotice(null);
+              setValidationError(urlErr ?? capErr);
+              return;
+            }
+
+            const normalizedCap = Number(budgetCap.trim()).toFixed(2);
+            const normalizedUrl = webhookUrl.trim();
+            setValidationError(null);
+            setBudgetCap(normalizedCap);
+            setWebhookUrl(normalizedUrl);
+
+            try {
+              const storage = getBrowserStorage();
+              if (storage !== null) {
+                storage.setItem(
+                  STORAGE_KEY,
+                  JSON.stringify({
+                    n8nWebhookUrl: normalizedUrl,
+                    monthlyBudgetLimitUsd: normalizedCap,
+                  } satisfies PersistedWorkspaceSettings)
+                );
+              }
+            } catch {
+              // Non-fatal if storage is blocked
+            }
+
+            setSavedNotice(
+              `Settings validated (n8n webhook ${normalizedUrl}, cap $${normalizedCap}).`
+            );
           }}
-          style={{ display: 'grid', gap: '1rem', maxInlineSize: '36rem' }}
+          style={{ display: 'grid', gap: '1rem', maxInlineSize: '38rem' }}
         >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
             <label htmlFor="settings-n8n-webhook">n8n Incident Webhook URL</label>
             <input
               id="settings-n8n-webhook"
               name="n8nWebhookUrl"
               type="url"
+              required
+              aria-invalid={webhookInvalid ? true : undefined}
               value={webhookUrl}
               onChange={(e): void => {
                 setWebhookUrl(readTargetValue(e.currentTarget));
+                setWebhookInvalid(false);
+                setValidationError(null);
                 setSavedNotice(null);
-              }}
-              style={{
-                minBlockSize: '44px',
-                padding: '0.5rem 0.75rem',
-                borderRadius: '0.5rem',
-                border: '1px solid rgba(148, 163, 184, 0.4)',
-                background: '#0b1020',
-                color: '#f8fafc',
               }}
             />
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
             <label htmlFor="settings-monthly-budget">Default Monthly Budget Cap (USD)</label>
             <input
               id="settings-monthly-budget"
               name="monthlyBudgetLimitUsd"
               type="text"
               inputMode="decimal"
+              required
+              aria-invalid={budgetInvalid ? true : undefined}
               value={budgetCap}
               onChange={(e): void => {
                 setBudgetCap(readTargetValue(e.currentTarget));
+                setBudgetInvalid(false);
+                setValidationError(null);
                 setSavedNotice(null);
-              }}
-              style={{
-                minBlockSize: '44px',
-                padding: '0.5rem 0.75rem',
-                borderRadius: '0.5rem',
-                border: '1px solid rgba(148, 163, 184, 0.4)',
-                background: '#0b1020',
-                color: '#f8fafc',
               }}
             />
           </div>
 
+          {validationError !== null ? (
+            <div role="alert" aria-live="polite">
+              {validationError}
+            </div>
+          ) : null}
+
           {savedNotice !== null ? (
-            <div
-              role="status"
-              aria-live="polite"
-              style={{ color: '#6ee7b7', fontSize: '0.875rem' }}
-            >
+            <div role="status" aria-live="polite">
               {savedNotice}
             </div>
           ) : null}

@@ -27,11 +27,11 @@ export interface AgentsDirectoryProps {
 }
 
 const DEFAULT_WORKFLOW_NODES: readonly WorkflowDagNode[] = [
-  { id: 'trigger', label: 'Incident Webhook', role: 'trigger', x: 20, y: 70 },
-  { id: 'triage', label: 'Triage Agent', role: 'agent', x: 210, y: 70 },
-  { id: 'investigate', label: 'Investigation Agent', role: 'agent', x: 400, y: 20 },
-  { id: 'approval', label: 'HITL Approval Gate', role: 'approval', x: 400, y: 120 },
-  { id: 'remediate', label: 'Execute & Compensate', role: 'tool', x: 590, y: 70 },
+  { id: 'trigger', label: 'Incident Webhook', role: 'trigger', x: 20, y: 74 },
+  { id: 'triage', label: 'Triage Agent', role: 'agent', x: 252, y: 74 },
+  { id: 'investigate', label: 'Investigation Agent', role: 'agent', x: 488, y: 20 },
+  { id: 'approval', label: 'HITL Approval Gate', role: 'approval', x: 488, y: 126 },
+  { id: 'remediate', label: 'Execute & Compensate', role: 'tool', x: 724, y: 74 },
 ];
 
 const DEFAULT_WORKFLOW_EDGES: readonly WorkflowDagEdge[] = [
@@ -47,7 +47,7 @@ export function AgentsDirectory({ organizationName, agents }: AgentsDirectoryPro
     <section aria-label="Agents Directory" style={{ display: 'grid', gap: '1.25rem' }}>
       <header>
         <h1>Agents &amp; Workflows — {organizationName}</h1>
-        <p style={{ color: '#94a3b8' }}>
+        <p className="nx-muted">
           Least-privilege autonomous agents, readiness scorecards, and durable Temporal execution
           topologies.
         </p>
