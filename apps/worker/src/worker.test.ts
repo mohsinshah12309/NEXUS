@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { MockLLMProvider } from '@nexus/ai-core';
+import { TriageAgent } from '@nexus/agent-runtime';
+import { type LLMProvider, MockLLMProvider } from '@nexus/ai-core';
 
 import {
   DEFAULT_TEMPORAL_ADDRESS,
@@ -233,5 +234,44 @@ describe('Phase 18 Temporal Worker Initialization unit tests', () => {
 
     const persisted = await historyStore.findCompletedStep('exec-llm-1', 'exec-llm-1:triage-llm');
     expect(persisted?.tokenUsage).toEqual(llmFirst.usage);
+  });
+
+  it('Phase 21: delegates triageActivity cleanly to TriageAgent when configured', async () => {
+    const jsonProvider: LLMProvider = {
+      name: 'mock',
+      complete: async () => ({
+        content: JSON.stringify({
+          severityAssessment: 'high',
+          affectedServices: ['orders-api'],
+          urgency: 'high',
+          suggestedTools: ['read-logs', 'read-deployments'],
+          confidence: 0.62,
+          reasoning: 'Requires human triage confirmation',
+        }),
+        provider: 'mock',
+        model: 'mock',
+        usage: { inputTokens: 80, outputTokens: 40, totalTokens: 120 },
+        durationMs: 10,
+      }),
+    };
+
+    const triageAgent = new TriageAgent({ llmProvider: jsonProvider });
+    const historyStore = new InMemoryExecutionHistoryStore();
+    const activities = createIncidentActivities({ historyStore, triageAgent });
+
+    const out = await activities.triageActivity({
+      executionId: 'exec-triage-worker-1',
+      incidentId: 'inc-worker-1',
+      organizationId: 'org-worker-1',
+      title: 'Orders intermittent failure',
+      description: 'Sporadic timeouts',
+      severity: 'medium',
+      affectedServices: ['orders-api'],
+      agentId: 'agent-triage-worker',
+    });
+
+    expect(out.triageResult?.escalateToHumanTriage).toBe(true);
+    expect(out.triageResult?.routingDecision).toBe('human_triage');
+    expect(out.reusedCachedResult).toBe(false);
   });
 });

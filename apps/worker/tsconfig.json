@@ -7,7 +7,11 @@
     "declarationDir": "dist",
     "types": ["node"]
   },
-  "references": [{ "path": "../../packages/shared" }, { "path": "../../packages/ai-core" }],
+  "references": [
+    { "path": "../../packages/shared" },
+    { "path": "../../packages/ai-core" },
+    { "path": "../../packages/agent-runtime" }
+  ],
   "include": ["src/**/*.ts"],
   "exclude": ["node_modules", "dist", "build", "**/*.test.ts", "**/*.spec.ts"]
 }

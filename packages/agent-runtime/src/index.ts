@@ -1,9 +1,12 @@
 /**
  * @nexus/agent-runtime - Agent Execution Engine
- * Phase 6: Integrated with @nexus/shared domain types
+ * Phase 6 & Phase 21: Base runtime + TriageAgent exports
  */
 
 import type { AgentId, ExecutionId, ExecutionStatus } from '@nexus/shared';
+
+export * from './utils';
+export * from './triage-agent';
 
 export interface AgentRuntimeContext {
   readonly agentId: AgentId;

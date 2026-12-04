@@ -11,6 +11,11 @@
     "type-check": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@nexus/ai-core": "*",
+    "@nexus/observability": "*",
+    "@nexus/policy-engine": "*",
+    "@nexus/shared": "*",
+    "@nexus/tool-registry": "*",
     "zod": "^3.22.0"
   },
   "devDependencies": {

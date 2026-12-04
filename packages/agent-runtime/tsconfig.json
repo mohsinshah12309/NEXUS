@@ -7,7 +7,13 @@
     "declarationDir": "dist",
     "types": ["node"]
   },
-  "references": [{ "path": "../../packages/shared" }],
+  "references": [
+    { "path": "../../packages/shared" },
+    { "path": "../../packages/ai-core" },
+    { "path": "../../packages/tool-registry" },
+    { "path": "../../packages/policy-engine" },
+    { "path": "../../packages/observability" }
+  ],
   "include": ["src/**/*.ts"],
-  "exclude": ["node_modules", "dist", "build"]
+  "exclude": ["node_modules", "dist", "build", "**/*.test.ts", "**/*.spec.ts"]
 }

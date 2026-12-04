@@ -3,6 +3,7 @@
  * Phase 18 & Phase 19: Temporal Activity Registration
  */
 
+import type { TriageAgent, TriageAgentResult } from '@nexus/agent-runtime';
 import {
   type LLMProvider,
   type TokenUsage,
@@ -26,6 +27,8 @@ export interface IncidentWorkflowInput {
   readonly severity: 'critical' | 'high' | 'medium' | 'low';
   readonly affectedServices: readonly string[];
   readonly workflowVersionId?: string | undefined;
+  readonly agentId?: string | undefined;
+  readonly toolPermissions?: readonly string[] | undefined;
 }
 
 export interface ActivityStageResult {
@@ -35,6 +38,7 @@ export interface ActivityStageResult {
   readonly idempotencyKey: string;
   readonly reusedCachedResult: boolean;
   readonly completedAt: string;
+  readonly triageResult?: TriageAgentResult | undefined;
 }
 
 export interface LLMCompletionActivityInput {
@@ -61,6 +65,7 @@ export interface LLMCompletionActivityOutput {
 export interface IncidentActivitiesDependencies {
   readonly historyStore?: ExecutionHistoryStore | undefined;
   readonly llmProvider?: LLMProvider | undefined;
+  readonly triageAgent?: TriageAgent | undefined;
   readonly heartbeatIntervalMs?: number | undefined;
   readonly heartbeatFn?: ((detail: unknown) => void) | undefined;
 }
@@ -120,12 +125,59 @@ export function createIncidentActivities(
   }
 
   return {
-    triageActivity: (input) =>
-      runStageActivity(
+    triageActivity: async (input: IncidentWorkflowInput): Promise<ActivityStageResult> => {
+      if (deps.triageAgent !== undefined) {
+        const triageAgent = deps.triageAgent;
+        const idempotencyKey = `${input.executionId}:triage`;
+        const outcome = await executeIdempotentActivity<
+          Omit<ActivityStageResult, 'reusedCachedResult'>
+        >({
+          executionId: input.executionId,
+          organizationId: input.organizationId,
+          stepName: 'triage',
+          idempotencyKey,
+          historyStore,
+          heartbeatIntervalMs: deps.heartbeatIntervalMs,
+          heartbeatFn: deps.heartbeatFn,
+          execute: async (emitHeartbeat) => {
+            emitHeartbeat({ stage: 'triage', incidentId: input.incidentId });
+            const triageResult = await triageAgent.triage({
+              executionId: input.executionId,
+              incidentId: input.incidentId,
+              organizationId: input.organizationId,
+              agentId: input.agentId ?? 'triage-agent',
+              toolPermissions: input.toolPermissions ?? ['read-logs', 'read-deployments'],
+              title: input.title,
+              description: input.description,
+              initialSeverity: input.severity,
+              affectedServices: input.affectedServices,
+            });
+            return {
+              tokenUsage: triageResult.tokenUsage,
+              result: {
+                stage: 'triage',
+                status: 'completed',
+                summary: `Triaged incident "${input.title}" as ${triageResult.assessment.severityAssessment} (confidence=${triageResult.assessment.confidence}, route=${triageResult.routingDecision})`,
+                idempotencyKey,
+                completedAt: triageResult.completedAt,
+                triageResult,
+              },
+            };
+          },
+        });
+
+        return {
+          ...outcome.result,
+          reusedCachedResult: outcome.reusedCachedResult,
+        };
+      }
+
+      return runStageActivity(
         'triage',
         input,
         () => `Triaged incident "${input.title}" at severity ${input.severity}`
-      ),
+      );
+    },
 
     investigateActivity: (input) =>
       runStageActivity(
