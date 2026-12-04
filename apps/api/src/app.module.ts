@@ -12,6 +12,7 @@ import { AgentsModule } from './modules/agents/agents.module';
 import { ApprovalsModule } from './modules/approvals/approvals.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { CostsModule } from './modules/costs/costs.module';
 import { DlqModule } from './modules/dlq/dlq.module';
 import { EvaluationsModule } from './modules/evaluations/evaluations.module';
 import { ExecutionsModule } from './modules/executions/executions.module';
@@ -36,6 +37,7 @@ import { WorkflowsModule } from './modules/workflows/workflows.module';
     TemporalModule,
     IdempotencyModule,
     ExecutionsModule,
+    CostsModule,
     DlqModule,
     IncidentsModule,
     ApprovalsModule,

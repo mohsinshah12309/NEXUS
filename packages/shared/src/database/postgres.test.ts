@@ -186,6 +186,8 @@ describe('PostgreSQL helper & Drizzle schema', () => {
         'executions',
         'executionSteps',
         'deadLetterQueue',
+        'costModels',
+        'costRecords',
       ]);
     });
   });

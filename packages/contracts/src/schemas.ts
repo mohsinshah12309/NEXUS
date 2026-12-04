@@ -1405,6 +1405,108 @@ export const ExecutionCostBreakdownResponse = z.object({
   stepCount: z.number().int().nonnegative(),
 });
 
+// ── Phase 39 Cost Estimation Schemas ──
+export const CostModelSchema = z.object({
+  id: NonEmptyString,
+  organizationId: UUIDSchema.optional(),
+  modelName: NonEmptyString.max(120),
+  provider: z.enum(['openai', 'anthropic', 'ollama', 'custom']),
+  inputCostPer1kUsd: z.number().nonnegative(),
+  outputCostPer1kUsd: z.number().nonnegative(),
+  requestCostUsd: z.number().nonnegative().default(0),
+  isLocal: z.boolean(),
+});
+
+export const UpsertCostModelRequest = z.object({
+  provider: z.enum(['openai', 'anthropic', 'ollama', 'custom']).default('custom'),
+  inputCostPer1kUsd: z.number().nonnegative(),
+  outputCostPer1kUsd: z.number().nonnegative(),
+  requestCostUsd: z.number().nonnegative().default(0),
+  isLocal: z.boolean().default(false),
+});
+
+export const EstimateCostRequest = z.object({
+  modelName: NonEmptyString.max(120),
+  inputTokens: z.number().int().nonnegative(),
+  outputTokens: z.number().int().nonnegative(),
+  toolCostUsd: z.number().nonnegative().default(0),
+  infrastructureCostUsd: z.number().nonnegative().default(0),
+  completedSteps: z.number().int().nonnegative().default(1),
+  totalPlannedSteps: z.number().int().min(1).default(1),
+  spentSoFarUsd: z.number().nonnegative().optional(),
+});
+
+export const EstimateCostResponse = z.object({
+  modelName: NonEmptyString,
+  currency: z.literal('USD'),
+  stepCost: z.object({
+    llmCost: z.number().nonnegative(),
+    toolCost: z.number().nonnegative(),
+    infrastructureCost: z.number().nonnegative(),
+    total: z.number().nonnegative(),
+  }),
+  projection: z.object({
+    completedSteps: z.number().int().nonnegative(),
+    totalPlannedSteps: z.number().int().nonnegative(),
+    remainingSteps: z.number().int().nonnegative(),
+    spentSoFarUsd: z.number().nonnegative(),
+    estimatedRemainingUsd: z.number().nonnegative(),
+    projectedTotalUsd: z.number().nonnegative(),
+    currency: z.literal('USD'),
+  }),
+});
+
+export const RecordCostEntryRequest = z.object({
+  executionId: UUIDSchema,
+  agentId: UUIDSchema.optional(),
+  modelName: NonEmptyString.max(120),
+  inputTokens: z.number().int().nonnegative(),
+  outputTokens: z.number().int().nonnegative(),
+  toolCostUsd: z.number().nonnegative().default(0),
+  infrastructureCostUsd: z.number().nonnegative().default(0),
+});
+
+export const CostRecordResponse = z.object({
+  id: UUIDSchema,
+  organizationId: UUIDSchema,
+  executionId: UUIDSchema,
+  agentId: UUIDSchema.nullable(),
+  modelName: NonEmptyString,
+  inputTokens: z.number().int().nonnegative(),
+  outputTokens: z.number().int().nonnegative(),
+  llmCost: z.number().nonnegative(),
+  toolCost: z.number().nonnegative(),
+  infrastructureCost: z.number().nonnegative(),
+  total: z.number().nonnegative(),
+  currency: z.literal('USD'),
+  recordedAt: z.string().datetime(),
+});
+
+export const CostHistoryQuery = z.object({
+  granularity: z.enum(['daily', 'monthly']).default('daily'),
+  agentId: UUIDSchema.optional(),
+  from: z.string().datetime().optional(),
+  to: z.string().datetime().optional(),
+});
+
+export const CostHistoryBucketSchema = z.object({
+  period: NonEmptyString,
+  executionCount: z.number().int().nonnegative(),
+  llmCost: z.number().nonnegative(),
+  toolCost: z.number().nonnegative(),
+  infrastructureCost: z.number().nonnegative(),
+  totalCost: z.number().nonnegative(),
+  totalTokens: z.number().int().nonnegative(),
+});
+
+export const CostHistoryResponse = z.object({
+  organizationId: UUIDSchema,
+  granularity: z.enum(['daily', 'monthly']),
+  currency: z.literal('USD'),
+  totalCostUsd: z.number().nonnegative(),
+  buckets: z.array(CostHistoryBucketSchema),
+});
+
 // ── Exported Types ──
 export type ZodValidationIssueDTO = z.infer<typeof ZodValidationIssueSchema>;
 export type ApiErrorResponseDTO = z.infer<typeof ApiErrorResponseSchema>;
@@ -1542,3 +1644,12 @@ export type ExecutionSearchItemResponseDTO = z.infer<typeof ExecutionSearchItemR
 export type ExecutionSearchResponseDTO = z.infer<typeof ExecutionSearchResponse>;
 export type ExecutionStatsResponseDTO = z.infer<typeof ExecutionStatsResponse>;
 export type ExecutionCostBreakdownResponseDTO = z.infer<typeof ExecutionCostBreakdownResponse>;
+export type CostModelDTO = z.infer<typeof CostModelSchema>;
+export type UpsertCostModelRequestDTO = z.infer<typeof UpsertCostModelRequest>;
+export type EstimateCostRequestDTO = z.infer<typeof EstimateCostRequest>;
+export type EstimateCostResponseDTO = z.infer<typeof EstimateCostResponse>;
+export type RecordCostEntryRequestDTO = z.infer<typeof RecordCostEntryRequest>;
+export type CostRecordResponseDTO = z.infer<typeof CostRecordResponse>;
+export type CostHistoryQueryDTO = z.infer<typeof CostHistoryQuery>;
+export type CostHistoryBucketDTO = z.infer<typeof CostHistoryBucketSchema>;
+export type CostHistoryResponseDTO = z.infer<typeof CostHistoryResponse>;

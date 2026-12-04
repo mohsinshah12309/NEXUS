@@ -24,6 +24,7 @@ import type {
   AgentStatus,
   ApprovalContextPayload,
   ApprovalStatus,
+  CostModelProvider,
   DlqResolutionStatus,
   ExecutionStatus,
   IncidentSeverity,
@@ -708,6 +709,70 @@ export const deadLetterQueue = pgTable(
   })
 );
 
+export const costModels = pgTable(
+  'cost_models',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    modelName: text('model_name').notNull(),
+    provider: text('provider').$type<CostModelProvider>().notNull().default('custom'),
+    inputCostPer1kUsd: numeric('input_cost_per_1k_usd', { precision: 12, scale: 6 })
+      .notNull()
+      .default('0'),
+    outputCostPer1kUsd: numeric('output_cost_per_1k_usd', { precision: 12, scale: 6 })
+      .notNull()
+      .default('0'),
+    requestCostUsd: numeric('request_cost_usd', { precision: 12, scale: 6 }).notNull().default('0'),
+    isLocal: boolean('is_local').notNull().default(false),
+    updatedBy: uuid('updated_by'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    costModelOrgNameUniqueIdx: uniqueIndex('idx_pg_cost_model_org_name_unique').on(
+      table.organizationId,
+      table.modelName
+    ),
+  })
+);
+
+export const costRecords = pgTable(
+  'cost_records',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    executionId: uuid('execution_id')
+      .notNull()
+      .references(() => executions.id, { onDelete: 'cascade' }),
+    agentId: uuid('agent_id').references(() => agents.id, { onDelete: 'set null' }),
+    modelName: text('model_name').notNull(),
+    inputTokens: integer('input_tokens').notNull().default(0),
+    outputTokens: integer('output_tokens').notNull().default(0),
+    llmCostUsd: numeric('llm_cost_usd', { precision: 12, scale: 4 }).notNull().default('0'),
+    toolCostUsd: numeric('tool_cost_usd', { precision: 12, scale: 4 }).notNull().default('0'),
+    infrastructureCostUsd: numeric('infrastructure_cost_usd', { precision: 12, scale: 4 })
+      .notNull()
+      .default('0'),
+    totalCostUsd: numeric('total_cost_usd', { precision: 12, scale: 4 }).notNull().default('0'),
+    currency: text('currency').notNull().default('USD'),
+    recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    costRecordOrgExecIdx: index('idx_pg_cost_records_org_exec').on(
+      table.organizationId,
+      table.executionId
+    ),
+    costRecordOrgTimeIdx: index('idx_pg_cost_records_org_recorded').on(
+      table.organizationId,
+      table.recordedAt
+    ),
+  })
+);
+
 export const relationalSchema = {
   organizations,
   users,
@@ -732,6 +797,8 @@ export const relationalSchema = {
   executions,
   executionSteps,
   deadLetterQueue,
+  costModels,
+  costRecords,
 } as const;
 
 export type OrganizationRow = typeof organizations.$inferSelect;
@@ -802,3 +869,9 @@ export type NewExecutionStepRow = typeof executionSteps.$inferInsert;
 
 export type DeadLetterQueueRow = typeof deadLetterQueue.$inferSelect;
 export type NewDeadLetterQueueRow = typeof deadLetterQueue.$inferInsert;
+
+export type CostModelRow = typeof costModels.$inferSelect;
+export type NewCostModelRow = typeof costModels.$inferInsert;
+
+export type CostRecordRow = typeof costRecords.$inferSelect;
+export type NewCostRecordRow = typeof costRecords.$inferInsert;

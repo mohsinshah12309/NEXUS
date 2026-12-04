@@ -1104,8 +1104,8 @@ NEXUS/
 | 35    | Dead Letter Queue              | Completed                                                      | e236077    | 2026-12-04 |
 | 36    | OpenTelemetry Integration      | Completed                                                      | 2b04240    | 2026-12-04 |
 | 37    | Distributed Tracing            | Completed (Live SigNoz/Docker runtime pending offline sandbox) | f70c504    | 2026-12-04 |
-| 38    | Execution Explorer API         | Completed                                                      | -          | 2026-12-04 |
-| 39    | Cost Estimation                | Planned                                                        | -          | -          |
+| 38    | Execution Explorer API         | Completed                                                      | ec57876    | 2026-12-04 |
+| 39    | Cost Estimation                | Completed                                                      | -          | 2026-12-04 |
 | 40    | Budget Enforcement             | Planned                                                        | -          | -          |
 | 41    | Offline Evaluation Framework   | Planned                                                        | -          | -          |
 | 42    | Evaluation Test Cases          | Planned                                                        | -          | -          |
