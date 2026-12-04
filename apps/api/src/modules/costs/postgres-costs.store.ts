@@ -7,9 +7,11 @@ import { Injectable } from '@nestjs/common';
 import { type SQL, and, asc, desc, eq, gte, lte, sql } from 'drizzle-orm';
 
 import {
+  type BudgetLimitRow,
   type CostModel,
   type CostModelRow,
   type CostRecordRow,
+  budgetLimits,
   costModels,
   costRecords,
   executions,
@@ -22,7 +24,9 @@ import { TenantScopedPgRepository } from '../../database/tenant-scoped.repositor
 import {
   type InsertCostRecordInput,
   type ListCostRecordsFilter,
+  type PersistedBudgetLimit,
   type PersistedCostRecord,
+  type UpsertBudgetLimitInput,
   type UpsertCostModelInput,
   CostsStore,
 } from './costs.store';
@@ -56,6 +60,25 @@ function mapCostRecordRow(row: CostRecordRow): PersistedCostRecord {
     total: roundUsd4(Number(row.totalCostUsd)),
     currency: 'USD',
     recordedAt: row.recordedAt,
+  };
+}
+
+function mapBudgetLimitRow(row: BudgetLimitRow): PersistedBudgetLimit {
+  return {
+    id: row.id,
+    organizationId: row.organizationId,
+    agentId: row.agentId,
+    scopeKey: row.scopeKey,
+    monthlyLimitUsd: roundUsd4(Number(row.monthlyLimitUsd)),
+    alertThresholdPct: row.alertThresholdPct,
+    hardLimitPct: row.hardLimitPct,
+    carryOver: row.carryOver,
+    carriedOverBalanceUsd: roundUsd4(Number(row.carriedOverBalanceUsd)),
+    resetDayOfMonth: row.resetDayOfMonth,
+    lastAlertSentPeriod: row.lastAlertSentPeriod,
+    webhookUrl: row.webhookUrl,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
   };
 }
 
@@ -183,5 +206,74 @@ export class PostgresCostsStore extends TenantScopedPgRepository implements Cost
       .orderBy(desc(costRecords.recordedAt), desc(costRecords.id));
 
     return rows.map(mapCostRecordRow);
+  }
+
+  async listBudgetLimitsScoped(organizationId: string): Promise<readonly PersistedBudgetLimit[]> {
+    const db = this.databaseService.getDb();
+    const scopedOrgId = this.requireOrganizationId(organizationId);
+    const rows = await db
+      .select()
+      .from(budgetLimits)
+      .where(this.scopeWhere(budgetLimits.organizationId, scopedOrgId))
+      .orderBy(asc(budgetLimits.scopeKey));
+    return rows.map(mapBudgetLimitRow);
+  }
+
+  async upsertBudgetLimitScoped(input: UpsertBudgetLimitInput): Promise<PersistedBudgetLimit> {
+    const db = this.databaseService.getDb();
+    const scopedOrgId = this.requireOrganizationId(input.organizationId);
+    const scopeKey = input.agentId !== undefined && input.agentId !== null ? input.agentId : 'org';
+
+    const rows = await db
+      .insert(budgetLimits)
+      .values({
+        organizationId: scopedOrgId,
+        agentId: input.agentId ?? null,
+        scopeKey,
+        monthlyLimitUsd: roundUsd4(input.monthlyLimitUsd).toFixed(4),
+        alertThresholdPct: input.alertThresholdPct,
+        hardLimitPct: input.hardLimitPct,
+        carryOver: input.carryOver,
+        carriedOverBalanceUsd: roundUsd4(input.carriedOverBalanceUsd).toFixed(4),
+        resetDayOfMonth: input.resetDayOfMonth,
+        webhookUrl: input.webhookUrl ?? null,
+        createdBy: input.createdBy,
+      })
+      .onConflictDoUpdate({
+        target: [budgetLimits.organizationId, budgetLimits.scopeKey],
+        set: {
+          agentId: input.agentId ?? null,
+          monthlyLimitUsd: roundUsd4(input.monthlyLimitUsd).toFixed(4),
+          alertThresholdPct: input.alertThresholdPct,
+          hardLimitPct: input.hardLimitPct,
+          carryOver: input.carryOver,
+          carriedOverBalanceUsd: roundUsd4(input.carriedOverBalanceUsd).toFixed(4),
+          resetDayOfMonth: input.resetDayOfMonth,
+          webhookUrl: input.webhookUrl ?? null,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+
+    const saved = rows[0];
+    if (saved === undefined) {
+      throw new Error(`Failed to persist budget limit for scope "${scopeKey}"`);
+    }
+    return mapBudgetLimitRow(saved);
+  }
+
+  async markBudgetAlertSentScoped(
+    organizationId: string,
+    budgetId: string,
+    periodMonth: string
+  ): Promise<void> {
+    const db = this.databaseService.getDb();
+    const scopedOrgId = this.requireOrganizationId(organizationId);
+    await db
+      .update(budgetLimits)
+      .set({ lastAlertSentPeriod: periodMonth, updatedAt: new Date() })
+      .where(
+        this.scopeWhere(budgetLimits.organizationId, scopedOrgId, eq(budgetLimits.id, budgetId))
+      );
   }
 }

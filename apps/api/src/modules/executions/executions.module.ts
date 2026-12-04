@@ -4,6 +4,7 @@ import { DatabaseModule } from '../../database/database.module';
 import { AgentsModule } from '../agents/agents.module';
 import { AuditModule } from '../audit/audit.module';
 import { AuthModule } from '../auth/auth.module';
+import { CostsModule } from '../costs/costs.module';
 import { DlqModule } from '../dlq/dlq.module';
 import { OrganizationsModule } from '../organizations/organizations.module';
 import { TemporalModule } from '../temporal/temporal.module';
@@ -28,6 +29,7 @@ import { ReplayService } from './replay.service';
     WorkflowsModule,
     TemporalModule,
     OrganizationsModule,
+    CostsModule,
     DlqModule,
   ],
   controllers: [ExecutionsController],

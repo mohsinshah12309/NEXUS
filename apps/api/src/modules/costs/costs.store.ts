@@ -52,6 +52,36 @@ export interface ListCostRecordsFilter {
   readonly to?: Date | undefined;
 }
 
+export interface PersistedBudgetLimit {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly agentId: string | null;
+  readonly scopeKey: string;
+  readonly monthlyLimitUsd: number;
+  readonly alertThresholdPct: number;
+  readonly hardLimitPct: number;
+  readonly carryOver: boolean;
+  readonly carriedOverBalanceUsd: number;
+  readonly resetDayOfMonth: number;
+  readonly lastAlertSentPeriod: string | null;
+  readonly webhookUrl: string | null;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+}
+
+export interface UpsertBudgetLimitInput {
+  readonly organizationId: string;
+  readonly agentId?: string | null | undefined;
+  readonly monthlyLimitUsd: number;
+  readonly alertThresholdPct: number;
+  readonly hardLimitPct: number;
+  readonly carryOver: boolean;
+  readonly carriedOverBalanceUsd: number;
+  readonly resetDayOfMonth: number;
+  readonly webhookUrl?: string | null | undefined;
+  readonly createdBy: string;
+}
+
 export abstract class CostsStore {
   abstract listModelsScoped(organizationId: string): Promise<readonly CostModel[]>;
 
@@ -62,4 +92,14 @@ export abstract class CostsStore {
   abstract listCostRecordsScoped(
     filter: ListCostRecordsFilter
   ): Promise<readonly PersistedCostRecord[]>;
+
+  abstract listBudgetLimitsScoped(organizationId: string): Promise<readonly PersistedBudgetLimit[]>;
+
+  abstract upsertBudgetLimitScoped(input: UpsertBudgetLimitInput): Promise<PersistedBudgetLimit>;
+
+  abstract markBudgetAlertSentScoped(
+    organizationId: string,
+    budgetId: string,
+    periodMonth: string
+  ): Promise<void>;
 }

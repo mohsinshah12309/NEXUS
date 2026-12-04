@@ -48,6 +48,7 @@ import {
 
 import { escapeCsvCell } from '../../common/csv';
 import { AuditService } from '../audit/audit.service';
+import { BudgetsService } from '../costs/budgets.service';
 import { DlqService } from '../dlq/dlq.service';
 import { OrganizationsStore } from '../organizations/organizations.store';
 import { WorkflowsService } from '../workflows/workflows.service';
@@ -163,7 +164,8 @@ export class ExecutionsService {
     private readonly workflowsService: WorkflowsService,
     private readonly auditService: AuditService,
     @Optional() private readonly organizationsStore?: OrganizationsStore,
-    @Optional() private readonly dlqService?: DlqService
+    @Optional() private readonly dlqService?: DlqService,
+    @Optional() private readonly budgetsService?: BudgetsService
   ) {}
 
   async createExecution(params: {
@@ -197,6 +199,16 @@ export class ExecutionsService {
     );
 
     const effectiveAgentId = params.agent?.agentId ?? params.dto.agentId;
+    if (this.budgetsService !== undefined) {
+      await this.budgetsService.assertCanStartExecution({
+        organizationId,
+        agentId: effectiveAgentId,
+        actorUserId: params.user?.userId,
+        actorEmail:
+          params.user?.email ??
+          (params.agent !== undefined ? `agent:${params.agent.agentId}` : undefined),
+      });
+    }
     const executionId = crypto.randomUUID();
 
     const { result, span } = await this.observability.withAgentSpan(

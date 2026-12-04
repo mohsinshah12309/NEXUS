@@ -1507,6 +1507,56 @@ export const CostHistoryResponse = z.object({
   buckets: z.array(CostHistoryBucketSchema),
 });
 
+// ── Phase 40 Organization Budget Enforcement Schemas ──
+export const UpsertBudgetLimitRequest = z.object({
+  agentId: UUIDSchema.optional(),
+  monthlyLimitUsd: z.number().positive(),
+  alertThresholdPct: z.number().int().min(1).max(100).default(80),
+  hardLimitPct: z.number().int().min(1).max(200).default(100),
+  carryOver: z.boolean().default(false),
+  carriedOverBalanceUsd: z.number().nonnegative().default(0),
+  resetDayOfMonth: z.number().int().min(1).max(28).default(1),
+  webhookUrl: z.string().url().optional(),
+});
+
+export const BudgetCheckRequest = z.object({
+  agentId: UUIDSchema.optional(),
+  executionId: UUIDSchema.optional(),
+  operation: z.enum(['new_execution', 'llm_call', 'tool_call']).default('new_execution'),
+  estimatedAdditionalCostUsd: z.number().nonnegative().default(0),
+});
+
+export const BudgetStatusResponse = z.object({
+  id: UUIDSchema,
+  organizationId: UUIDSchema,
+  agentId: UUIDSchema.nullable(),
+  monthlyLimitUsd: z.number().nonnegative(),
+  carriedOverBalanceUsd: z.number().nonnegative(),
+  effectiveLimitUsd: z.number().nonnegative(),
+  currentSpendUsd: z.number().nonnegative(),
+  remainingUsd: z.number().nonnegative(),
+  projectedMonthlySpendUsd: z.number().nonnegative(),
+  utilizationPct: z.number().nonnegative(),
+  alertThresholdPct: z.number().int().positive(),
+  hardLimitPct: z.number().int().positive(),
+  carryOver: z.boolean(),
+  resetDayOfMonth: z.number().int().min(1).max(28),
+  periodMonth: NonEmptyString,
+  status: z.enum(['ok', 'warning', 'exceeded']),
+  alertTriggered: z.boolean(),
+});
+
+export const BudgetCheckResponse = z.object({
+  allowed: z.boolean(),
+  inProgressAllowed: z.boolean(),
+  reason: NonEmptyString,
+  status: z.enum(['ok', 'warning', 'exceeded']),
+  alertTriggered: z.boolean(),
+  currentSpendUsd: z.number().nonnegative(),
+  effectiveLimitUsd: z.number().nonnegative(),
+  remainingUsd: z.number().nonnegative(),
+});
+
 // ── Exported Types ──
 export type ZodValidationIssueDTO = z.infer<typeof ZodValidationIssueSchema>;
 export type ApiErrorResponseDTO = z.infer<typeof ApiErrorResponseSchema>;
@@ -1653,3 +1703,7 @@ export type CostRecordResponseDTO = z.infer<typeof CostRecordResponse>;
 export type CostHistoryQueryDTO = z.infer<typeof CostHistoryQuery>;
 export type CostHistoryBucketDTO = z.infer<typeof CostHistoryBucketSchema>;
 export type CostHistoryResponseDTO = z.infer<typeof CostHistoryResponse>;
+export type UpsertBudgetLimitRequestDTO = z.infer<typeof UpsertBudgetLimitRequest>;
+export type BudgetCheckRequestDTO = z.infer<typeof BudgetCheckRequest>;
+export type BudgetStatusResponseDTO = z.infer<typeof BudgetStatusResponse>;
+export type BudgetCheckResponseDTO = z.infer<typeof BudgetCheckResponse>;

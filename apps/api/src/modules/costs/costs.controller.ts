@@ -13,14 +13,19 @@ import {
   Post,
   Put,
   Query,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import {
-  type CostHistoryResponseDTO,
+  BudgetCheckRequest,
+  type BudgetCheckRequestDTO,
+  type BudgetCheckResponseDTO,
+  type BudgetStatusResponseDTO,
   CostHistoryQuery,
   type CostHistoryQueryDTO,
+  type CostHistoryResponseDTO,
   type CostModelDTO,
   type CostRecordResponseDTO,
   EstimateCostRequest,
@@ -28,6 +33,8 @@ import {
   type EstimateCostResponseDTO,
   RecordCostEntryRequest,
   type RecordCostEntryRequestDTO,
+  UpsertBudgetLimitRequest,
+  type UpsertBudgetLimitRequestDTO,
   UpsertCostModelRequest,
   type UpsertCostModelRequestDTO,
 } from '@nexus/contracts';
@@ -41,6 +48,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RequirePermission } from '../users/decorators/require-permission.decorator';
 import { PermissionsGuard } from '../users/guards/permissions.guard';
 
+import { BudgetsService } from './budgets.service';
 import { CostsService } from './costs.service';
 
 @ApiTags('costs')
@@ -52,7 +60,10 @@ import { CostsService } from './costs.service';
 })
 @Controller('costs')
 export class CostsController {
-  constructor(private readonly costsService: CostsService) {}
+  constructor(
+    private readonly costsService: CostsService,
+    private readonly budgetsService: BudgetsService
+  ) {}
 
   @Get('models')
   @UseGuards(JwtAuthGuard, PermissionsGuard)
@@ -135,5 +146,63 @@ export class CostsController {
     @Query(new ZodValidationPipe(CostHistoryQuery)) query: CostHistoryQueryDTO
   ): Promise<CostHistoryResponseDTO> {
     return this.costsService.getCostHistory(user.organizationId, query);
+  }
+
+  @Get('budgets')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('executions:read')
+  @ApiOperation({
+    summary: 'List organization and per-agent monthly budget statuses, alerts, and projections',
+  })
+  async listBudgets(@CurrentUser() user: AuthenticatedUser): Promise<{
+    readonly organizationId: string;
+    readonly items: readonly BudgetStatusResponseDTO[];
+  }> {
+    const items = await this.budgetsService.listBudgetStatuses(user.organizationId);
+    return {
+      organizationId: user.organizationId,
+      items,
+    };
+  }
+
+  @Put('budgets')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('settings:write')
+  @ApiOperation({
+    summary:
+      'Configure hard monthly spending limit (80% warning alert, 100% execution block, carry-over)',
+  })
+  async upsertBudget(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe(UpsertBudgetLimitRequest)) body: UpsertBudgetLimitRequestDTO,
+    @Req() request: { readonly ip?: string | undefined }
+  ): Promise<BudgetStatusResponseDTO> {
+    return this.budgetsService.upsertBudgetLimit({
+      user,
+      dto: body,
+      ipAddress: request.ip,
+    });
+  }
+
+  @Post('budgets/check')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(ActorAuthGuard, PermissionsGuard)
+  @RequirePermission('executions:read')
+  @ApiOperation({
+    summary: 'Evaluate budget enforcement before an LLM call, tool call, or new execution start',
+  })
+  async checkBudget(
+    @CurrentUser() user: AuthenticatedUser | undefined,
+    @CurrentAgent() agent: AgentIdentityContext | undefined,
+    @Body(new ZodValidationPipe(BudgetCheckRequest)) body: BudgetCheckRequestDTO
+  ): Promise<BudgetCheckResponseDTO> {
+    const organizationId = agent?.organizationId ?? user?.organizationId ?? '';
+    return this.budgetsService.checkBudget({
+      organizationId,
+      dto: body,
+      actorUserId: user?.userId,
+      actorEmail: user?.email,
+    });
   }
 }

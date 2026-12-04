@@ -31,3 +31,19 @@ export interface CostUiProjection {
   readonly estimatedRemainingUsd: number;
   readonly projectedTotalUsd: number;
 }
+
+export interface CostUiBudgetStatus {
+  readonly id: string;
+  readonly agentId: string | null;
+  readonly monthlyLimitUsd: number;
+  readonly effectiveLimitUsd: number;
+  readonly currentSpendUsd: number;
+  readonly remainingUsd: number;
+  readonly projectedMonthlySpendUsd: number;
+  readonly utilizationPct: number;
+  readonly carryOver: boolean;
+  readonly resetDayOfMonth: number;
+  readonly periodMonth: string;
+  readonly status: 'ok' | 'warning' | 'exceeded';
+  readonly alertTriggered: boolean;
+}

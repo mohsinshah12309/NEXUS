@@ -10,6 +10,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
   AuthTokenResponse,
+  BudgetCheckResponse,
+  BudgetStatusResponse,
   CostHistoryResponse,
   CostModelSchema,
   CostRecordResponse,
@@ -18,6 +20,7 @@ import {
 import {
   type PostgresClientHandle,
   auditLogs,
+  budgetLimits,
   costModels,
   costRecords,
   createPostgresClient,
@@ -69,6 +72,10 @@ describe.runIf(hasLivePostgres)(
       await closeApp?.();
       if (pgClient !== undefined) {
         if (createdOrgIds.length > 0) {
+          await pgClient.db
+            .delete(budgetLimits)
+            .where(inArray(budgetLimits.organizationId, createdOrgIds))
+            .catch(() => undefined);
           await pgClient.db
             .delete(costRecords)
             .where(inArray(costRecords.organizationId, createdOrgIds))
@@ -221,6 +228,44 @@ describe.runIf(hasLivePostgres)(
           .where(eq(executions.id, exec.id));
         expect(Number(persisted[0]?.totalCost)).toBeCloseTo(0.012, 4);
       }
+
+      // Phase 40: Configure $0.0120 monthly limit -> 100% spent -> next new execution blocked with HTTP 402
+      const putBudgetRes = await fetch(`${baseUrl}/costs/budgets`, {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify({
+          monthlyLimitUsd: 0.012,
+          alertThresholdPct: 80,
+          hardLimitPct: 100,
+          carryOver: false,
+          resetDayOfMonth: 1,
+        }),
+      });
+      expect(putBudgetRes.status).toBe(200);
+      const budgetStatus = BudgetStatusResponse.parse(await putBudgetRes.json());
+      expect(budgetStatus.status).toBe('exceeded');
+      expect(budgetStatus.currentSpendUsd).toBe(0.012);
+
+      const checkInProgress = await fetch(`${baseUrl}/costs/budgets/check`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          executionId: exec.id,
+          operation: 'llm_call',
+          estimatedAdditionalCostUsd: 0.005,
+        }),
+      });
+      expect(checkInProgress.status).toBe(200);
+      const inProgressPayload = BudgetCheckResponse.parse(await checkInProgress.json());
+      expect(inProgressPayload.allowed).toBe(true);
+      expect(inProgressPayload.inProgressAllowed).toBe(true);
+
+      const blockedExecRes = await fetch(`${baseUrl}/executions`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ workflowVersionId: wf.activeVersionId }),
+      });
+      expect(blockedExecRes.status).toBe(402);
     }, 60_000);
   }
 );

@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import crypto from 'node:crypto';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   type AuthenticatedUser,
@@ -11,19 +11,25 @@ import {
   projectRemainingExecutionCost,
 } from '@nexus/shared';
 
+import type { AuditService } from '../audit/audit.service';
+
+import { BudgetsService } from './budgets.service';
 import { CostsController } from './costs.controller';
 import { CostsService } from './costs.service';
 import {
   CostsStore,
   type InsertCostRecordInput,
   type ListCostRecordsFilter,
+  type PersistedBudgetLimit,
   type PersistedCostRecord,
+  type UpsertBudgetLimitInput,
   type UpsertCostModelInput,
 } from './costs.store';
 
 class InMemoryCostsStore extends CostsStore {
   private readonly customModels = new Map<string, CostModel>();
   private readonly records: PersistedCostRecord[] = [];
+  private readonly budgets = new Map<string, PersistedBudgetLimit>();
 
   async listModelsScoped(organizationId: string): Promise<readonly CostModel[]> {
     return [...this.customModels.values()].filter((m) => m.organizationId === organizationId);
@@ -77,6 +83,45 @@ class InMemoryCostsStore extends CostsStore {
       return true;
     });
   }
+
+  async listBudgetLimitsScoped(organizationId: string): Promise<readonly PersistedBudgetLimit[]> {
+    return [...this.budgets.values()].filter((b) => b.organizationId === organizationId);
+  }
+
+  async upsertBudgetLimitScoped(input: UpsertBudgetLimitInput): Promise<PersistedBudgetLimit> {
+    const scopeKey = input.agentId !== undefined && input.agentId !== null ? input.agentId : 'org';
+    const mapKey = `${input.organizationId}:${scopeKey}`;
+    const saved: PersistedBudgetLimit = {
+      id: this.budgets.get(mapKey)?.id ?? crypto.randomUUID(),
+      organizationId: input.organizationId,
+      agentId: input.agentId ?? null,
+      scopeKey,
+      monthlyLimitUsd: input.monthlyLimitUsd,
+      alertThresholdPct: input.alertThresholdPct,
+      hardLimitPct: input.hardLimitPct,
+      carryOver: input.carryOver,
+      carriedOverBalanceUsd: input.carriedOverBalanceUsd,
+      resetDayOfMonth: input.resetDayOfMonth,
+      lastAlertSentPeriod: this.budgets.get(mapKey)?.lastAlertSentPeriod ?? null,
+      webhookUrl: input.webhookUrl ?? null,
+      createdAt: this.budgets.get(mapKey)?.createdAt ?? new Date(),
+      updatedAt: new Date(),
+    };
+    this.budgets.set(mapKey, saved);
+    return saved;
+  }
+
+  async markBudgetAlertSentScoped(
+    organizationId: string,
+    budgetId: string,
+    periodMonth: string
+  ): Promise<void> {
+    for (const [key, value] of this.budgets.entries()) {
+      if (value.organizationId === organizationId && value.id === budgetId) {
+        this.budgets.set(key, { ...value, lastAlertSentPeriod: periodMonth });
+      }
+    }
+  }
 }
 
 const ORG_ID = '11111111-1111-4111-8111-111111111111';
@@ -92,7 +137,8 @@ describe('Phase 39 Cost Estimation Module unit tests', () => {
   it('calculates per-model USD costs (gpt-4o, claude-3-sonnet, llama3.1:8b=$0 local) to 4 decimals and projects remaining steps', async () => {
     const store = new InMemoryCostsStore();
     const service = new CostsService(store);
-    const controller = new CostsController(service);
+    const budgetsService = new BudgetsService(store);
+    const controller = new CostsController(service, budgetsService);
 
     const models = await controller.listModels(USER);
     expect(models.items.map((m) => m.modelName)).toEqual([
@@ -174,5 +220,104 @@ describe('Phase 39 Cost Estimation Module unit tests', () => {
         spentSoFarUsd: 0.0135,
       }).estimatedRemainingUsd
     ).toBe(0.0203);
+  });
+});
+
+describe('Phase 40 Organization Budget Enforcement unit tests', () => {
+  it('dispatches 80% warning alert, blocks new executions at 100% with HTTP 402, allows in-progress executions, and honors carry-over', async () => {
+    const store = new InMemoryCostsStore();
+    const recordSecurityEvent = vi.fn().mockResolvedValue({ id: 'audit-budget-1' });
+    const budgetsService = new BudgetsService(store, {
+      recordSecurityEvent,
+    } as unknown as AuditService);
+    const costsService = new CostsService(store);
+    const controller = new CostsController(costsService, budgetsService);
+
+    await controller.upsertBudget(
+      USER,
+      {
+        monthlyLimitUsd: 1,
+        alertThresholdPct: 80,
+        hardLimitPct: 100,
+        carryOver: false,
+        carriedOverBalanceUsd: 0.5,
+        resetDayOfMonth: 1,
+        webhookUrl: 'https://hooks.nexus.dev/budget-alert',
+      },
+      { ip: '127.0.0.1' }
+    );
+
+    // Spend $0.85 -> 85% utilization -> alert triggered, still allowed
+    await store.insertCostRecordScoped({
+      organizationId: ORG_ID,
+      executionId: '66666666-6666-4666-8666-666666666666',
+      modelName: 'gpt-4o',
+      inputTokens: 10000,
+      outputTokens: 10000,
+      llmCost: 0.85,
+      toolCost: 0,
+      infrastructureCost: 0,
+      total: 0.85,
+    });
+
+    const warnCheck = await controller.checkBudget(USER, undefined, {
+      operation: 'new_execution',
+      estimatedAdditionalCostUsd: 0,
+    });
+    expect(warnCheck.allowed).toBe(true);
+    expect(warnCheck.status).toBe('warning');
+    expect(warnCheck.alertTriggered).toBe(true);
+    expect(budgetsService.dispatchedAlerts).toHaveLength(1);
+    expect(recordSecurityEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'BUDGET_THRESHOLD_WARNING' })
+    );
+
+    // Spend another $0.15 -> $1.00 -> 100% hard limit reached
+    await store.insertCostRecordScoped({
+      organizationId: ORG_ID,
+      executionId: '77777777-7777-4777-8777-777777777777',
+      modelName: 'gpt-4o',
+      inputTokens: 5000,
+      outputTokens: 5000,
+      llmCost: 0.15,
+      toolCost: 0,
+      infrastructureCost: 0,
+      total: 0.15,
+    });
+
+    await expect(
+      budgetsService.assertCanStartExecution({
+        organizationId: ORG_ID,
+        actorUserId: USER.userId,
+        actorEmail: USER.email,
+      })
+    ).rejects.toThrow('budget hard limit (100%) reached');
+
+    // In-progress execution step allowed to finish even at 100%
+    const inProgressCheck = await controller.checkBudget(USER, undefined, {
+      operation: 'llm_call',
+      executionId: '66666666-6666-4666-8666-666666666666',
+      estimatedAdditionalCostUsd: 0.02,
+    });
+    expect(inProgressCheck.allowed).toBe(true);
+    expect(inProgressCheck.inProgressAllowed).toBe(true);
+    expect(inProgressCheck.status).toBe('exceeded');
+
+    // Enabling carryOver adds carriedOverBalanceUsd ($0.50) -> effective limit $1.50 -> allowed again
+    const updatedWithCarryOver = await controller.upsertBudget(
+      USER,
+      {
+        monthlyLimitUsd: 1,
+        alertThresholdPct: 80,
+        hardLimitPct: 100,
+        carryOver: true,
+        carriedOverBalanceUsd: 0.5,
+        resetDayOfMonth: 1,
+      },
+      { ip: '127.0.0.1' }
+    );
+    expect(updatedWithCarryOver.effectiveLimitUsd).toBe(1.5);
+    expect(updatedWithCarryOver.remainingUsd).toBe(0.5);
+    expect(updatedWithCarryOver.status).toBe('ok');
   });
 });

@@ -773,6 +773,38 @@ export const costRecords = pgTable(
   })
 );
 
+export const budgetLimits = pgTable(
+  'budget_limits',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    agentId: uuid('agent_id').references(() => agents.id, { onDelete: 'cascade' }),
+    scopeKey: text('scope_key').notNull(),
+    monthlyLimitUsd: numeric('monthly_limit_usd', { precision: 12, scale: 4 }).notNull(),
+    alertThresholdPct: integer('alert_threshold_pct').notNull().default(80),
+    hardLimitPct: integer('hard_limit_pct').notNull().default(100),
+    carryOver: boolean('carry_over').notNull().default(false),
+    carriedOverBalanceUsd: numeric('carried_over_balance_usd', { precision: 12, scale: 4 })
+      .notNull()
+      .default('0'),
+    resetDayOfMonth: integer('reset_day_of_month').notNull().default(1),
+    lastAlertSentPeriod: text('last_alert_sent_period'),
+    webhookUrl: text('webhook_url'),
+    createdBy: uuid('created_by'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    budgetOrgScopeUniqueIdx: uniqueIndex('idx_pg_budget_org_scope_unique').on(
+      table.organizationId,
+      table.scopeKey
+    ),
+    budgetOrgAgentIdx: index('idx_pg_budget_org_agent').on(table.organizationId, table.agentId),
+  })
+);
+
 export const relationalSchema = {
   organizations,
   users,
@@ -799,6 +831,7 @@ export const relationalSchema = {
   deadLetterQueue,
   costModels,
   costRecords,
+  budgetLimits,
 } as const;
 
 export type OrganizationRow = typeof organizations.$inferSelect;
@@ -875,3 +908,6 @@ export type NewCostModelRow = typeof costModels.$inferInsert;
 
 export type CostRecordRow = typeof costRecords.$inferSelect;
 export type NewCostRecordRow = typeof costRecords.$inferInsert;
+
+export type BudgetLimitRow = typeof budgetLimits.$inferSelect;
+export type NewBudgetLimitRow = typeof budgetLimits.$inferInsert;

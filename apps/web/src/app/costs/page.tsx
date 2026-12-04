@@ -4,6 +4,7 @@
  */
 
 import type {
+  CostUiBudgetStatus,
   CostUiHistoryBucket,
   CostUiModelRate,
   CostUiProjection,
@@ -48,6 +49,7 @@ export interface CostsPageProps {
   readonly models?: readonly CostUiModelRate[] | undefined;
   readonly history?: readonly CostUiHistoryBucket[] | undefined;
   readonly projection?: CostUiProjection | undefined;
+  readonly budgets?: readonly CostUiBudgetStatus[] | undefined;
 }
 
 export default function CostsPage({
@@ -57,6 +59,7 @@ export default function CostsPage({
   models = DEFAULT_MODELS,
   history = [],
   projection,
+  budgets = [],
 }: CostsPageProps): JSX.Element {
   return (
     <NexusNavShell currentRoute="costs" organizationName={organizationName}>
@@ -67,6 +70,7 @@ export default function CostsPage({
         models={models}
         history={history}
         projection={projection}
+        budgets={budgets}
       />
     </NexusNavShell>
   );
