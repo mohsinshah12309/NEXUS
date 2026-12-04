@@ -17,6 +17,7 @@ export const NEXUS_COLLECTIONS = [
   'execution_steps',
   'audit_logs',
   'evaluation_runs',
+  'idempotency_keys',
 ] as const;
 
 export type NexusCollectionName = (typeof NEXUS_COLLECTIONS)[number];
@@ -64,6 +65,20 @@ export const NEXUS_COLLECTION_INDEXES: Readonly<
     {
       keys: { organizationId: 1, agentVersionId: 1, createdAt: -1 },
       options: { name: 'idx_eval_org_agent_created' },
+    },
+  ],
+  idempotency_keys: [
+    {
+      keys: { partitionKey: 1 },
+      options: { unique: true, name: 'idx_idem_partition_unique' },
+    },
+    {
+      keys: { organizationId: 1, expiresAt: 1 },
+      options: { name: 'idx_idem_org_expires' },
+    },
+    {
+      keys: { expiresAt: 1 },
+      options: { expireAfterSeconds: 0, name: 'idx_idem_ttl' },
     },
   ],
 };

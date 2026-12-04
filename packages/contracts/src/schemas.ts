@@ -524,6 +524,7 @@ export const OrganizationSettingsSchema = z.object({
   retentionDays: z.number().int().min(1).max(3650).optional(),
   allowedRegions: z.array(NonEmptyString.max(64)).max(50).optional(),
   webhookSecret: z.string().trim().min(16).max(256).optional(),
+  idempotencyTtlSeconds: z.number().int().min(60).max(604_800).optional(),
 });
 
 export const CreateOrganizationRequest = z.object({
@@ -1082,6 +1083,34 @@ export const PolicyEvaluationResponse = z.object({
   evaluationDurationMs: z.number().nonnegative(),
 });
 
+export const IdempotencyMetricsSummarySchema = z.object({
+  backend: z.enum(['redis', 'mongodb', 'memory']),
+  stored: z.number().int().nonnegative(),
+  hits: z.number().int().nonnegative(),
+  misses: z.number().int().nonnegative(),
+  expirations: z.number().int().nonnegative(),
+  collisions: z.number().int().nonnegative(),
+});
+
+export const IdempotencyDuplicateEventSchema = z.object({
+  organizationId: NonEmptyString,
+  idempotencyKey: NonEmptyString,
+  actionType: NonEmptyString,
+  detectedAt: z.string().datetime(),
+});
+
+export const IdempotencyMetricsResponse = z.object({
+  metrics: IdempotencyMetricsSummarySchema,
+  recentDuplicates: z.array(IdempotencyDuplicateEventSchema),
+  deduplicationRate: z.number().min(0).max(1),
+});
+
+export const IdempotencyCleanupResponse = z.object({
+  removedCount: z.number().int().nonnegative(),
+  cleanedAt: z.string().datetime(),
+  backend: z.enum(['redis', 'mongodb', 'memory']),
+});
+
 // ── Exported Types ──
 export type ZodValidationIssueDTO = z.infer<typeof ZodValidationIssueSchema>;
 export type ApiErrorResponseDTO = z.infer<typeof ApiErrorResponseSchema>;
@@ -1185,3 +1214,7 @@ export type CreatePolicyVersionRequestDTO = z.infer<typeof CreatePolicyVersionRe
 export type EvaluatePolicyRequestDTO = z.infer<typeof EvaluatePolicyRequest>;
 export type OrganizationPolicyResponseDTO = z.infer<typeof OrganizationPolicyResponse>;
 export type PolicyEvaluationResponseDTO = z.infer<typeof PolicyEvaluationResponse>;
+export type IdempotencyMetricsSummaryDTO = z.infer<typeof IdempotencyMetricsSummarySchema>;
+export type IdempotencyDuplicateEventDTO = z.infer<typeof IdempotencyDuplicateEventSchema>;
+export type IdempotencyMetricsResponseDTO = z.infer<typeof IdempotencyMetricsResponse>;
+export type IdempotencyCleanupResponseDTO = z.infer<typeof IdempotencyCleanupResponse>;

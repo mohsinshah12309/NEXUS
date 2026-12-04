@@ -8,12 +8,15 @@ import {
   type ExecutionContext,
   Injectable,
   type NestInterceptor,
+  Optional,
   SetMetadata,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { type Observable, from, lastValueFrom } from 'rxjs';
 
 import { IDEMPOTENCY_KEY_HEADER } from '@nexus/shared';
+
+import { OrganizationsStore } from '../organizations/organizations.store';
 
 import { IdempotencyService } from './idempotency.service';
 
@@ -50,8 +53,23 @@ interface HttpRequestWithAuth {
 export class IdempotencyInterceptor implements NestInterceptor {
   constructor(
     private readonly reflector: Reflector,
-    private readonly idempotencyService: IdempotencyService
+    private readonly idempotencyService: IdempotencyService,
+    @Optional() private readonly organizationsStore?: OrganizationsStore
   ) {}
+
+  private async resolveTtlSeconds(
+    explicitTtlSeconds: number | undefined,
+    organizationId: string
+  ): Promise<number | undefined> {
+    if (explicitTtlSeconds !== undefined) {
+      return explicitTtlSeconds;
+    }
+    if (this.organizationsStore === undefined || organizationId.trim().length === 0) {
+      return undefined;
+    }
+    const org = await this.organizationsStore.findOrganizationByIdScoped(organizationId);
+    return org?.settings.idempotencyTtlSeconds;
+  }
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     const options =
@@ -70,22 +88,24 @@ export class IdempotencyInterceptor implements NestInterceptor {
     const actionType = `${request.method.toUpperCase()}:${resource}`;
 
     return from(
-      this.idempotencyService
-        .executeIdempotentRequest({
-          organizationId,
-          actorUserId: request.user?.userId ?? null,
-          actorEmail:
-            request.user?.email ??
-            (request.agent !== undefined ? `agent:${request.agent.agentId}` : undefined),
-          idempotencyKey,
-          required: options.required,
-          actionType,
-          resource,
-          requestPayload: request.body ?? {},
-          ttlSeconds: options.ttlSeconds,
-          ipAddress: request.ip,
-          execute: async () => lastValueFrom(next.handle()),
-        })
+      this.resolveTtlSeconds(options.ttlSeconds, organizationId)
+        .then((ttlSeconds) =>
+          this.idempotencyService.executeIdempotentRequest({
+            organizationId,
+            actorUserId: request.user?.userId ?? null,
+            actorEmail:
+              request.user?.email ??
+              (request.agent !== undefined ? `agent:${request.agent.agentId}` : undefined),
+            idempotencyKey,
+            required: options.required,
+            actionType,
+            resource,
+            requestPayload: request.body ?? {},
+            ttlSeconds,
+            ipAddress: request.ip,
+            execute: async () => lastValueFrom(next.handle()),
+          })
+        )
         .then((outcome) => outcome.result)
     );
   }

@@ -10,6 +10,8 @@ import mongoose, { type ConnectOptions, type Connection, type Mongoose } from 'm
 
 import { maskConnectionUri } from './uri';
 
+export type { Connection as MongoConnection, Mongoose as MongooseInstance };
+
 export const DEFAULT_MONGODB_DB_NAME = 'nexus';
 export const DEFAULT_MAX_POOL_SIZE = 10;
 export const DEFAULT_MIN_POOL_SIZE = 2;
@@ -115,6 +117,10 @@ export function getMongoConfigFromEnv(
 /**
  * Map Mongoose numeric readyState to a readable state string.
  */
+export function createMongooseInstance(): Mongoose {
+  return new mongoose.Mongoose();
+}
+
 export function getMongoConnectionState(instance: Mongoose = mongoose): MongoConnectionState {
   return READY_STATE_MAP[instance.connection.readyState] ?? 'disconnected';
 }

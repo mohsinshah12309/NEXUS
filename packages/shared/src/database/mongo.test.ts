@@ -167,7 +167,7 @@ describe('MongoDB helper', () => {
   });
 
   describe('NEXUS_COLLECTIONS & NEXUS_COLLECTION_INDEXES', () => {
-    it('should define all 8 Phase 3 collections and compound indexes', () => {
+    it('should define all 9 nexus collections and compound indexes', () => {
       expect(NEXUS_COLLECTIONS).toEqual([
         'organizations',
         'users',
@@ -177,6 +177,7 @@ describe('MongoDB helper', () => {
         'execution_steps',
         'audit_logs',
         'evaluation_runs',
+        'idempotency_keys',
       ]);
 
       for (const name of NEXUS_COLLECTIONS) {

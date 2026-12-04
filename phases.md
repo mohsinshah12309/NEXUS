@@ -1095,8 +1095,8 @@ NEXUS/
 | 26    | Approval Request API & UI      | Completed   | 42f8b12    | 2026-12-04 |
 | 27    | Execution Agent                | Completed   | 61717ea    | 2026-12-04 |
 | 28    | Policy Engine                  | Completed   | 88f7690    | 2026-12-04 |
-| 29    | Idempotency Keys               | Completed   | -          | 2026-12-04 |
-| 30    | Idempotency Storage            | Planned     | -          | -          |
+| 29    | Idempotency Keys               | Completed   | 1dacef3    | 2026-12-04 |
+| 30    | Idempotency Storage            | In Progress | -          | 2026-12-04 |
 | 31    | Compensation & Rollback        | Planned     | -          | -          |
 | 32    | Execution History              | Planned     | -          | -          |
 | 33    | Workflow Replay                | Planned     | -          | -          |

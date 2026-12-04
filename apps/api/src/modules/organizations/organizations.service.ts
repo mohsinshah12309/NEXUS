@@ -65,6 +65,9 @@ function toOrganizationResponse(record: OrganizationRecord): OrganizationRespons
       ...(record.settings.allowedRegions !== undefined
         ? { allowedRegions: [...record.settings.allowedRegions] }
         : {}),
+      ...(record.settings.idempotencyTtlSeconds !== undefined
+        ? { idempotencyTtlSeconds: record.settings.idempotencyTtlSeconds }
+        : {}),
     },
     createdAt: record.createdAt.toISOString(),
     updatedAt: record.updatedAt.toISOString(),
@@ -189,6 +192,9 @@ export class OrganizationsService {
       ...(patch.retentionDays !== undefined ? { retentionDays: patch.retentionDays } : {}),
       ...(patch.allowedRegions !== undefined ? { allowedRegions: patch.allowedRegions } : {}),
       ...(patch.webhookSecret !== undefined ? { webhookSecret: patch.webhookSecret } : {}),
+      ...(patch.idempotencyTtlSeconds !== undefined
+        ? { idempotencyTtlSeconds: patch.idempotencyTtlSeconds }
+        : {}),
     };
 
     const updated = await this.organizationsStore.updateSettingsScoped(

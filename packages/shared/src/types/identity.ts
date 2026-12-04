@@ -20,6 +20,7 @@ export interface OrganizationSettings {
   readonly retentionDays?: number | undefined;
   readonly allowedRegions?: readonly string[] | undefined;
   readonly webhookSecret?: string | undefined;
+  readonly idempotencyTtlSeconds?: number | undefined;
 }
 
 export type RoleName = 'admin' | 'developer' | 'viewer' | 'approver';

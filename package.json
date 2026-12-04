@@ -18,7 +18,7 @@
     "dev:infrastructure:down": "docker compose down",
     "dev:infrastructure:logs": "docker compose logs -f",
     "build": "tsc -b tsconfig.build.json",
-    "lint": "eslint packages --ext .ts,.tsx && eslint apps/api --ext .ts,.tsx && eslint apps/worker apps/web apps/mcp-server tests --ext .ts,.tsx",
+    "lint": "eslint packages --ext .ts,.tsx && eslint apps/api --ext .ts,.tsx && eslint apps/worker apps/web apps/mcp-server --ext .ts,.tsx && eslint tests --ext .ts,.tsx",
     "lint:fix": "eslint . --ext .ts,.tsx --fix",
     "type-check": "tsc --noEmit",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md}\"",
