@@ -1,0 +1,2765 @@
+openapi: 3.0.0
+paths:
+  /health:
+    get:
+      operationId: HealthController_check
+      summary: Check NEXUS API and live dependency health
+      parameters: []
+      responses:
+        '200':
+          description: Detailed dependency health statuses and latency checks
+      tags:
+        - Health
+  /api/v1/auth/register:
+    post:
+      operationId: AuthController_register
+      summary: Register a new user account and issue JWT tokens
+      parameters: []
+      responses:
+        '201':
+          description: ''
+      tags:
+        - auth
+  /api/v1/auth/login:
+    post:
+      operationId: AuthController_login
+      summary: Authenticate with email and password to receive JWT tokens
+      parameters: []
+      responses:
+        '200':
+          description: ''
+      tags:
+        - auth
+  /api/v1/auth/refresh:
+    post:
+      operationId: AuthController_refresh
+      summary: Rotate refresh token and issue a fresh JWT token pair
+      parameters: []
+      responses:
+        '200':
+          description: ''
+      tags:
+        - auth
+  /api/v1/auth/logout:
+    post:
+      operationId: AuthController_logout
+      summary: Revoke current session refresh token(s)
+      parameters: []
+      responses:
+        '200':
+          description: ''
+      tags:
+        - auth
+      security:
+        - bearer: []
+  /api/v1/auth/me:
+    get:
+      operationId: AuthController_me
+      summary: Get profile of the currently authenticated user
+      parameters: []
+      responses:
+        '200':
+          description: ''
+      tags:
+        - auth
+      security:
+        - bearer: []
+  /api/v1/organizations:
+    post:
+      operationId: OrganizationsController_createOrganization
+      summary: Create a new organization and assign the creator as owner/admin
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override (validated against membership)
+          required: false
+          schema:
+            type: string
+      responses:
+        '201':
+          description: ''
+      tags:
+        - organizations
+      security:
+        - bearer: []
+        - api-key: []
+    get:
+      operationId: OrganizationsController_listMyOrganizations
+      summary: List organizations accessible to the authenticated user
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override (validated against membership)
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - organizations
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/organizations/invites/accept:
+    post:
+      operationId: OrganizationsController_acceptInvite
+      summary: Accept a pending email-based organization invitation
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override (validated against membership)
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - organizations
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/organizations/{id}:
+    get:
+      operationId: OrganizationsController_getOrganization
+      summary: Get details and settings for the active tenant organization
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override (validated against membership)
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - organizations
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/organizations/{id}/settings:
+    patch:
+      operationId: OrganizationsController_updateSettings
+      summary: Update organization budget limits, retention policies, and allowed regions
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override (validated against membership)
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - organizations
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/organizations/{id}/members:
+    get:
+      operationId: OrganizationsController_listMembers
+      summary: List members belonging to the active tenant organization
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override (validated against membership)
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - organizations
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/organizations/{id}/invites:
+    post:
+      operationId: OrganizationsController_inviteMember
+      summary: Create an email-based member invitation for the organization
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override (validated against membership)
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '201':
+          description: ''
+      tags:
+        - organizations
+      security:
+        - bearer: []
+        - api-key: []
+    get:
+      operationId: OrganizationsController_listInvites
+      summary: List organization member invitations
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override (validated against membership)
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - organizations
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/users:
+    get:
+      operationId: UserController_listUsers
+      summary: List users and their roles/permissions within the active organization
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - users
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/users/audit-logs:
+    get:
+      operationId: UserController_listAuditLogs
+      summary: List RBAC permission check audit logs for the active organization
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - users
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/users/{id}/roles:
+    get:
+      operationId: UserController_getUserRoles
+      summary: Get assigned roles for a user within the active organization
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - users
+      security:
+        - bearer: []
+        - api-key: []
+    patch:
+      operationId: UserController_patchUserRoles
+      summary: Assign one or more RBAC roles to a user within the organization
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - users
+      security:
+        - bearer: []
+        - api-key: []
+    put:
+      operationId: UserController_putUserRoles
+      summary: Replace assigned RBAC roles for a user within the organization
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - users
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/users/{id}/permissions:
+    get:
+      operationId: UserController_getUserPermissions
+      summary: Resolve effective permissions for a user within the organization
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - users
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/agents:
+    get:
+      operationId: AgentsController_listAgents
+      summary: List agents with pagination and filtering scoped to the organization
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - agents
+      security:
+        - bearer: []
+        - api-key: []
+    post:
+      operationId: AgentsController_createAgent
+      summary: Create a draft agent within the active organization
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+              example:
+                id: 44444444-4444-4444-8444-444444444444
+                name: Incident Triager
+                status: draft
+                version: 1
+      tags:
+        - agents
+      security:
+        - bearer: []
+        - api-key: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+            example:
+              name: Incident Triager
+              description: Triages incoming infrastructure alerts and assigns severity
+              prompt: Analyze logs using read_logs and summarize root cause.
+              modelConfig:
+                provider: groq
+                model: llama3-8b-8192
+                temperature: 0.1
+                maxTokens: 512
+              toolPermissions:
+                - read_logs
+                - query_metrics
+              budgetLimit: 25
+  /api/v1/agents/{id}:
+    get:
+      operationId: AgentsController_getAgent
+      summary: Get agent details, explicit tool permissions, and readiness scorecard
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - agents
+      security:
+        - bearer: []
+        - api-key: []
+    patch:
+      operationId: AgentsController_updateAgent
+      summary: Update a draft agent (only draft status is editable freely)
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - agents
+      security:
+        - bearer: []
+        - api-key: []
+    delete:
+      operationId: AgentsController_deleteAgent
+      summary: Soft-delete an agent (sets deletedAt)
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - agents
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/agents/{id}/readiness:
+    get:
+      operationId: AgentsController_getAgentReadiness
+      summary: Compute weighted Production Readiness Scorecard (Tests 30%, Eval 25%, Security 20%, Ops 25%)
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - agents
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/agents/{id}/evaluations:
+    post:
+      operationId: AgentsController_evaluateAgent
+      summary: Run or record evaluation metrics and update readiness scorecard
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - agents
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/agents/{id}/promote:
+    post:
+      operationId: AgentsController_promoteAgent
+      summary: Promote agent draft -> staging -> production (requires evaluation pass and production approval)
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+              example:
+                id: 44444444-4444-4444-8444-444444444444
+                status: staging
+      tags:
+        - agents
+      security:
+        - bearer: []
+        - api-key: []
+      deprecated: true
+      description: 'Deprecated: prefer /api/v1/agents/{id}/promote-to-staging or /promote-to-production.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+            example:
+              targetStatus: staging
+  /api/v1/agents/{id}/promote-to-staging:
+    post:
+      operationId: AgentsController_promoteToStaging
+      summary: Promote agent draft -> staging (requires eval pass) and record release notes
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - agents
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/agents/{id}/promote-to-production:
+    post:
+      operationId: AgentsController_promoteToProduction
+      summary: Promote agent staging -> production (requires scorecard pass + admin approval + optional 10% canary)
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - agents
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/agents/{id}/releases:
+    get:
+      operationId: AgentsController_listReleases
+      summary: List agent release history with release notes diffs, canary config & audit metadata
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - agents
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/agents/{id}/versions/diff:
+    get:
+      operationId: AgentsController_diffVersions
+      summary: Compare prompt, model config, tools, and budget differences between two agent versions
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - agents
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/agents/{id}/versions:
+    get:
+      operationId: AgentsController_listVersions
+      summary: List immutable agent version snapshots with status, prompt, config & evaluation results
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - agents
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/agents/{id}/rollback/{versionId}:
+    post:
+      operationId: AgentsController_rollbackVersion
+      summary: Revert agent configuration to a previous immutable version with fresh execution context & audit trail
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+        - name: versionId
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - agents
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/agents/{id}/tool-permissions:
+    put:
+      operationId: AgentsController_setToolPermissions
+      summary: Set explicit agent-specific tool permissions
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - agents
+      security:
+        - bearer: []
+        - api-key: []
+    get:
+      operationId: AgentsController_listToolPermissions
+      summary: List explicit tool permissions assigned to an agent
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - agents
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/agents/{id}/credentials:
+    post:
+      operationId: AgentsController_issueCredential
+      summary: Issue short-lived scoped credentials (1h default) for an agent
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '201':
+          description: ''
+      tags:
+        - agents
+      security:
+        - bearer: []
+        - api-key: []
+    get:
+      operationId: AgentsController_listCredentials
+      summary: List issued credentials for an agent
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - agents
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/agents/{id}/credentials/{credentialId}:
+    delete:
+      operationId: AgentsController_revokeCredential
+      summary: Revoke an issued agent credential
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+        - name: credentialId
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - agents
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/agents/{id}/tools/check:
+    post:
+      operationId: AgentsController_checkToolAccess
+      summary: Evaluate tool access within OpenTelemetry agent span and block impersonation or unlisted tools
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - agents
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/agents/{id}/canary:
+    post:
+      operationId: CanaryController_startCanary
+      summary: Start a percentage-based canary deployment for an agent
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '201':
+          description: ''
+      tags:
+        - Canary Deployments
+      security:
+        - bearer: []
+        - api-key: []
+    get:
+      operationId: CanaryController_getActiveCanary
+      summary: Get active canary deployment and live comparison metrics
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - Canary Deployments
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/agents/{id}/canary/history:
+    get:
+      operationId: CanaryController_listCanaryHistory
+      summary: List historical canary rollouts and outcomes for an agent
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - Canary Deployments
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/agents/{id}/canary/route:
+    post:
+      operationId: CanaryController_routeTraffic
+      summary: Deterministically assign an incident key to canary vs baseline cohort
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - Canary Deployments
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/agents/{id}/canary/record-sample:
+    post:
+      operationId: CanaryController_recordSample
+      summary: Record baseline/canary sample metrics and trigger auto-rollback or auto-promote when thresholds trigger
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - Canary Deployments
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/agents/{id}/canary/evaluate:
+    post:
+      operationId: CanaryController_evaluateCanary
+      summary: Evaluate active canary health against success criteria
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - Canary Deployments
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/tools:
+    post:
+      operationId: ToolsController_registerTool
+      summary: Register a new organization tool with JSON schemas (admin only)
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '201':
+          description: ''
+      tags:
+        - tools
+      security:
+        - bearer: []
+        - api-key: []
+    get:
+      operationId: ToolsController_listTools
+      summary: List built-in and organization tools with risk levels and categories
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - tools
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/tools/{id}:
+    get:
+      operationId: ToolsController_getTool
+      summary: Get full tool schemas, risk policy metadata, and examples
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - tools
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/tools/{id}/test:
+    post:
+      operationId: ToolsController_testTool
+      summary: Dry-run test a tool, validating input against inputSchema and output against outputSchema
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - tools
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/workflows:
+    post:
+      operationId: WorkflowsController_createWorkflow
+      summary: Create a workflow definition after DAG cycle detection and agent/tool validation
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '201':
+          description: ''
+      tags:
+        - workflows
+      security:
+        - bearer: []
+        - api-key: []
+    get:
+      operationId: WorkflowsController_listWorkflows
+      summary: List workflow definitions scoped to the active organization
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - workflows
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/workflows/{id}/versions/diff:
+    get:
+      operationId: WorkflowsController_diffWorkflowVersions
+      summary: Compare two immutable workflow versions and return structural diff
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - workflows
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/workflows/{id}/versions/{versionId}:
+    get:
+      operationId: WorkflowsController_getWorkflowVersion
+      summary: Get an immutable workflow version snapshot by ID or version number
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+        - name: versionId
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - workflows
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/workflows/{id}/versions:
+    get:
+      operationId: WorkflowsController_listWorkflowVersions
+      summary: List all immutable versions for a workflow
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - workflows
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/workflows/{id}/versions/{versionId}/promote:
+    post:
+      operationId: WorkflowsController_promoteWorkflowVersion
+      summary: Promote an immutable workflow version to active, creating a new active snapshot
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+        - name: versionId
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - workflows
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/workflows/{id}/rollback:
+    post:
+      operationId: WorkflowsController_rollbackWorkflow
+      summary: Roll back a workflow to a previous immutable version snapshot without mutating history
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - workflows
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/workflows/{id}:
+    patch:
+      operationId: WorkflowsController_updateWorkflow
+      summary: Edit a workflow definition (creates a new immutable version without mutating prior ones)
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - workflows
+      security:
+        - bearer: []
+        - api-key: []
+    get:
+      operationId: WorkflowsController_getWorkflow
+      summary: Get workflow definition with steps and React Flow visualization nodes and edges
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - workflows
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/idempotency/metrics:
+    get:
+      operationId: IdempotencyController_getMetrics
+      summary: Retrieve idempotency store metrics and recent duplicate request dashboard
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: limit
+          required: true
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - idempotency
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/idempotency/cleanup:
+    post:
+      operationId: IdempotencyController_cleanupExpired
+      summary: Clean up expired idempotency records immediately (admin only)
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - idempotency
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/executions:
+    get:
+      operationId: ExecutionsController_listExecutions
+      summary: List executions scoped to the active organization with agent, workflow, status, and date-range filters
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - executions
+      security:
+        - bearer: []
+        - api-key: []
+    post:
+      operationId: ExecutionsController_createExecution
+      summary: Create an execution using user permissions or a scoped agent credential with executions:write
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+              example:
+                id: 66666666-6666-4666-8666-666666666666
+                status: running
+      tags:
+        - executions
+      security:
+        - bearer: []
+        - api-key: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+            example:
+              workflowVersionId: 55555555-5555-4555-8555-555555555555
+              input:
+                incidentId: inc-1042
+                service: checkout-api
+  /api/v1/executions/workflows/incident:
+    post:
+      operationId: ExecutionsController_startIncidentWorkflow
+      summary: Start durable IncidentInvestigationWorkflow execution on Temporal task queue nexus-incident-queue
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '201':
+          description: ''
+      tags:
+        - executions
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/executions/approve:
+    post:
+      operationId: ExecutionsController_approveExecution
+      summary: Approve or reject a pending execution approval request
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - executions
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/executions/retention/prune:
+    post:
+      operationId: ExecutionsController_pruneRetention
+      summary: Enforce per-organization execution history retention policy (default 90 days) via soft delete
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - executions
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/executions/search:
+    get:
+      operationId: ExecutionsController_searchExecutions
+      summary: Full-text search across execution inputs, step inputs, outputs, and errors (default 20 per page)
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - executions
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/executions/stats:
+    get:
+      operationId: ExecutionsController_getExecutionStats
+      summary: Aggregate execution success rate, average duration, and cost per organization
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - executions
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/executions/{id}:
+    get:
+      operationId: ExecutionsController_getExecution
+      summary: Get persisted execution record along with immutable step timeline
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+        - name: includeDeleted
+          required: true
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - executions
+      security:
+        - bearer: []
+        - api-key: []
+    delete:
+      operationId: ExecutionsController_softDeleteExecution
+      summary: Soft delete an execution record while retaining immutable audit and compliance steps
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - executions
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/executions/{id}/trace:
+    get:
+      operationId: ExecutionsController_getExecutionTrace
+      summary: Return OpenTelemetry trace JSON with waterfall spans and category breakdown
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - executions
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/executions/{id}/cost:
+    get:
+      operationId: ExecutionsController_getExecutionCost
+      summary: Return execution cost breakdown across LLM, tool, and infrastructure charges
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - executions
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/executions/{id}/steps:
+    get:
+      operationId: ExecutionsController_listExecutionSteps
+      summary: List paginated immutable execution steps for an execution in chronological order
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - executions
+      security:
+        - bearer: []
+        - api-key: []
+    post:
+      operationId: ExecutionsController_appendExecutionStep
+      summary: Append an immutable execution step record to persisted execution history
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '201':
+          description: ''
+      tags:
+        - executions
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/executions/{id}/status:
+    patch:
+      operationId: ExecutionsController_updateExecutionStatus
+      summary: Update execution lifecycle status, cost, and token totals
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - executions
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/executions/{id}/export:
+    get:
+      operationId: ExecutionsController_exportExecutionHistory
+      summary: Export execution history and immutable steps as JSON or CSV download
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - executions
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/executions/{id}/replay:
+    get:
+      operationId: ExecutionsController_getExecutionReplay
+      summary: Deterministically reconstruct execution timeline with step-by-step state before/after without side effects
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - executions
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/executions/{id}/replay/steps/{stepId}:
+    get:
+      operationId: ExecutionsController_inspectReplayStep
+      summary: Inspect a single persisted step during time-travel replay (input, output, error, state)
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+        - name: stepId
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - executions
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/executions/{id}/replay/checkpoint:
+    post:
+      operationId: ExecutionsController_replayFromCheckpoint
+      summary: >-
+        Start a new execution from a historical step N checkpoint with fresh idempotency keys (never modifies source
+        data)
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '201':
+          description: ''
+      tags:
+        - executions
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/executions/{id}/resume:
+    post:
+      operationId: ExecutionsController_resumeExecution
+      summary: Resume an interrupted execution from last completed step (max 10 resumes, regenerates expired keys)
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - executions
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/costs/models:
+    get:
+      operationId: CostsController_listModels
+      summary: List effective per-model cost rates (built-in gpt-4o, claude-3-sonnet, llama3.1:8b & org overrides)
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - costs
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/costs/models/{modelName}:
+    put:
+      operationId: CostsController_upsertModelPricing
+      summary: Create or update custom per-1k token and per-request pricing for a model in USD
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: modelName
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - costs
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/costs/estimate:
+    post:
+      operationId: CostsController_estimateCost
+      summary: Estimate LLM + tool + infra step cost and project remaining execution cost in USD (4 decimals)
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - costs
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/costs/records:
+    post:
+      operationId: CostsController_recordExecutionCost
+      summary: Record real-time execution cost entry and increment persisted execution totals
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '201':
+          description: ''
+      tags:
+        - costs
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/costs/history:
+    get:
+      operationId: CostsController_getCostHistory
+      summary: Retrieve daily or monthly aggregated organization execution costs in USD
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - costs
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/costs/budgets:
+    get:
+      operationId: CostsController_listBudgets
+      summary: List organization and per-agent monthly budget statuses, alerts, and projections
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - costs
+      security:
+        - bearer: []
+        - api-key: []
+    put:
+      operationId: CostsController_upsertBudget
+      summary: Configure hard monthly spending limit (80% warning alert, 100% execution block, carry-over)
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - costs
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/costs/budgets/check:
+    post:
+      operationId: CostsController_checkBudget
+      summary: Evaluate budget enforcement before an LLM call, tool call, or new execution start
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - costs
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/dlq:
+    post:
+      operationId: DlqController_enqueue
+      summary: Route a permanently failed execution into the Dead Letter Queue
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '201':
+          description: ''
+      tags:
+        - dlq
+      security:
+        - bearer: []
+        - api-key: []
+    get:
+      operationId: DlqController_list
+      summary: List failed executions in the organization Dead Letter Queue
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - dlq
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/dlq/metrics:
+    get:
+      operationId: DlqController_metrics
+      summary: Get DLQ failure breakdowns by agent, tool, and error type plus alerts
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - dlq
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/dlq/export:
+    get:
+      operationId: DlqController_exportCsv
+      summary: Export Dead Letter Queue entries as CSV for post-mortem analysis
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - dlq
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/dlq/{id}/retry:
+    post:
+      operationId: DlqController_retry
+      summary: Retry a failed execution entry from the Dead Letter Queue
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - dlq
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/dlq/{id}/abort:
+    post:
+      operationId: DlqController_abort
+      summary: Abort a Dead Letter Queue entry permanently
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - dlq
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/dlq/{id}/escalate:
+    post:
+      operationId: DlqController_escalate
+      summary: Escalate a Dead Letter Queue entry to an organization admin
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - dlq
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/incidents:
+    post:
+      operationId: IncidentsController_createIncident
+      summary: Create an incident with fingerprint deduplication and optional auto-approve workflow trigger
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+              example:
+                incident:
+                  id: 77777777-7777-4777-8777-777777777777
+                  status: investigating
+      tags:
+        - incidents
+      security:
+        - bearer: []
+        - api-key: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+            example:
+              title: PostgreSQL connection pool exhausted
+              severity: high
+              description: API error rate spiked on checkout-service
+              source: webhook
+    get:
+      operationId: IncidentsController_listIncidents
+      summary: List incidents scoped to the active organization
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - incidents
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/incidents/{id}:
+    get:
+      operationId: IncidentsController_getIncident
+      summary: Get an incident and its linked execution/Temporal workflow summary
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - incidents
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/webhooks/incidents:
+    post:
+      operationId: WebhooksController_ingestIncidentWebhook
+      summary: Ingest an HMAC-SHA256 signed monitoring webhook into an organization incident
+      parameters:
+        - name: x-nexus-timestamp
+          in: header
+          description: Unix epoch timestamp in seconds (5-minute replay protection window)
+          required: true
+          schema:
+            type: string
+        - name: x-nexus-signature
+          in: header
+          description: HMAC-SHA256 signature header formatted as sha256=<hex> over "<timestamp>.<rawBody>"
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: ''
+      tags:
+        - webhooks
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/approvals:
+    post:
+      operationId: ApprovalsController_createApproval
+      summary: Create a human approval request with 1-hour expiry and context
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '201':
+          description: ''
+      tags:
+        - approvals
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/approvals/pending:
+    get:
+      operationId: ApprovalsController_listPendingApprovals
+      summary: List pending approval requests scoped to the active organization
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - approvals
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/approvals/templates:
+    get:
+      operationId: ApprovalsController_getTemplates
+      summary: List pre-configured approval templates for common actions
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - approvals
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/approvals/analytics:
+    get:
+      operationId: ApprovalsController_getAnalytics
+      summary: Compute approval rate, average decision latency, and approver workload
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - approvals
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/approvals/escalate:
+    post:
+      operationId: ApprovalsController_escalateOverdue
+      summary: Escalate pending approvals older than 30 minutes to organization admins
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - approvals
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/approvals/bulk-decision:
+    post:
+      operationId: ApprovalsController_bulkDecision
+      summary: Bulk approve or reject multiple low-risk pending approvals
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - approvals
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/approvals/{id}:
+    get:
+      operationId: ApprovalsController_getApprovalDetails
+      summary: Get full approval request details with context and immutable decision history
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - approvals
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/approvals/{id}/decision:
+    post:
+      operationId: ApprovalsController_decideApproval
+      summary: Approve or reject a pending approval request
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - approvals
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/approvals/{id}/revoke:
+    post:
+      operationId: ApprovalsController_revokeApproval
+      summary: Revoke a pending approval request before execution
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - approvals
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/policies:
+    post:
+      operationId: PoliciesController_createPolicyVersion
+      summary: Create or publish a new version of an organization Policy-as-Code ruleset
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '201':
+          description: ''
+      tags:
+        - policies
+      security:
+        - bearer: []
+        - api-key: []
+    get:
+      operationId: PoliciesController_listPolicies
+      summary: List built-in policies and active organization policy versions
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - policies
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/policies/{name}/versions:
+    get:
+      operationId: PoliciesController_listVersions
+      summary: List immutable policy versions for a given policy name
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: name
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - policies
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/policies/{id}/toggle:
+    patch:
+      operationId: PoliciesController_togglePolicy
+      summary: Enable or disable a policy ruleset by ID
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - policies
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/policies/evaluate:
+    post:
+      operationId: PoliciesController_evaluate
+      summary: Deterministically evaluate an ActionRequest against active policies
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - policies
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/evaluations/datasets/seed:
+    post:
+      operationId: EvaluationsController_seedDataset
+      summary: Seed persisted evaluation cases from docs/evaluations/test-datasets.json (v1.0 or v1.1)
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: version
+          required: true
+          in: query
+          schema:
+            type: string
+      responses:
+        '201':
+          description: ''
+      tags:
+        - evaluations
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/evaluations/cases:
+    post:
+      operationId: EvaluationsController_upsertCase
+      summary: Create or update an evaluation test case in the active organization
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '201':
+          description: ''
+      tags:
+        - evaluations
+      security:
+        - bearer: []
+        - api-key: []
+    get:
+      operationId: EvaluationsController_listCases
+      summary: List evaluation test cases filtered by datasetVersion or category
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: datasetVersion
+          required: true
+          in: query
+          schema:
+            type: string
+        - name: category
+          required: true
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - evaluations
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/evaluations/runs:
+    post:
+      operationId: EvaluationsController_runOfflineEvaluation
+      summary: Execute offline evaluation suite (exact/fuzzy/llm_judge) & compute regression report
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '201':
+          description: ''
+      tags:
+        - evaluations
+      security:
+        - bearer: []
+        - api-key: []
+    get:
+      operationId: EvaluationsController_listRuns
+      summary: List evaluation run reports for the active organization
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: agentVersionId
+          required: true
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - evaluations
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/evaluations/runs/{id}:
+    get:
+      operationId: EvaluationsController_getRun
+      summary: Retrieve full offline evaluation run report by ID
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - evaluations
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/evaluations/online/config:
+    put:
+      operationId: EvaluationsController_configureOnlineDrift
+      summary: Configure 10% online evaluation sampling, 5pp drift threshold & auto-pause policy
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - evaluations
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/evaluations/online/sample:
+    post:
+      operationId: EvaluationsController_evaluateOnlineSample
+      summary: Sample real execution for online evaluation against human baseline & check weekly drift
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - evaluations
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/evaluations/online/drift:
+    get:
+      operationId: EvaluationsController_getOnlineDrift
+      summary: Get weekly online drift detection report and daily trend lines for an agent
+      parameters:
+        - name: X-Org-Id
+          in: header
+          description: Optional active tenant organization ID override
+          required: false
+          schema:
+            type: string
+        - name: agentId
+          required: true
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - evaluations
+      security:
+        - bearer: []
+        - api-key: []
+  /api/v1/failure-lab/experiments:
+    post:
+      operationId: FailureLabController_runExperiment
+      summary: Execute a chaos injection experiment (restricted to staging/sandbox by default)
+      parameters: []
+      responses:
+        '201':
+          description: ''
+      tags:
+        - Failure Lab
+      security:
+        - bearer: []
+        - api-key: []
+    get:
+      operationId: FailureLabController_listExperiments
+      summary: List chaos experiment results and aggregate resilience score
+      parameters: []
+      responses:
+        '200':
+          description: ''
+      tags:
+        - Failure Lab
+      security:
+        - bearer: []
+        - api-key: []
+info:
+  title: NEXUS API
+  description: Enterprise AI Agent Reliability & Operations Platform API (Bearer JWT + X-Nexus-Api-Key)
+  version: 1.0.0
+  contact: {}
+tags: []
+servers:
+  - url: http://localhost:3000
+    description: Local Development API
+  - url: https://nexus-api.onrender.com
+    description: Production Render Deployment
+components:
+  securitySchemes:
+    bearer:
+      scheme: bearer
+      bearerFormat: JWT
+      type: http
+      description: Organization-scoped JWT access token from POST /api/v1/auth/login
+    api-key:
+      type: apiKey
+      in: header
+      name: X-Nexus-Api-Key
+      description: Service or MCP machine API key
+  schemas:
+    ApiErrorResponse:
+      type: object
+      required:
+        - status
+        - message
+      properties:
+        status:
+          type: string
+          example: error
+        message:
+          type: string
+          example: Validation failed
+        code:
+          type: string
+          example: VALIDATION_ERROR
+        details:
+          type: object
+    HealthCheckResponse:
+      type: object
+      required:
+        - status
+        - timestamp
+      properties:
+        status:
+          type: string
+          example: ok
+        timestamp:
+          type: string
+          format: date-time

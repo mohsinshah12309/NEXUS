@@ -1124,7 +1124,7 @@ NEXUS/
 | 55    | MCP Server                     | Completed                                                      | 807e1e1    | 2026-12-04 |
 | 56    | Developer SDK                  | Completed                                                      | 55630ec    | 2026-12-04 |
 | 57    | CLI Tool                       | Completed                                                      | 2d91a54    | 2026-12-04 |
-| 58    | OpenAPI Spec                   | Planned                                                        | -          | -          |
+| 58    | OpenAPI Spec                   | Completed                                                      | PENDING    | 2026-12-04 |
 | 59    | ADRs                           | Planned                                                        | -          | -          |
 | 60    | Threat Model                   | Planned                                                        | -          | -          |
 | 61    | CI/CD Pipeline                 | Planned                                                        | -          | -          |

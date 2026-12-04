@@ -5,7 +5,7 @@
 
 import { type INestApplication, Logger, RequestMethod, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { SwaggerModule } from '@nestjs/swagger';
 
 import { AppModule } from './app.module';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
@@ -14,6 +14,7 @@ import { requestIdMiddleware } from './common/middleware/request-id.middleware';
 import { tenantContextMiddleware } from './common/middleware/tenant-context.middleware';
 import { traceContextMiddleware } from './common/middleware/trace-context.middleware';
 import { type ApiEnv, getAllowedCorsOrigins } from './config/env';
+import { buildNexusOpenApiDocument } from './openapi';
 
 export interface CreateApiAppOptions {
   readonly corsOrigins?: string | undefined;
@@ -67,14 +68,8 @@ export function configureApiApp(
     exclude: [{ path: 'health', method: RequestMethod.GET }],
   });
 
-  const swaggerConfig = new DocumentBuilder()
-    .setTitle('NEXUS API')
-    .setDescription('AI Agent Reliability & Operations Platform API')
-    .setVersion('1.0.0')
-    .addBearerAuth()
-    .build();
-
-  const document = SwaggerModule.createDocument(app, swaggerConfig);
+  const document = buildNexusOpenApiDocument(app);
+  SwaggerModule.setup('api/docs', app, document);
   SwaggerModule.setup('docs', app, document);
 
   app.enableShutdownHooks();

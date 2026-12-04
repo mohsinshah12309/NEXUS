@@ -62,20 +62,28 @@ describe('NEXUS API Phase 8 bootstrap integration', () => {
     expect(body.requestId).toBe(reqId);
   });
 
-  it('should serve Swagger UI at /docs and OpenAPI JSON at /docs-json', async () => {
+  it('should serve Swagger UI at /docs & /api/docs and OpenAPI JSON at /docs-json & /api/docs-json', async () => {
     const uiRes = await fetch(`${baseUrl}/docs/`);
     expect(uiRes.status).toBe(200);
     const html = await uiRes.text();
     expect(html.toLowerCase()).toContain('swagger');
 
-    const specRes = await fetch(`${baseUrl}/docs-json`);
+    const apiUiRes = await fetch(`${baseUrl}/api/docs/`);
+    expect(apiUiRes.status).toBe(200);
+
+    const specRes = await fetch(`${baseUrl}/api/docs-json`);
     expect(specRes.status).toBe(200);
     const spec = (await specRes.json()) as {
+      openapi?: string;
       info?: { title?: string };
       paths?: Record<string, unknown>;
+      components?: { securitySchemes?: Record<string, unknown> };
     };
+    expect(spec.openapi).toMatch(/^3\./);
     expect(spec.info?.title).toBe('NEXUS API');
     expect(spec.paths?.['/health']).toBeDefined();
+    expect(spec.components?.securitySchemes?.['bearer']).toBeDefined();
+    expect(spec.components?.securitySchemes?.['api-key']).toBeDefined();
   });
 
   it('should allow configured CORS origins and withhold header from disallowed origins', async () => {

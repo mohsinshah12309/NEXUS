@@ -19,6 +19,8 @@
     "dev:infrastructure:logs": "docker compose logs -f",
     "n8n:start": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-n8n.ps1",
     "build": "tsc -b tsconfig.build.json",
+    "openapi:generate": "tsx scripts/generate-openapi.ts",
+    "openapi:validate": "tsx scripts/validate-openapi.ts",
     "lint": "eslint packages --ext .ts,.tsx && eslint apps/api --ext .ts,.tsx && eslint apps/worker apps/web apps/mcp-server --ext .ts,.tsx && eslint tests --ext .ts,.tsx",
     "lint:fix": "eslint . --ext .ts,.tsx --fix",
     "type-check": "tsc --noEmit",
