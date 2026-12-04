@@ -14,11 +14,15 @@ import type {
   ExecutionId,
   OrganizationId,
   ToolId,
+  WorkflowId,
+  WorkflowVersionId,
 } from '@nexus/shared';
 
 export interface TraceSpanContext {
   readonly executionId?: ExecutionId | string | undefined;
   readonly agentId?: AgentId | string | undefined;
+  readonly workflowId?: WorkflowId | string | undefined;
+  readonly workflowVersionId?: WorkflowVersionId | string | undefined;
   readonly organizationId?: OrganizationId | string | undefined;
   readonly toolId?: ToolId | string | undefined;
   readonly credentialId?: AgentCredentialId | string | undefined;

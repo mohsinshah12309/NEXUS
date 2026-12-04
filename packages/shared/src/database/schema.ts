@@ -32,6 +32,9 @@ import type {
   ToolExample,
   ToolProvider,
   ToolRiskLevel,
+  WorkflowStatus,
+  WorkflowStepDefinition,
+  WorkflowTrigger,
 } from '../types/index';
 
 export type AgentEvaluationSummary = AgentEvaluationMetrics;
@@ -39,8 +42,8 @@ export type AgentEvaluationSummary = AgentEvaluationMetrics;
 export interface WorkflowVersionDefinition {
   readonly name: string;
   readonly description: string;
-  readonly steps: readonly Record<string, unknown>[];
-  readonly triggers: readonly Record<string, unknown>[];
+  readonly steps: readonly WorkflowStepDefinition[];
+  readonly triggers: readonly WorkflowTrigger[];
 }
 
 export const organizations = pgTable(
@@ -443,6 +446,39 @@ export const tools = pgTable(
   })
 );
 
+export const workflows = pgTable(
+  'workflows',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    status: text('status').$type<WorkflowStatus>().notNull().default('draft'),
+    version: integer('version').notNull().default(1),
+    activeVersionId: uuid('active_version_id'),
+    steps: jsonb('steps').$type<readonly WorkflowStepDefinition[]>().notNull().default([]),
+    triggers: jsonb('triggers').$type<readonly WorkflowTrigger[]>().notNull().default([]),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  },
+  (table) => ({
+    workflowOrgNameUniqueIdx: uniqueIndex('idx_pg_workflow_org_name_unique').on(
+      table.organizationId,
+      table.name
+    ),
+    workflowOrgStatusIdx: index('idx_pg_workflow_org_status').on(
+      table.organizationId,
+      table.status
+    ),
+  })
+);
+
 export const relationalSchema = {
   organizations,
   users,
@@ -460,6 +496,7 @@ export const relationalSchema = {
   agentToolPermissions,
   agentCredentials,
   tools,
+  workflows,
 } as const;
 
 export type OrganizationRow = typeof organizations.$inferSelect;
@@ -509,3 +546,6 @@ export type NewAgentCredentialRow = typeof agentCredentials.$inferInsert;
 
 export type ToolRow = typeof tools.$inferSelect;
 export type NewToolRow = typeof tools.$inferInsert;
+
+export type WorkflowRow = typeof workflows.$inferSelect;
+export type NewWorkflowRow = typeof workflows.$inferInsert;

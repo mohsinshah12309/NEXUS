@@ -32,6 +32,7 @@ import {
   InviteMemberRequest,
   ListAgentsQuery,
   ListToolsQuery,
+  ListWorkflowsQuery,
   LoginRequest,
   LogoutRequest,
   LogoutResponse,
@@ -762,6 +763,56 @@ describe('@nexus/contracts Zod validation', () => {
           durationMs: 2,
         }).success
       ).toBe(true);
+    });
+  });
+
+  describe('Phase 16 Workflow Definition & React Flow Visualization schemas', () => {
+    it('validates ListWorkflowsQuery and WorkflowResponse with React Flow nodes & edges', () => {
+      expect(ListWorkflowsQuery.safeParse({ status: 'draft', search: 'incident' }).success).toBe(
+        true
+      );
+      expect(ListWorkflowsQuery.safeParse({ status: 'unknown' }).success).toBe(false);
+
+      const res = WorkflowResponse.safeParse({
+        id: WORKFLOW_ID,
+        organizationId: ORG_ID,
+        name: 'Incident Flow',
+        description: 'Triage and remediate',
+        status: 'draft',
+        steps: [
+          {
+            stepId: 'triage',
+            agentId: AGENT_ID,
+            timeout: '30s',
+          },
+        ],
+        triggers: [{ type: 'manual', config: {} }],
+        version: 1,
+        activeVersionId: APPROVAL_ID,
+        visualization: {
+          nodes: [
+            {
+              id: 'triage',
+              type: 'workflowStep',
+              position: { x: 0, y: 0 },
+              data: {
+                stepId: 'triage',
+                agentId: AGENT_ID,
+                timeout: '30s',
+                retryPolicy: { maximumAttempts: 5, initialInterval: '1s', backoffCoefficient: 2 },
+                level: 0,
+                dependsOn: [],
+              },
+            },
+          ],
+          edges: [],
+          topologicalOrder: ['triage'],
+        },
+        createdBy: USER_ID,
+        createdAt: NOW_ISO,
+        updatedAt: NOW_ISO,
+      });
+      expect(res.success).toBe(true);
     });
   });
 });

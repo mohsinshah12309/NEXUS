@@ -24,13 +24,237 @@ export interface RetryPolicy {
 export interface WorkflowStepDefinition {
   readonly stepId: string;
   readonly agentId: AgentId;
-  readonly toolId?: ToolId;
+  readonly toolId?: ToolId | undefined;
   readonly inputMapping: Readonly<Record<string, string>>;
   readonly outputMapping: Readonly<Record<string, string>>;
   readonly dependsOn: readonly string[];
   readonly retryPolicy: RetryPolicy;
   readonly timeout: string;
-  readonly compensationAction?: string;
+  readonly compensationAction?: string | undefined;
+}
+
+export interface WorkflowReactFlowNode {
+  readonly id: string;
+  readonly type: 'workflowStep';
+  readonly position: { readonly x: number; readonly y: number };
+  readonly data: {
+    readonly stepId: string;
+    readonly agentId: string;
+    readonly toolId?: string | undefined;
+    readonly timeout: string;
+    readonly retryPolicy: RetryPolicy;
+    readonly compensationAction?: string | undefined;
+    readonly level: number;
+    readonly dependsOn: readonly string[];
+  };
+}
+
+export interface WorkflowReactFlowEdge {
+  readonly id: string;
+  readonly source: string;
+  readonly target: string;
+  readonly type: 'smoothstep';
+  readonly animated: boolean;
+}
+
+export interface WorkflowVisualizationGraph {
+  readonly nodes: readonly WorkflowReactFlowNode[];
+  readonly edges: readonly WorkflowReactFlowEdge[];
+  readonly topologicalOrder: readonly string[];
+}
+
+export type WorkflowDagValidationResult =
+  | {
+      readonly valid: true;
+      readonly topologicalOrder: readonly string[];
+      readonly levels: Readonly<Record<string, number>>;
+    }
+  | {
+      readonly valid: false;
+      readonly errors: readonly string[];
+      readonly cyclePath?: readonly string[] | undefined;
+    };
+
+/**
+ * Validate workflow DAG integrity:
+ * - Unique stepIds
+ * - All dependsOn targets exist in the workflow
+ * - No self-dependencies or directed cycles (Kahn topological sort)
+ */
+export function validateWorkflowDag(
+  steps: readonly WorkflowStepDefinition[]
+): WorkflowDagValidationResult {
+  const errors: string[] = [];
+  if (steps.length === 0) {
+    return { valid: false, errors: ['Workflow must contain at least one step'] };
+  }
+
+  const stepMap = new Map<string, WorkflowStepDefinition>();
+  for (const step of steps) {
+    const id = step.stepId.trim();
+    if (id.length === 0) {
+      errors.push('Step stepId must be a non-empty string');
+      continue;
+    }
+    if (stepMap.has(id)) {
+      errors.push(`Duplicate stepId "${id}" found in workflow steps`);
+      continue;
+    }
+    stepMap.set(id, step);
+  }
+
+  const dependents = new Map<string, string[]>();
+  const inDegree = new Map<string, number>();
+
+  for (const id of stepMap.keys()) {
+    dependents.set(id, []);
+    inDegree.set(id, 0);
+  }
+
+  for (const [stepId, step] of stepMap.entries()) {
+    const seenDeps = new Set<string>();
+    for (const rawDep of step.dependsOn) {
+      const dep = rawDep.trim();
+      if (dep === stepId) {
+        errors.push(`Step "${stepId}" cannot depend on itself`);
+        continue;
+      }
+      if (!stepMap.has(dep)) {
+        errors.push(`Step "${stepId}" depends on unknown step "${dep}"`);
+        continue;
+      }
+      if (seenDeps.has(dep)) {
+        continue;
+      }
+      seenDeps.add(dep);
+      dependents.get(dep)?.push(stepId);
+      inDegree.set(stepId, (inDegree.get(stepId) ?? 0) + 1);
+    }
+  }
+
+  if (errors.length > 0) {
+    return { valid: false, errors };
+  }
+
+  // Deterministic Kahn's topological traversal + longest-path level calculation
+  const queue: string[] = [];
+  const levels: Record<string, number> = {};
+  for (const [stepId, degree] of inDegree.entries()) {
+    if (degree === 0) {
+      queue.push(stepId);
+      levels[stepId] = 0;
+    }
+  }
+
+  const topologicalOrder: string[] = [];
+  let cursor = 0;
+  while (cursor < queue.length) {
+    const current = queue[cursor];
+    cursor += 1;
+    if (current === undefined) {
+      break;
+    }
+    topologicalOrder.push(current);
+    const currentLevel = levels[current] ?? 0;
+
+    for (const next of dependents.get(current) ?? []) {
+      const nextLevel = Math.max(levels[next] ?? 0, currentLevel + 1);
+      levels[next] = nextLevel;
+      const updatedDegree = (inDegree.get(next) ?? 0) - 1;
+      inDegree.set(next, updatedDegree);
+      if (updatedDegree === 0) {
+        queue.push(next);
+      }
+    }
+  }
+
+  if (topologicalOrder.length !== stepMap.size) {
+    const cycleNodes = Array.from(inDegree.entries())
+      .filter(([, deg]) => deg > 0)
+      .map(([id]) => id);
+    return {
+      valid: false,
+      errors: [`Workflow contains a circular dependency involving steps: ${cycleNodes.join(', ')}`],
+      cyclePath: cycleNodes,
+    };
+  }
+
+  return {
+    valid: true,
+    topologicalOrder,
+    levels,
+  };
+}
+
+/**
+ * Generate React Flow nodes and edges from a validated workflow DAG.
+ */
+export function buildWorkflowVisualization(
+  steps: readonly WorkflowStepDefinition[]
+): WorkflowVisualizationGraph {
+  const dag = validateWorkflowDag(steps);
+  if (!dag.valid) {
+    throw new Error(
+      `Cannot build visualization for invalid workflow DAG: ${dag.errors.join('; ')}`
+    );
+  }
+
+  const stepById = new Map<string, WorkflowStepDefinition>();
+  for (const step of steps) {
+    stepById.set(step.stepId.trim(), step);
+  }
+
+  const rowsByLevel = new Map<number, number>();
+  const nodes: WorkflowReactFlowNode[] = [];
+  const edges: WorkflowReactFlowEdge[] = [];
+
+  for (const stepId of dag.topologicalOrder) {
+    const step = stepById.get(stepId);
+    if (step === undefined) {
+      continue;
+    }
+    const level = dag.levels[stepId] ?? 0;
+    const rowIndex = rowsByLevel.get(level) ?? 0;
+    rowsByLevel.set(level, rowIndex + 1);
+
+    nodes.push({
+      id: stepId,
+      type: 'workflowStep',
+      position: {
+        x: level * 280,
+        y: rowIndex * 140,
+      },
+      data: {
+        stepId,
+        agentId: step.agentId,
+        ...(step.toolId !== undefined ? { toolId: step.toolId } : {}),
+        timeout: step.timeout,
+        retryPolicy: step.retryPolicy,
+        ...(step.compensationAction !== undefined
+          ? { compensationAction: step.compensationAction }
+          : {}),
+        level,
+        dependsOn: [...step.dependsOn],
+      },
+    });
+
+    for (const dep of step.dependsOn) {
+      const sourceId = dep.trim();
+      edges.push({
+        id: `${sourceId}->${stepId}`,
+        source: sourceId,
+        target: stepId,
+        type: 'smoothstep',
+        animated: false,
+      });
+    }
+  }
+
+  return {
+    nodes,
+    edges,
+    topologicalOrder: dag.topologicalOrder,
+  };
 }
 
 export interface WorkflowTrigger {

@@ -1081,8 +1081,8 @@ NEXUS/
 | 12    | User Management & RBAC         | Completed | 10ac6f2    | 2026-12-03 |
 | 13    | Agent Identity & Permissions   | Completed | c2bca91    | 2026-12-03 |
 | 14    | Agent CRUD API                 | Completed | e6643e0    | 2026-12-03 |
-| 15    | Tool Registry                  | Completed | -          | 2026-12-04 |
-| 16    | Workflow Definition Model      | Planned   | -          | -          |
+| 15    | Tool Registry                  | Completed | 9d79957    | 2026-12-04 |
+| 16    | Workflow Definition Model      | Completed | -          | 2026-12-04 |
 | 17    | Workflow Versioning            | Planned   | -          | -          |
 | 18    | Temporal Worker Init           | Planned   | -          | -          |
 | 19    | Temporal Activity Registration | Planned   | -          | -          |

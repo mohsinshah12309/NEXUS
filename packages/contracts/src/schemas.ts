@@ -19,6 +19,7 @@ import type {
   ToolCategory,
   ToolProvider,
   ToolRiskLevel,
+  WorkflowStatus,
 } from '@nexus/shared';
 
 const ROLE_NAMES = [
@@ -54,6 +55,11 @@ const INVITE_STATUSES = [
 
 const MODEL_PROVIDERS = ['ollama', 'groq', 'openai'] as const satisfies readonly ModelProvider[];
 const AGENT_STATUSES = ['draft', 'staging', 'production'] as const satisfies readonly AgentStatus[];
+const WORKFLOW_STATUSES = [
+  'draft',
+  'active',
+  'archived',
+] as const satisfies readonly WorkflowStatus[];
 const EXECUTION_STATUSES = [
   'pending',
   'running',
@@ -200,11 +206,55 @@ export const WorkflowTriggerSchema = z.object({
   config: z.record(z.string()),
 });
 
+export const WorkflowReactFlowNodeSchema = z.object({
+  id: NonEmptyString,
+  type: z.literal('workflowStep'),
+  position: z.object({
+    x: z.number(),
+    y: z.number(),
+  }),
+  data: z.object({
+    stepId: NonEmptyString,
+    agentId: UUIDSchema,
+    toolId: UUIDSchema.optional(),
+    timeout: NonEmptyString,
+    retryPolicy: z.object({
+      maximumAttempts: z.number().int().positive().max(10),
+      initialInterval: NonEmptyString,
+      backoffCoefficient: z.number().positive(),
+    }),
+    compensationAction: z.string().optional(),
+    level: z.number().int().nonnegative(),
+    dependsOn: z.array(NonEmptyString),
+  }),
+});
+
+export const WorkflowReactFlowEdgeSchema = z.object({
+  id: NonEmptyString,
+  source: NonEmptyString,
+  target: NonEmptyString,
+  type: z.literal('smoothstep'),
+  animated: z.boolean(),
+});
+
+export const WorkflowVisualizationSchema = z.object({
+  nodes: z.array(WorkflowReactFlowNodeSchema),
+  edges: z.array(WorkflowReactFlowEdgeSchema),
+  topologicalOrder: z.array(NonEmptyString),
+});
+
 export const CreateWorkflowRequest = z.object({
-  name: NonEmptyString,
+  name: NonEmptyString.trim().max(120),
   description: z.string().max(500),
   steps: z.array(WorkflowStepSchema).min(1),
   triggers: z.array(WorkflowTriggerSchema).min(1),
+});
+
+export const UpdateWorkflowRequest = CreateWorkflowRequest.partial();
+
+export const ListWorkflowsQuery = z.object({
+  status: z.enum(WORKFLOW_STATUSES).optional(),
+  search: z.string().trim().min(1).max(100).optional(),
 });
 
 export const WorkflowResponse = z.object({
@@ -212,9 +262,13 @@ export const WorkflowResponse = z.object({
   organizationId: UUIDSchema,
   name: NonEmptyString,
   description: z.string(),
+  status: z.enum(WORKFLOW_STATUSES).default('draft'),
   steps: z.array(WorkflowStepSchema),
   triggers: z.array(WorkflowTriggerSchema),
   version: z.number().int().positive(),
+  activeVersionId: UUIDSchema.optional(),
+  visualization: WorkflowVisualizationSchema.optional(),
+  createdBy: UUIDSchema.optional(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
 });
@@ -674,6 +728,9 @@ export type AgentResponseDTO = z.infer<typeof AgentResponse>;
 export type WorkflowStepDTO = z.infer<typeof WorkflowStepSchema>;
 export type WorkflowTriggerDTO = z.infer<typeof WorkflowTriggerSchema>;
 export type CreateWorkflowRequestDTO = z.infer<typeof CreateWorkflowRequest>;
+export type UpdateWorkflowRequestDTO = z.infer<typeof UpdateWorkflowRequest>;
+export type ListWorkflowsQueryDTO = z.infer<typeof ListWorkflowsQuery>;
+export type WorkflowVisualizationDTO = z.infer<typeof WorkflowVisualizationSchema>;
 export type WorkflowResponseDTO = z.infer<typeof WorkflowResponse>;
 export type CreateExecutionRequestDTO = z.infer<typeof CreateExecutionRequest>;
 export type ExecutionResponseDTO = z.infer<typeof ExecutionResponse>;

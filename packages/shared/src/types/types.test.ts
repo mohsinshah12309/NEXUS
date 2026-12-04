@@ -19,6 +19,7 @@ import {
   asUserId,
   asWorkflowId,
   asWorkflowVersionId,
+  buildWorkflowVisualization,
   canTransitionAgentStatus,
   canTransitionApprovalStatus,
   canTransitionExecutionStatus,
@@ -29,6 +30,7 @@ import {
   transitionApprovalStatus,
   transitionExecutionStatus,
   transitionWorkflowStatus,
+  validateWorkflowDag,
 } from './index';
 
 describe('@nexus/shared domain types & transitions', () => {
@@ -182,6 +184,98 @@ describe('@nexus/shared domain types & transitions', () => {
 
       const archived = transitionWorkflowStatus(active.state, 'archived', now);
       expect(archived.ok).toBe(true);
+    });
+
+    it('should validate acyclic diamond DAGs, reject cycles & unknown deps, and build React Flow graph', () => {
+      const a = asAgentId('11111111-1111-4111-8111-111111111111');
+      const baseRetry = { maximumAttempts: 5, initialInterval: '1s', backoffCoefficient: 2 };
+
+      const validSteps = [
+        {
+          stepId: 'triage',
+          agentId: a,
+          inputMapping: { incident: 'trigger.body' },
+          outputMapping: { severity: 'state.severity' },
+          dependsOn: [],
+          retryPolicy: baseRetry,
+          timeout: '30s',
+        },
+        {
+          stepId: 'logs',
+          agentId: a,
+          inputMapping: {},
+          outputMapping: {},
+          dependsOn: ['triage'],
+          retryPolicy: baseRetry,
+          timeout: '30s',
+        },
+        {
+          stepId: 'deployments',
+          agentId: a,
+          inputMapping: {},
+          outputMapping: {},
+          dependsOn: ['triage'],
+          retryPolicy: baseRetry,
+          timeout: '30s',
+        },
+        {
+          stepId: 'plan',
+          agentId: a,
+          inputMapping: {},
+          outputMapping: {},
+          dependsOn: ['logs', 'deployments'],
+          retryPolicy: baseRetry,
+          timeout: '60s',
+          compensationAction: 'notify-human',
+        },
+      ];
+
+      const dag = validateWorkflowDag(validSteps);
+      expect(dag.valid).toBe(true);
+      if (!dag.valid) throw new Error('Expected valid DAG');
+      expect(dag.levels).toEqual({ triage: 0, logs: 1, deployments: 1, plan: 2 });
+
+      const graph = buildWorkflowVisualization(validSteps);
+      expect(graph.nodes).toHaveLength(4);
+      expect(graph.edges).toHaveLength(4);
+      expect(graph.nodes.find((n) => n.id === 'plan')?.position.x).toBe(560);
+
+      // Cycle detection
+      const cyclic = validateWorkflowDag([
+        {
+          stepId: 'step-a',
+          agentId: a,
+          inputMapping: {},
+          outputMapping: {},
+          dependsOn: ['step-b'],
+          retryPolicy: baseRetry,
+          timeout: '30s',
+        },
+        {
+          stepId: 'step-b',
+          agentId: a,
+          inputMapping: {},
+          outputMapping: {},
+          dependsOn: ['step-a'],
+          retryPolicy: baseRetry,
+          timeout: '30s',
+        },
+      ]);
+      expect(cyclic.valid).toBe(false);
+
+      // Unknown dep detection
+      const missingDep = validateWorkflowDag([
+        {
+          stepId: 'only',
+          agentId: a,
+          inputMapping: {},
+          outputMapping: {},
+          dependsOn: ['ghost'],
+          retryPolicy: baseRetry,
+          timeout: '30s',
+        },
+      ]);
+      expect(missingDep.valid).toBe(false);
     });
   });
 
