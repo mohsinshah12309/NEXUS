@@ -5,6 +5,7 @@ export * from './tool';
 export * from './workflow';
 export * from './execution';
 export * from './approval';
+export * from './incident';
 export * from './evaluation';
 export * from './cost';
 export * from './json-schema';

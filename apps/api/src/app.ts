@@ -39,6 +39,8 @@ export function configureApiApp(
       'X-Request-Id',
       'X-Org-Id',
       'Idempotency-Key',
+      'X-Nexus-Signature',
+      'X-Nexus-Timestamp',
     ],
     exposedHeaders: ['X-Request-Id'],
   });
@@ -84,6 +86,7 @@ export async function createApiApp(
   options: { readonly quiet?: boolean | undefined } = {}
 ): Promise<INestApplication> {
   const app = await NestFactory.create(AppModule, {
+    rawBody: true,
     ...(options.quiet === true ? { logger: false } : {}),
   });
 

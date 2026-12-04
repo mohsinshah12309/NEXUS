@@ -188,6 +188,7 @@ export class OrganizationsService {
       ...(patch.monthlyBudgetUsd !== undefined ? { monthlyBudgetUsd: patch.monthlyBudgetUsd } : {}),
       ...(patch.retentionDays !== undefined ? { retentionDays: patch.retentionDays } : {}),
       ...(patch.allowedRegions !== undefined ? { allowedRegions: patch.allowedRegions } : {}),
+      ...(patch.webhookSecret !== undefined ? { webhookSecret: patch.webhookSecret } : {}),
     };
 
     const updated = await this.organizationsStore.updateSettingsScoped(

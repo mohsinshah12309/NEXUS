@@ -180,6 +180,7 @@ describe('PostgreSQL helper & Drizzle schema', () => {
         'agentCredentials',
         'tools',
         'workflows',
+        'incidents',
       ]);
     });
   });

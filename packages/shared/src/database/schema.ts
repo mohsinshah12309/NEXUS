@@ -22,6 +22,10 @@ import {
 import type {
   AgentEvaluationMetrics,
   AgentStatus,
+  IncidentSeverity,
+  IncidentSource,
+  IncidentStatus,
+  IncidentWorkflowTriggerStatus,
   InviteStatus,
   JsonSchemaObject,
   ModelConfig,
@@ -479,6 +483,50 @@ export const workflows = pgTable(
   })
 );
 
+export const incidents = pgTable(
+  'incidents',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    description: text('description').notNull(),
+    severity: text('severity').$type<IncidentSeverity>().notNull().default('medium'),
+    status: text('status').$type<IncidentStatus>().notNull().default('open'),
+    source: text('source').$type<IncidentSource>().notNull().default('manual'),
+    fingerprint: text('fingerprint').notNull(),
+    affectedServices: jsonb('affected_services').$type<readonly string[]>().notNull().default([]),
+    autoApprove: boolean('auto_approve').notNull().default(false),
+    executionId: uuid('execution_id'),
+    workflowVersionId: uuid('workflow_version_id'),
+    temporalWorkflowId: text('temporal_workflow_id'),
+    temporalRunId: text('temporal_run_id'),
+    workflowTriggerStatus: text('workflow_trigger_status')
+      .$type<IncidentWorkflowTriggerStatus>()
+      .notNull()
+      .default('not_requested'),
+    metadata: jsonb('metadata').$type<Readonly<Record<string, unknown>>>().notNull().default({}),
+    createdBy: uuid('created_by'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    incidentOrgFingerprintUniqueIdx: uniqueIndex('idx_pg_incident_org_fingerprint_unique').on(
+      table.organizationId,
+      table.fingerprint
+    ),
+    incidentOrgStatusIdx: index('idx_pg_incident_org_status').on(
+      table.organizationId,
+      table.status
+    ),
+    incidentOrgSeverityIdx: index('idx_pg_incident_org_severity').on(
+      table.organizationId,
+      table.severity
+    ),
+  })
+);
+
 export const relationalSchema = {
   organizations,
   users,
@@ -497,6 +545,7 @@ export const relationalSchema = {
   agentCredentials,
   tools,
   workflows,
+  incidents,
 } as const;
 
 export type OrganizationRow = typeof organizations.$inferSelect;
@@ -549,3 +598,6 @@ export type NewToolRow = typeof tools.$inferInsert;
 
 export type WorkflowRow = typeof workflows.$inferSelect;
 export type NewWorkflowRow = typeof workflows.$inferInsert;
+
+export type IncidentRow = typeof incidents.$inferSelect;
+export type NewIncidentRow = typeof incidents.$inferInsert;

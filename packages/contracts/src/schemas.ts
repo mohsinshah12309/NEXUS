@@ -10,6 +10,10 @@ import type {
   ApprovalStatus,
   EvaluationRunStatus,
   ExecutionStatus,
+  IncidentSeverity,
+  IncidentSource,
+  IncidentStatus,
+  IncidentWorkflowTriggerStatus,
   InviteStatus,
   JsonSchemaObject,
   ModelProvider,
@@ -21,6 +25,26 @@ import type {
   ToolRiskLevel,
   WorkflowStatus,
 } from '@nexus/shared';
+
+const INCIDENT_SEVERITY_VALUES = [
+  'critical',
+  'high',
+  'medium',
+  'low',
+] as const satisfies readonly IncidentSeverity[];
+const INCIDENT_STATUS_VALUES = [
+  'open',
+  'triaging',
+  'investigating',
+  'resolved',
+  'escalated',
+] as const satisfies readonly IncidentStatus[];
+const INCIDENT_SOURCE_VALUES = ['webhook', 'manual'] as const satisfies readonly IncidentSource[];
+const INCIDENT_WORKFLOW_TRIGGER_STATUS_VALUES = [
+  'not_requested',
+  'triggered',
+  'temporal_unavailable',
+] as const satisfies readonly IncidentWorkflowTriggerStatus[];
 
 const ROLE_NAMES = [
   'admin',
@@ -497,6 +521,7 @@ export const OrganizationSettingsSchema = z.object({
   monthlyBudgetUsd: z.number().nonnegative().max(1_000_000).optional(),
   retentionDays: z.number().int().min(1).max(3650).optional(),
   allowedRegions: z.array(NonEmptyString.max(64)).max(50).optional(),
+  webhookSecret: z.string().trim().min(16).max(256).optional(),
 });
 
 export const CreateOrganizationRequest = z.object({
@@ -805,6 +830,78 @@ export const ToolTestResponse = z.object({
   durationMs: z.number().nonnegative(),
 });
 
+// ── Incident Intake Schemas (Phase 20) ──
+export const IncidentSeveritySchema = z.enum(INCIDENT_SEVERITY_VALUES);
+export const IncidentStatusSchema = z.enum(INCIDENT_STATUS_VALUES);
+export const IncidentSourceSchema = z.enum(INCIDENT_SOURCE_VALUES);
+export const IncidentWorkflowTriggerStatusSchema = z.enum(INCIDENT_WORKFLOW_TRIGGER_STATUS_VALUES);
+
+export const CreateIncidentRequest = z.object({
+  title: z.string().trim().min(2).max(250),
+  description: z.string().trim().min(1).max(10_000),
+  severity: IncidentSeveritySchema,
+  affectedServices: z.array(NonEmptyString.max(120)).max(50).default([]),
+  source: IncidentSourceSchema.default('manual'),
+  fingerprint: z.string().trim().min(1).max(256).optional(),
+  autoApprove: z.boolean().default(false),
+  workflowVersionId: UUIDSchema.optional(),
+  metadata: z.record(z.unknown()).default({}),
+});
+
+export const IncidentWebhookPayload = z.object({
+  organizationId: UUIDSchema,
+  title: z.string().trim().min(2).max(250),
+  description: z.string().trim().min(1).max(10_000),
+  severity: IncidentSeveritySchema,
+  affectedServices: z.array(NonEmptyString.max(120)).max(50).default([]),
+  fingerprint: z.string().trim().min(1).max(256).optional(),
+  eventId: z.string().trim().min(1).max(256).optional(),
+  autoApprove: z.boolean().default(false),
+  workflowVersionId: UUIDSchema.optional(),
+  metadata: z.record(z.unknown()).default({}),
+});
+
+export const ListIncidentsQuery = z.object({
+  status: IncidentStatusSchema.optional(),
+  severity: IncidentSeveritySchema.optional(),
+  source: IncidentSourceSchema.optional(),
+});
+
+export const IncidentExecutionSummarySchema = z.object({
+  executionId: UUIDSchema,
+  workflowVersionId: UUIDSchema.nullable(),
+  temporalWorkflowId: z.string().nullable(),
+  temporalRunId: z.string().nullable(),
+  triggerStatus: IncidentWorkflowTriggerStatusSchema,
+});
+
+export const IncidentResponse = z.object({
+  id: UUIDSchema,
+  organizationId: UUIDSchema,
+  title: NonEmptyString,
+  description: NonEmptyString,
+  severity: IncidentSeveritySchema,
+  status: IncidentStatusSchema,
+  source: IncidentSourceSchema,
+  fingerprint: NonEmptyString,
+  affectedServices: z.array(NonEmptyString),
+  autoApprove: z.boolean(),
+  executionId: UUIDSchema.nullable(),
+  workflowVersionId: UUIDSchema.nullable(),
+  temporalWorkflowId: z.string().nullable(),
+  temporalRunId: z.string().nullable(),
+  workflowTriggerStatus: IncidentWorkflowTriggerStatusSchema,
+  execution: IncidentExecutionSummarySchema.nullable(),
+  metadata: z.record(z.unknown()),
+  createdBy: UUIDSchema.nullable(),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+
+export const CreateIncidentResponse = IncidentResponse.extend({
+  deduplicated: z.boolean(),
+});
+
 // ── Exported Types ──
 export type ZodValidationIssueDTO = z.infer<typeof ZodValidationIssueSchema>;
 export type ApiErrorResponseDTO = z.infer<typeof ApiErrorResponseSchema>;
@@ -883,3 +980,12 @@ export type ToolResponseDTO = z.infer<typeof ToolResponse>;
 export type ToolTestResponseDTO = z.infer<typeof ToolTestResponse>;
 export type StartIncidentWorkflowRequestDTO = z.infer<typeof StartIncidentWorkflowRequest>;
 export type StartIncidentWorkflowResponseDTO = z.infer<typeof StartIncidentWorkflowResponse>;
+export type IncidentSeverityDTO = z.infer<typeof IncidentSeveritySchema>;
+export type IncidentStatusDTO = z.infer<typeof IncidentStatusSchema>;
+export type IncidentSourceDTO = z.infer<typeof IncidentSourceSchema>;
+export type CreateIncidentRequestDTO = z.infer<typeof CreateIncidentRequest>;
+export type IncidentWebhookPayloadDTO = z.infer<typeof IncidentWebhookPayload>;
+export type ListIncidentsQueryDTO = z.infer<typeof ListIncidentsQuery>;
+export type IncidentExecutionSummaryDTO = z.infer<typeof IncidentExecutionSummarySchema>;
+export type IncidentResponseDTO = z.infer<typeof IncidentResponse>;
+export type CreateIncidentResponseDTO = z.infer<typeof CreateIncidentResponse>;

@@ -13,6 +13,7 @@ import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { EvaluationsModule } from './modules/evaluations/evaluations.module';
 import { ExecutionsModule } from './modules/executions/executions.module';
+import { IncidentsModule } from './modules/incidents/incidents.module';
 import { OrganizationsModule } from './modules/organizations/organizations.module';
 import { TemporalModule } from './modules/temporal/temporal.module';
 import { ToolsModule } from './modules/tools/tools.module';
@@ -30,6 +31,7 @@ import { WorkflowsModule } from './modules/workflows/workflows.module';
     WorkflowsModule,
     TemporalModule,
     ExecutionsModule,
+    IncidentsModule,
     EvaluationsModule,
     AuditModule,
   ],

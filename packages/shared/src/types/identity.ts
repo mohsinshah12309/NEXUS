@@ -19,6 +19,7 @@ export interface OrganizationSettings {
   readonly monthlyBudgetUsd?: number | undefined;
   readonly retentionDays?: number | undefined;
   readonly allowedRegions?: readonly string[] | undefined;
+  readonly webhookSecret?: string | undefined;
 }
 
 export type RoleName = 'admin' | 'developer' | 'viewer' | 'approver';

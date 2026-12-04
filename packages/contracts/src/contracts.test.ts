@@ -20,6 +20,8 @@ import {
   CreateAgentCredentialRequest,
   CreateAgentRequest,
   CreateExecutionRequest,
+  CreateIncidentRequest,
+  CreateIncidentResponse,
   CreateOrganizationRequest,
   CreateToolRequest,
   CreateWorkflowRequest,
@@ -30,6 +32,7 @@ import {
   EvaluationRunSchema,
   ExecutionResponse,
   HealthResponse,
+  IncidentWebhookPayload,
   InviteMemberRequest,
   ListAgentsQuery,
   ListToolsQuery,
@@ -894,6 +897,71 @@ describe('@nexus/contracts Zod validation', () => {
           namespace: 'nexus-default',
           taskQueue: 'nexus-incident-queue',
           status: 'started',
+        }).success
+      ).toBe(true);
+    });
+  });
+
+  describe('Phase 20 Incident Intake schemas', () => {
+    it('validates CreateIncidentRequest, IncidentWebhookPayload, and IncidentResponse', () => {
+      const created = CreateIncidentRequest.parse({
+        title: 'Payments latency spike',
+        description: 'p99 latency exceeded 2500ms in us-east-1',
+        severity: 'high',
+        affectedServices: ['payments-api'],
+        autoApprove: true,
+      });
+      expect(created.source).toBe('manual');
+      expect(created.autoApprove).toBe(true);
+
+      expect(
+        CreateIncidentRequest.safeParse({
+          title: 'Bad',
+          description: 'Bad severity',
+          severity: 'sev0',
+        }).success
+      ).toBe(false);
+
+      expect(
+        IncidentWebhookPayload.safeParse({
+          organizationId: ORG_ID,
+          title: 'Alert: DB connection saturation',
+          description: '95% connections used',
+          severity: 'critical',
+          affectedServices: ['postgres-primary'],
+          eventId: 'evt-9001',
+        }).success
+      ).toBe(true);
+
+      expect(
+        CreateIncidentResponse.safeParse({
+          id: EXEC_ID,
+          organizationId: ORG_ID,
+          title: 'Payments latency spike',
+          description: 'p99 latency exceeded 2500ms',
+          severity: 'high',
+          status: 'triaging',
+          source: 'manual',
+          fingerprint: 'fp-1234',
+          affectedServices: ['payments-api'],
+          autoApprove: true,
+          executionId: EXEC_ID,
+          workflowVersionId: null,
+          temporalWorkflowId: 'incident-11111111-1111',
+          temporalRunId: 'run-1',
+          workflowTriggerStatus: 'triggered',
+          execution: {
+            executionId: EXEC_ID,
+            workflowVersionId: null,
+            temporalWorkflowId: 'incident-11111111-1111',
+            temporalRunId: 'run-1',
+            triggerStatus: 'triggered',
+          },
+          metadata: {},
+          createdBy: USER_ID,
+          createdAt: NOW_ISO,
+          updatedAt: NOW_ISO,
+          deduplicated: false,
         }).success
       ).toBe(true);
     });
