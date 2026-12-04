@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  ExecutionAgent,
   InMemoryRcaBenchmarkStore,
   InvestigationAgent,
   RemediationPlanner,
@@ -500,6 +501,7 @@ describe('Phase 18 Temporal Worker Initialization unit tests', () => {
       investigationAgent: new InvestigationAgent({ llmProvider: invProvider }),
       rootCauseAnalyzer: new RootCauseAnalyzer({ llmProvider: rcaProvider }),
       remediationPlanner: new RemediationPlanner({ llmProvider: planProvider }),
+      executionAgent: new ExecutionAgent(),
     });
 
     const input = {
@@ -518,5 +520,15 @@ describe('Phase 18 Temporal Worker Initialization unit tests', () => {
     expect(out.remediationPlan?.riskLevel).toBe('high');
     expect(out.remediationPlan?.requiresHumanApproval).toBe(true);
     expect(out.remediationPlan?.rollbackPlan.orderedRollbackSteps).toHaveLength(1);
+
+    const execOut = await activities.executeRemediationActivity({
+      ...input,
+      agentId: 'worker-exec-1',
+      approvalStatus: 'approved',
+    });
+    expect(execOut.executionResult?.agentIdentity).toBe(
+      'agent-executor-org-worker-1-worker-exec-1'
+    );
+    expect(execOut.executionResult?.status).toBe('completed');
   });
 });

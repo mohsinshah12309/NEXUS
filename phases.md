@@ -1092,8 +1092,8 @@ NEXUS/
 | 23    | Root Cause Analysis            | Completed   | d8ff6b0    | 2026-12-04 |
 | 24    | Remediation Planner            | Completed   | 3b9ed3c    | 2026-12-04 |
 | 25    | Human Approval Workflow        | In Progress | 59277e5    | 2026-12-04 |
-| 26    | Approval Request API & UI      | Completed   | -          | 2026-12-04 |
-| 27    | Execution Agent                | Planned     | -          | -          |
+| 26    | Approval Request API & UI      | Completed   | 42f8b12    | 2026-12-04 |
+| 27    | Execution Agent                | Completed   | -          | 2026-12-04 |
 | 28    | Policy Engine                  | Planned     | -          | -          |
 | 29    | Idempotency Keys               | Planned     | -          | -          |
 | 30    | Idempotency Storage            | Planned     | -          | -          |

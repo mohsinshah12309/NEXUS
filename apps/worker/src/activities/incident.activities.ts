@@ -4,6 +4,8 @@
  */
 
 import type {
+  ExecutionAgent,
+  ExecutionAgentResult,
   InvestigationAgent,
   InvestigationResult,
   RemediationPlan,
@@ -40,6 +42,8 @@ export interface IncidentWorkflowInput {
   readonly toolPermissions?: readonly string[] | undefined;
   readonly triageResult?: TriageAgentResult | undefined;
   readonly investigationResult?: InvestigationResult | undefined;
+  readonly remediationPlan?: RemediationPlan | undefined;
+  readonly approvalStatus?: 'approved' | 'rejected' | 'pending' | 'expired' | 'revoked' | undefined;
   readonly incidentStatus?: string | undefined;
   readonly incidentUpdatedAt?: string | undefined;
 }
@@ -55,6 +59,7 @@ export interface ActivityStageResult {
   readonly investigationResult?: InvestigationResult | undefined;
   readonly rcaResult?: RootCauseAnalysisResult | undefined;
   readonly remediationPlan?: RemediationPlan | undefined;
+  readonly executionResult?: ExecutionAgentResult | undefined;
 }
 
 export interface LLMCompletionActivityInput {
@@ -85,6 +90,7 @@ export interface IncidentActivitiesDependencies {
   readonly investigationAgent?: InvestigationAgent | undefined;
   readonly rootCauseAnalyzer?: RootCauseAnalyzer | undefined;
   readonly remediationPlanner?: RemediationPlanner | undefined;
+  readonly executionAgent?: ExecutionAgent | undefined;
   readonly heartbeatIntervalMs?: number | undefined;
   readonly heartbeatFn?: ((detail: unknown) => void) | undefined;
 }
@@ -118,6 +124,7 @@ export function createIncidentActivities(
       readonly investigationResult?: InvestigationResult | undefined;
       readonly rcaResult?: RootCauseAnalysisResult | undefined;
       readonly remediationPlan?: RemediationPlan | undefined;
+      readonly executionResult?: ExecutionAgentResult | undefined;
     }>
   ): Promise<ActivityStageResult> {
     const idempotencyKey = `${input.executionId}:${stage}`;
@@ -151,6 +158,9 @@ export function createIncidentActivities(
             ...(stageOutcome.rcaResult !== undefined ? { rcaResult: stageOutcome.rcaResult } : {}),
             ...(stageOutcome.remediationPlan !== undefined
               ? { remediationPlan: stageOutcome.remediationPlan }
+              : {}),
+            ...(stageOutcome.executionResult !== undefined
+              ? { executionResult: stageOutcome.executionResult }
               : {}),
           },
         };
@@ -295,10 +305,55 @@ export function createIncidentActivities(
         };
       }),
 
-    executeRemediationActivity: (input) =>
-      runStageActivity('executeRemediation', input, async () => ({
-        summary: `Evaluated approved remediation step for incident "${input.incidentId}"`,
-      })),
+    executeRemediationActivity: async (
+      input: IncidentWorkflowInput
+    ): Promise<ActivityStageResult> =>
+      runStageActivity('executeRemediation', input, async () => {
+        if (deps.executionAgent !== undefined) {
+          const savedPlan = await historyStore.findCompletedStep(
+            input.executionId,
+            `${input.executionId}:planRemediation`
+          );
+          const storedPlan =
+            savedPlan !== undefined
+              ? (savedPlan.result as ActivityStageResult | undefined)?.remediationPlan
+              : undefined;
+          const plan = input.remediationPlan ?? storedPlan;
+          if (plan === undefined) {
+            throw new Error(
+              `ExecutionAgent requires a remediationPlan for execution "${input.executionId}"`
+            );
+          }
+
+          const executionResult = await deps.executionAgent.executePlan({
+            executionId: input.executionId,
+            organizationId: input.organizationId,
+            agentId: input.agentId ?? 'execution-agent',
+            toolPermissions: input.toolPermissions ?? [
+              'scale-resource',
+              'restart-service',
+              'rollback-deployment',
+            ],
+            plan,
+            approvalStatus: input.approvalStatus,
+          });
+
+          return {
+            summary: `ExecutionAgent (${executionResult.agentIdentity}) finished with status=${executionResult.status} across ${executionResult.stepRecords.length} step(s)`,
+            completedAt: executionResult.completedAt,
+            tokenUsage: {
+              inputTokens: executionResult.totalTokens,
+              outputTokens: 0,
+              totalTokens: executionResult.totalTokens,
+            },
+            executionResult,
+          };
+        }
+
+        return {
+          summary: `Evaluated approved remediation step for incident "${input.incidentId}"`,
+        };
+      }),
 
     verifyRecoveryActivity: (input) =>
       runStageActivity('verifyRecovery', input, async () => ({
