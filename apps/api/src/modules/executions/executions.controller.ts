@@ -27,10 +27,14 @@ import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger
 import {
   ApproveExecutionRequest,
   type ApproveExecutionRequestDTO,
+  CheckpointReplayRequest,
+  type CheckpointReplayRequestDTO,
+  type CheckpointReplayResponseDTO,
   CreateExecutionRequest,
   type CreateExecutionRequestDTO,
   type ExecutionDetailsResponseDTO,
   type ExecutionHistoryItemResponseDTO,
+  type ExecutionReplayTimelineResponseDTO,
   type ExecutionStepResponseDTO,
   ListExecutionsQuery,
   type ListExecutionsQueryDTO,
@@ -39,6 +43,7 @@ import {
   type PruneExecutionRetentionResponseDTO,
   RecordExecutionStepRequest,
   type RecordExecutionStepRequestDTO,
+  type ReplayStepSnapshotDTO,
   StartIncidentWorkflowRequest,
   type StartIncidentWorkflowRequestDTO,
   type StartIncidentWorkflowResponseDTO,
@@ -65,6 +70,7 @@ import { PermissionsGuard } from '../users/guards/permissions.guard';
 import { WorkflowsService } from '../workflows/workflows.service';
 
 import { type ExecutionCreatedWithTrace, ExecutionsService } from './executions.service';
+import { ReplayService } from './replay.service';
 
 interface RequestWithIp {
   readonly ip?: string | undefined;
@@ -88,7 +94,8 @@ export class ExecutionsController {
   constructor(
     private readonly executionsService: ExecutionsService,
     private readonly workflowsService: WorkflowsService,
-    private readonly temporalService: TemporalService
+    private readonly temporalService: TemporalService,
+    private readonly replayService: ReplayService
   ) {}
 
   @Get()
@@ -326,6 +333,57 @@ export class ExecutionsController {
     res.setHeader('Content-Type', exported.contentType);
     res.setHeader('Content-Disposition', `attachment; filename="${exported.filename}"`);
     return exported.body;
+  }
+
+  @Get(':id/replay')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('executions:read')
+  @ApiOperation({
+    summary:
+      'Deterministically reconstruct execution timeline with step-by-step state before/after without side effects',
+  })
+  async getExecutionReplay(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') executionId: string
+  ): Promise<ExecutionReplayTimelineResponseDTO> {
+    return this.replayService.reconstructTimeline(user.organizationId, executionId);
+  }
+
+  @Get(':id/replay/steps/:stepId')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('executions:read')
+  @ApiOperation({
+    summary:
+      'Inspect a single persisted step during time-travel replay (input, output, error, state)',
+  })
+  async inspectReplayStep(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') executionId: string,
+    @Param('stepId') stepId: string
+  ): Promise<ReplayStepSnapshotDTO> {
+    return this.replayService.inspectStep(user.organizationId, executionId, { stepId });
+  }
+
+  @Post(':id/replay/checkpoint')
+  @HttpCode(HttpStatus.CREATED)
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('executions:write')
+  @ApiOperation({
+    summary:
+      'Start a new execution from a historical step N checkpoint with fresh idempotency keys (never modifies source data)',
+  })
+  async replayFromCheckpoint(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') executionId: string,
+    @Body(new ZodValidationPipe(CheckpointReplayRequest)) body: CheckpointReplayRequestDTO,
+    @Req() request: RequestWithIp
+  ): Promise<CheckpointReplayResponseDTO> {
+    return this.replayService.createExecutionFromCheckpoint({
+      user,
+      sourceExecutionId: executionId,
+      dto: body,
+      ipAddress: request.ip,
+    });
   }
 
   @Delete(':id')

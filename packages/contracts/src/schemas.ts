@@ -472,6 +472,64 @@ export const PruneExecutionRetentionResponse = z.object({
   dryRun: z.boolean(),
 });
 
+// ── Phase 33 Replay & Time-Travel Debugging Schemas ──
+export const ReplayStepSnapshotSchema = z.object({
+  stepIndex: z.number().int().positive(),
+  stepId: UUIDSchema,
+  stepName: NonEmptyString,
+  agentId: NonEmptyString,
+  toolId: z.string().nullable(),
+  status: z.enum(EXECUTION_STATUSES),
+  durationMs: z.number().int().nonnegative(),
+  retryCount: z.number().int().nonnegative(),
+  input: z.unknown(),
+  output: z.unknown(),
+  error: z.string().nullable(),
+  stateBefore: z.record(z.string(), z.unknown()),
+  stateAfter: z.record(z.string(), z.unknown()),
+  createdAt: z.string().datetime(),
+});
+
+export const ExecutionReplayTimelineResponse = z.object({
+  executionId: UUIDSchema,
+  organizationId: UUIDSchema,
+  workflowVersionId: UUIDSchema,
+  status: z.enum(EXECUTION_STATUSES),
+  deterministic: z.literal(true),
+  modifiesProductionData: z.literal(false),
+  initialState: z.record(z.string(), z.unknown()),
+  finalState: z.record(z.string(), z.unknown()),
+  failedStepIndex: z.number().int().positive().nullable(),
+  totalSteps: z.number().int().nonnegative(),
+  timeline: z.array(ReplayStepSnapshotSchema),
+});
+
+export const CheckpointReplayRequest = z.object({
+  fromStepIndex: z.number().int().positive().optional(),
+  fromStepId: UUIDSchema.optional(),
+  reason: z.string().trim().max(500).optional(),
+});
+
+export const CheckpointIdempotencyKeySchema = z.object({
+  stepIndex: z.number().int().positive(),
+  stepName: NonEmptyString,
+  idempotencyKey: UUIDSchema,
+});
+
+export const CheckpointReplayResponse = z.object({
+  sourceExecutionId: UUIDSchema,
+  newExecutionId: UUIDSchema,
+  organizationId: UUIDSchema,
+  workflowVersionId: UUIDSchema,
+  checkpointStepIndex: z.number().int().positive(),
+  checkpointStepId: UUIDSchema,
+  checkpointState: z.record(z.string(), z.unknown()),
+  generatedIdempotencyKeys: z.array(CheckpointIdempotencyKeySchema),
+  status: z.enum(EXECUTION_STATUSES),
+  modifiesSourceData: z.literal(false),
+  createdAt: z.string().datetime(),
+});
+
 // ── Approval Schemas ──
 export const ApprovalDecisionSchema = z.object({
   decision: z.enum(['approve', 'reject']),
@@ -1294,3 +1352,8 @@ export type IdempotencyMetricsSummaryDTO = z.infer<typeof IdempotencyMetricsSumm
 export type IdempotencyDuplicateEventDTO = z.infer<typeof IdempotencyDuplicateEventSchema>;
 export type IdempotencyMetricsResponseDTO = z.infer<typeof IdempotencyMetricsResponse>;
 export type IdempotencyCleanupResponseDTO = z.infer<typeof IdempotencyCleanupResponse>;
+export type ReplayStepSnapshotDTO = z.infer<typeof ReplayStepSnapshotSchema>;
+export type ExecutionReplayTimelineResponseDTO = z.infer<typeof ExecutionReplayTimelineResponse>;
+export type CheckpointReplayRequestDTO = z.infer<typeof CheckpointReplayRequest>;
+export type CheckpointIdempotencyKeyDTO = z.infer<typeof CheckpointIdempotencyKeySchema>;
+export type CheckpointReplayResponseDTO = z.infer<typeof CheckpointReplayResponse>;

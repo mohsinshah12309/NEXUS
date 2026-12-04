@@ -22,6 +22,7 @@ import {
   type ListExecutionsFilter,
   type UpdateExecutionStatusInput,
 } from './executions.store';
+import { ReplayService } from './replay.service';
 
 class InMemoryExecutionsStore extends ExecutionsStore {
   readonly executions = new Map<string, ExecutionHistoryRecord>();
@@ -342,10 +343,14 @@ describe('Phase 32 Execution History Persistence unit tests', () => {
       { recordSecurityEvent } as unknown as AuditService,
       orgStore
     );
+    const replayService = new ReplayService(store, {
+      recordSecurityEvent,
+    } as unknown as AuditService);
     const controller = new ExecutionsController(
       service,
       workflowsService,
-      {} as unknown as TemporalService
+      {} as unknown as TemporalService,
+      replayService
     );
 
     const created = await service.createExecution({
@@ -411,5 +416,126 @@ describe('Phase 32 Execution History Persistence unit tests', () => {
     );
     expect(pruned.prunedCount).toBe(1);
     expect(await service.listExecutions(ORG_A, { limit: 50 })).toHaveLength(0);
+  });
+});
+
+describe('Phase 33 Workflow Replay & Time-Travel Debugging unit tests', () => {
+  it('deterministically inspects a failed 9-step workflow, creates checkpoint execution from step 8 with fresh idempotency keys, and leaves source unmodified', async () => {
+    const store = new InMemoryExecutionsStore();
+    const recordSecurityEvent = vi.fn().mockResolvedValue({ id: 'audit-replay' });
+    const auditMock = { recordSecurityEvent } as unknown as AuditService;
+
+    const workflowsService = {
+      assertWorkflowVersionExists: vi.fn().mockResolvedValue({
+        id: WF_VERSION_1,
+        workflowId: '66666666-6666-4666-8666-666666666666',
+      }),
+    } as unknown as WorkflowsService;
+
+    const service = new ExecutionsService(store, workflowsService, auditMock);
+    const replayService = new ReplayService(store, auditMock);
+    const controller = new ExecutionsController(
+      service,
+      workflowsService,
+      {} as unknown as TemporalService,
+      replayService
+    );
+
+    const source = await service.createExecution({
+      user: ADMIN_USER,
+      dto: {
+        workflowVersionId: WF_VERSION_1,
+        input: { incidentId: 'inc-step9', env: 'staging' },
+        agentId: AGENT_1,
+      },
+    });
+
+    let step9Id = '';
+    for (let i = 1; i <= 9; i += 1) {
+      const isStep9 = i === 9;
+      const recorded = await service.appendStep(ORG_A, source.id, {
+        stepName: `step-${i}`,
+        agentId: AGENT_1,
+        toolId: isStep9 ? 'rollback-deployment' : 'read-logs',
+        input: { stepNum: i },
+        output: isStep9 ? { rolledBack: false } : { [`s${i}`]: `done-${i}`, checkpointVal: i * 10 },
+        status: isStep9 ? 'failed' : 'completed',
+        durationMs: 25 * i,
+        retryCount: isStep9 ? 2 : 0,
+        ...(isStep9 ? { error: 'Healthcheck timeout on step 9' } : {}),
+      });
+      if (isStep9) {
+        step9Id = recorded.id;
+      }
+    }
+    await service.updateExecutionStatus(ORG_A, source.id, { status: 'failed' });
+
+    // Reconstruct timeline read-only (does not invoke tools or modify source execution)
+    const timeline = await controller.getExecutionReplay(ADMIN_USER, source.id);
+    expect(timeline.deterministic).toBe(true);
+    expect(timeline.modifiesProductionData).toBe(false);
+    expect(timeline.totalSteps).toBe(9);
+    expect(timeline.failedStepIndex).toBe(9);
+
+    // Inspect step 9 specifically (stateBefore has step 8 output; stateAfter preserves error)
+    const inspected9 = await controller.inspectReplayStep(ADMIN_USER, source.id, step9Id);
+    expect(inspected9.stepIndex).toBe(9);
+    expect(inspected9.error).toBe('Healthcheck timeout on step 9');
+    expect(inspected9.stateBefore['checkpointVal']).toBe(80);
+    expect(inspected9.stateAfter['lastError']).toBe('Healthcheck timeout on step 9');
+
+    // Create new execution from checkpoint (defaults to step 8 before failure)
+    const checkpoint = await controller.replayFromCheckpoint(
+      ADMIN_USER,
+      source.id,
+      { fromStepIndex: 8, reason: 'Recover from step 9 outage' },
+      { ip: '127.0.0.1' }
+    );
+    expect(checkpoint.sourceExecutionId).toBe(source.id);
+    expect(checkpoint.newExecutionId).not.toBe(source.id);
+    expect(checkpoint.checkpointStepIndex).toBe(8);
+    expect(checkpoint.modifiesSourceData).toBe(false);
+    expect(checkpoint.generatedIdempotencyKeys).toHaveLength(1);
+    expect(checkpoint.generatedIdempotencyKeys[0]?.stepIndex).toBe(9);
+    expect(recordSecurityEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'EXECUTION_CHECKPOINT_REPLAYED',
+        outcome: 'allowed',
+      })
+    );
+
+    // Source execution & 9 steps remain completely unmodified
+    const sourceAfter = await service.getExecutionDetails(ORG_A, source.id);
+    expect(sourceAfter.status).toBe('failed');
+    expect(sourceAfter.steps).toHaveLength(9);
+  });
+
+  it('rejects out-of-range checkpoint requests and missing steps cleanly', async () => {
+    const store = new InMemoryExecutionsStore();
+    const auditMock = {
+      recordSecurityEvent: vi.fn().mockResolvedValue({ id: 'audit-err' }),
+    } as unknown as AuditService;
+    const workflowsService = {
+      assertWorkflowVersionExists: vi.fn().mockResolvedValue({
+        id: WF_VERSION_1,
+        workflowId: '66666666-6666-4666-8666-666666666666',
+      }),
+    } as unknown as WorkflowsService;
+    const service = new ExecutionsService(store, workflowsService, auditMock);
+    const replayService = new ReplayService(store, auditMock);
+
+    const exec = await service.createExecution({
+      user: ADMIN_USER,
+      dto: { workflowVersionId: WF_VERSION_1, input: {} },
+    });
+
+    await expect(replayService.inspectStep(ORG_A, exec.id, { stepIndex: 1 })).rejects.toThrow();
+    await expect(
+      replayService.createExecutionFromCheckpoint({
+        user: ADMIN_USER,
+        sourceExecutionId: exec.id,
+        dto: {},
+      })
+    ).rejects.toThrow();
   });
 });

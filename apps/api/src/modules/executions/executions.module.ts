@@ -13,6 +13,7 @@ import { ExecutionsController } from './executions.controller';
 import { ExecutionsService } from './executions.service';
 import { ExecutionsStore } from './executions.store';
 import { PostgresExecutionsStore } from './postgres-executions.store';
+import { ReplayService } from './replay.service';
 
 @Module({
   imports: [
@@ -33,7 +34,8 @@ import { PostgresExecutionsStore } from './postgres-executions.store';
       useExisting: PostgresExecutionsStore,
     },
     ExecutionsService,
+    ReplayService,
   ],
-  exports: [ExecutionsService, ExecutionsStore],
+  exports: [ExecutionsService, ExecutionsStore, ReplayService],
 })
 export class ExecutionsModule {}

@@ -10,11 +10,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
   AuthTokenResponse,
+  CheckpointReplayResponse,
   ExecutionDetailsResponse,
   ExecutionHistoryItemResponse,
+  ExecutionReplayTimelineResponse,
   ExecutionStepResponse,
   OrganizationResponse,
   PruneExecutionRetentionResponse,
+  ReplayStepSnapshotSchema,
 } from '@nexus/contracts';
 import {
   type PostgresClientHandle,
@@ -309,6 +312,37 @@ describe.runIf(hasLivePostgres)(
       const pruned = PruneExecutionRetentionResponse.parse(await pruneRes.json());
       expect(pruned.retentionDays).toBe(30);
       expect(pruned.prunedCount).toBe(1);
+      // 7. Phase 33 Workflow Replay & Checkpoint Restart (source execution stays unmodified)
+      const replayRes = await fetch(`${baseUrl}/executions/${createdExec.id}/replay`, {
+        headers: { authorization: `Bearer ${admin.accessToken}` },
+      });
+      expect(replayRes.status).toBe(200);
+      const replayTimeline = ExecutionReplayTimelineResponse.parse(await replayRes.json());
+      expect(replayTimeline.deterministic).toBe(true);
+      expect(replayTimeline.totalSteps).toBe(2);
+      const step2Id = replayTimeline.timeline[1]?.stepId;
+      expect(step2Id).toBeTruthy();
+
+      const inspectRes = await fetch(
+        `${baseUrl}/executions/${createdExec.id}/replay/steps/${step2Id}`,
+        { headers: { authorization: `Bearer ${admin.accessToken}` } }
+      );
+      expect(inspectRes.status).toBe(200);
+      const inspectedStep = ReplayStepSnapshotSchema.parse(await inspectRes.json());
+      expect(inspectedStep.stateBefore['matchedLines']).toBe(4);
+
+      const checkpointRes = await fetch(
+        `${baseUrl}/executions/${createdExec.id}/replay/checkpoint`,
+        {
+          method: 'POST',
+          headers: authHeaders,
+          body: JSON.stringify({ fromStepIndex: 1, reason: 'Live checkpoint integration check' }),
+        }
+      );
+      expect(checkpointRes.status).toBe(201);
+      const checkpointPayload = CheckpointReplayResponse.parse(await checkpointRes.json());
+      expect(checkpointPayload.newExecutionId).not.toBe(createdExec.id);
+      expect(checkpointPayload.generatedIdempotencyKeys).toHaveLength(1);
     }, 60_000);
   }
 );

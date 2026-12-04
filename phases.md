@@ -1098,8 +1098,8 @@ NEXUS/
 | 29    | Idempotency Keys               | Completed   | 1dacef3    | 2026-12-04 |
 | 30    | Idempotency Storage            | In Progress | 2d2faf4    | 2026-12-04 |
 | 31    | Compensation & Rollback        | Completed   | 07f5929    | 2026-12-04 |
-| 32    | Execution History              | Completed   | -          | 2026-12-04 |
-| 33    | Workflow Replay                | Planned     | -          | -          |
+| 32    | Execution History              | Completed   | 71f0b5f    | 2026-12-04 |
+| 33    | Workflow Replay                | Completed   | -          | 2026-12-04 |
 | 34    | Checkpoint Resume              | Planned     | -          | -          |
 | 35    | Dead Letter Queue              | Planned     | -          | -          |
 | 36    | OpenTelemetry Integration      | Planned     | -          | -          |
