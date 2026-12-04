@@ -11,10 +11,13 @@ import type {
   EvaluationRunStatus,
   ExecutionStatus,
   InviteStatus,
+  JsonSchemaObject,
   ModelProvider,
   OrganizationPlan,
   Permission,
   RoleName,
+  ToolCategory,
+  ToolProvider,
   ToolRiskLevel,
 } from '@nexus/shared';
 
@@ -59,6 +62,14 @@ const EXECUTION_STATUSES = [
   'cancelled',
 ] as const satisfies readonly ExecutionStatus[];
 const RISK_LEVELS = ['low', 'medium', 'high'] as const satisfies readonly ToolRiskLevel[];
+const TOOL_CATEGORIES = [
+  'database',
+  'http',
+  'file',
+  'notification',
+  'compute',
+] as const satisfies readonly ToolCategory[];
+const TOOL_PROVIDERS = ['internal', 'http', 'mcp'] as const satisfies readonly ToolProvider[];
 const APPROVAL_STATUSES = [
   'pending',
   'approved',
@@ -532,6 +543,127 @@ export const AgentDetailsResponse = AgentResponse.extend({
   toolPermissionDetails: z.array(AgentToolPermissionResponse),
 });
 
+// ── Tool Registry Schemas ──
+const JSON_SCHEMA_TYPES = [
+  'string',
+  'number',
+  'integer',
+  'boolean',
+  'array',
+  'object',
+  'null',
+] as const;
+
+export const JsonSchemaObjectSchema: z.ZodType<JsonSchemaObject> = z.lazy(() =>
+  z.object({
+    $schema: z.string().optional(),
+    title: z.string().optional(),
+    description: z.string().optional(),
+    type: z.enum(JSON_SCHEMA_TYPES),
+    format: z.enum(['uuid', 'email', 'date-time', 'uri']).optional(),
+    enum: z.array(z.string()).optional(),
+    minimum: z.number().optional(),
+    maximum: z.number().optional(),
+    minLength: z.number().int().nonnegative().optional(),
+    maxLength: z.number().int().nonnegative().optional(),
+    nullable: z.boolean().optional(),
+    items: JsonSchemaObjectSchema.optional(),
+    properties: z.record(z.string(), JsonSchemaObjectSchema).optional(),
+    required: z.array(z.string()).optional(),
+    additionalProperties: z.union([z.boolean(), JsonSchemaObjectSchema]).optional(),
+  })
+);
+
+export const ToolExampleSchema = z.object({
+  description: NonEmptyString.max(300),
+  input: z.record(z.string(), z.unknown()),
+  output: z.record(z.string(), z.unknown()),
+});
+
+export const CreateToolRequest = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(2)
+      .max(80)
+      .regex(/^[a-z0-9][a-z0-9-_]*[a-z0-9]$/, {
+        message: 'Tool name must be lowercase alphanumeric with hyphens or underscores',
+      }),
+    description: NonEmptyString.max(500),
+    category: z.enum(TOOL_CATEGORIES),
+    provider: z.enum(TOOL_PROVIDERS),
+    riskLevel: z.enum(RISK_LEVELS),
+    isIrreversible: z.boolean().default(false),
+    inputSchema: JsonSchemaObjectSchema,
+    outputSchema: JsonSchemaObjectSchema,
+    endpoint: z.string().trim().url().optional(),
+    examples: z.array(ToolExampleSchema).max(20).default([]),
+  })
+  .superRefine((value, ctx) => {
+    if ((value.provider === 'http' || value.provider === 'mcp') && value.endpoint === undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['endpoint'],
+        message: `Endpoint URL is required when provider is "${value.provider}"`,
+      });
+    }
+  });
+
+export const ListToolsQuery = z.object({
+  category: z.enum(TOOL_CATEGORIES).optional(),
+  riskLevel: z.enum(RISK_LEVELS).optional(),
+  provider: z.enum(TOOL_PROVIDERS).optional(),
+  search: z.string().trim().min(1).max(100).optional(),
+});
+
+export const TestToolRequest = z.object({
+  input: z.record(z.string(), z.unknown()),
+  simulatedOutput: z.unknown().optional(),
+  approvalsGranted: z.number().int().nonnegative().max(10).optional(),
+});
+
+export const ToolResponse = z.object({
+  id: UUIDSchema,
+  organizationId: UUIDSchema.nullable().optional(),
+  builtIn: z.boolean(),
+  name: NonEmptyString,
+  description: z.string(),
+  category: z.enum(TOOL_CATEGORIES),
+  provider: z.enum(TOOL_PROVIDERS),
+  riskLevel: z.enum(RISK_LEVELS),
+  isIrreversible: z.boolean(),
+  requiresDoubleApproval: z.boolean(),
+  requiredApprovals: z.number().int().nonnegative(),
+  inputSchema: JsonSchemaObjectSchema,
+  outputSchema: JsonSchemaObjectSchema,
+  examples: z.array(ToolExampleSchema),
+  endpoint: z.string().optional(),
+  createdBy: UUIDSchema.optional(),
+  createdAt: z.string().datetime().optional(),
+  updatedAt: z.string().datetime().optional(),
+});
+
+export const ToolTestResponse = z.object({
+  toolId: UUIDSchema,
+  toolName: NonEmptyString,
+  dryRun: z.literal(true),
+  inputValid: z.boolean(),
+  outputValid: z.boolean(),
+  validationErrors: z.array(z.string()),
+  output: z.unknown().nullable(),
+  riskLevel: z.enum(RISK_LEVELS),
+  isIrreversible: z.boolean(),
+  requiresDoubleApproval: z.boolean(),
+  requiredApprovals: z.number().int().nonnegative(),
+  policyDecision: z.object({
+    allowed: z.boolean(),
+    requiresApproval: z.boolean().optional(),
+    reason: z.string().optional(),
+  }),
+  durationMs: z.number().nonnegative(),
+});
+
 // ── Exported Types ──
 export type ZodValidationIssueDTO = z.infer<typeof ZodValidationIssueSchema>;
 export type ApiErrorResponseDTO = z.infer<typeof ApiErrorResponseSchema>;
@@ -594,3 +726,9 @@ export type PaginatedAgentsResponseDTO = z.infer<typeof PaginatedAgentsResponse>
 export type PromoteAgentRequestDTO = z.infer<typeof PromoteAgentRequest>;
 export type EvaluateAgentRequestDTO = z.infer<typeof EvaluateAgentRequest>;
 export type AgentDetailsResponseDTO = z.infer<typeof AgentDetailsResponse>;
+export type ToolExampleDTO = z.infer<typeof ToolExampleSchema>;
+export type CreateToolRequestDTO = z.infer<typeof CreateToolRequest>;
+export type ListToolsQueryDTO = z.infer<typeof ListToolsQuery>;
+export type TestToolRequestDTO = z.infer<typeof TestToolRequest>;
+export type ToolResponseDTO = z.infer<typeof ToolResponse>;
+export type ToolTestResponseDTO = z.infer<typeof ToolTestResponse>;

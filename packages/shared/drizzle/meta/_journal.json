@@ -43,6 +43,13 @@
       "when": 1796250987412,
       "tag": "0005_agent_crud_lifecycle",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796367772890,
+      "tag": "0006_tool_registry",
+      "breakpoints": true
     }
   ]
 }

@@ -23,10 +23,15 @@ import type {
   AgentEvaluationMetrics,
   AgentStatus,
   InviteStatus,
+  JsonSchemaObject,
   ModelConfig,
   OrganizationSettings,
   Permission,
   RoleName,
+  ToolCategory,
+  ToolExample,
+  ToolProvider,
+  ToolRiskLevel,
 } from '../types/index';
 
 export type AgentEvaluationSummary = AgentEvaluationMetrics;
@@ -406,6 +411,38 @@ export const agentCredentials = pgTable(
   })
 );
 
+export const tools = pgTable(
+  'tools',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    category: text('category').$type<ToolCategory>().notNull(),
+    provider: text('provider').$type<ToolProvider>().notNull(),
+    riskLevel: text('risk_level').$type<ToolRiskLevel>().notNull().default('low'),
+    isIrreversible: boolean('is_irreversible').notNull().default(false),
+    inputSchema: jsonb('input_schema').$type<JsonSchemaObject>().notNull(),
+    outputSchema: jsonb('output_schema').$type<JsonSchemaObject>().notNull(),
+    examples: jsonb('examples').$type<readonly ToolExample[]>().notNull().default([]),
+    endpoint: text('endpoint'),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    toolOrgNameUniqueIdx: uniqueIndex('idx_pg_tool_org_name_unique').on(
+      table.organizationId,
+      table.name
+    ),
+    toolOrgRiskIdx: index('idx_pg_tool_org_risk').on(table.organizationId, table.riskLevel),
+  })
+);
+
 export const relationalSchema = {
   organizations,
   users,
@@ -422,6 +459,7 @@ export const relationalSchema = {
   agents,
   agentToolPermissions,
   agentCredentials,
+  tools,
 } as const;
 
 export type OrganizationRow = typeof organizations.$inferSelect;
@@ -468,3 +506,6 @@ export type NewAgentToolPermissionRow = typeof agentToolPermissions.$inferInsert
 
 export type AgentCredentialRow = typeof agentCredentials.$inferSelect;
 export type NewAgentCredentialRow = typeof agentCredentials.$inferInsert;
+
+export type ToolRow = typeof tools.$inferSelect;
+export type NewToolRow = typeof tools.$inferInsert;

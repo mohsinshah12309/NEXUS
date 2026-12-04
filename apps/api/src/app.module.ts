@@ -14,6 +14,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { EvaluationsModule } from './modules/evaluations/evaluations.module';
 import { ExecutionsModule } from './modules/executions/executions.module';
 import { OrganizationsModule } from './modules/organizations/organizations.module';
+import { ToolsModule } from './modules/tools/tools.module';
 import { UsersModule } from './modules/users/users.module';
 import { WorkflowsModule } from './modules/workflows/workflows.module';
 
@@ -24,6 +25,7 @@ import { WorkflowsModule } from './modules/workflows/workflows.module';
     OrganizationsModule,
     UsersModule,
     AgentsModule,
+    ToolsModule,
     WorkflowsModule,
     ExecutionsModule,
     EvaluationsModule,

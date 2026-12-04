@@ -3,7 +3,14 @@
  * Phase 11: Explicit cross-tenant denial in policy engine
  */
 
-import type { ActionRequest, AgentId, OrganizationId, PolicyDecision } from '@nexus/shared';
+import {
+  type ActionRequest,
+  type AgentId,
+  type OrganizationId,
+  type PolicyDecision,
+  type Tool,
+  getRequiredApprovalsForTool,
+} from '@nexus/shared';
 
 export type { ActionRequest, PolicyDecision };
 
@@ -135,6 +142,46 @@ export class PolicyEngine {
     return {
       allowed: true,
       reason: `Agent "${request.agentId}" permitted to invoke tool "${request.toolName}"`,
+    };
+  }
+
+  /**
+   * Enforce approval requirements for registered tools:
+   * - Irreversible tools require double approval (2 independent approvals)
+   * - High-risk reversible tools require 1 approval
+   * - Low/medium reversible tools are permitted with 0 approvals
+   */
+  evaluateToolRiskPolicy(input: {
+    readonly tool: Pick<Tool, 'name' | 'riskLevel' | 'isIrreversible'>;
+    readonly approvalsGranted: number;
+  }): PolicyDecision & {
+    readonly requiredApprovals: number;
+    readonly requiresDoubleApproval: boolean;
+  } {
+    const requiredApprovals = getRequiredApprovalsForTool(input.tool);
+    const requiresDoubleApproval = input.tool.isIrreversible;
+
+    if (input.approvalsGranted < requiredApprovals) {
+      const approvalLabel = requiresDoubleApproval
+        ? `double approval (${requiredApprovals} independent approvals)`
+        : `${requiredApprovals} approval`;
+      return {
+        allowed: false,
+        requiresApproval: true,
+        requiredApprovals,
+        requiresDoubleApproval,
+        reason: `Tool "${input.tool.name}" (risk=${input.tool.riskLevel}, irreversible=${String(input.tool.isIrreversible)}) requires ${approvalLabel}; only ${input.approvalsGranted} granted`,
+      };
+    }
+
+    return {
+      allowed: true,
+      requiredApprovals,
+      requiresDoubleApproval,
+      reason:
+        requiredApprovals === 0
+          ? `Tool "${input.tool.name}" approved automatically`
+          : `Tool "${input.tool.name}" satisfies ${requiredApprovals} required approval(s)`,
     };
   }
 

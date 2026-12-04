@@ -9,18 +9,61 @@ export type ToolRiskLevel = 'low' | 'medium' | 'high';
 export type ToolProvider = 'internal' | 'http' | 'mcp';
 export type ToolCategory = 'database' | 'http' | 'file' | 'notification' | 'compute';
 
+export interface ToolExample {
+  readonly description: string;
+  readonly input: Readonly<Record<string, unknown>>;
+  readonly output: Readonly<Record<string, unknown>>;
+}
+
+export const BUILTIN_TOOL_IDS = {
+  'read-logs': '00000000-0000-4000-8000-000000000001',
+  'read-deployments': '00000000-0000-4000-8000-000000000002',
+  'read-runbooks': '00000000-0000-4000-8000-000000000003',
+  'restart-service': '00000000-0000-4000-8000-000000000004',
+  'rollback-deployment': '00000000-0000-4000-8000-000000000005',
+  'send-notification': '00000000-0000-4000-8000-000000000006',
+} as const;
+
+export const BUILTIN_TOOL_NAMES: readonly (keyof typeof BUILTIN_TOOL_IDS)[] = [
+  'read-logs',
+  'read-deployments',
+  'read-runbooks',
+  'restart-service',
+  'rollback-deployment',
+  'send-notification',
+];
+
 export interface Tool {
   readonly id: ToolId;
-  readonly organizationId?: OrganizationId;
+  readonly organizationId?: OrganizationId | undefined;
   readonly name: string;
   readonly description: string;
   readonly category: ToolCategory;
   readonly provider: ToolProvider;
   readonly riskLevel: ToolRiskLevel;
   readonly isIrreversible: boolean;
+  readonly requiresDoubleApproval?: boolean | undefined;
   readonly inputSchema: JsonSchemaObject;
   readonly outputSchema: JsonSchemaObject;
-  readonly endpoint?: string;
+  readonly examples?: readonly ToolExample[] | undefined;
+  readonly endpoint?: string | undefined;
+}
+
+/**
+ * Determine approval count required before executing a tool.
+ * Irreversible tools require double approval (2 independent approvals);
+ * high-risk reversible tools require single approval (1).
+ */
+export function getRequiredApprovalsForTool(
+  tool: Pick<Tool, 'riskLevel' | 'isIrreversible'>
+): number {
+  if (tool.isIrreversible) {
+    return 2;
+  }
+  if (tool.riskLevel === 'high') {
+    return 1;
+  }
+  return 0;
 }
 
 export interface ToolPermission {

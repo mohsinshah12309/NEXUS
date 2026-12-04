@@ -99,4 +99,40 @@ describe('@nexus/policy-engine cross-tenant isolation', () => {
     expect(engine.assertValidAgentScopes(['settings:write']).allowed).toBe(false);
     expect(engine.assertValidAgentScopes(['executions:approve']).allowed).toBe(false);
   });
+
+  it('requires double approval for irreversible tools and single approval for high-risk reversible tools', () => {
+    const low = engine.evaluateToolRiskPolicy({
+      tool: { name: 'read-logs', riskLevel: 'low', isIrreversible: false },
+      approvalsGranted: 0,
+    });
+    expect(low.allowed).toBe(true);
+    expect(low.requiredApprovals).toBe(0);
+
+    const highDenied = engine.evaluateToolRiskPolicy({
+      tool: { name: 'restart-service', riskLevel: 'high', isIrreversible: false },
+      approvalsGranted: 0,
+    });
+    expect(highDenied.allowed).toBe(false);
+    expect(highDenied.requiredApprovals).toBe(1);
+
+    const highAllowed = engine.evaluateToolRiskPolicy({
+      tool: { name: 'restart-service', riskLevel: 'high', isIrreversible: false },
+      approvalsGranted: 1,
+    });
+    expect(highAllowed.allowed).toBe(true);
+
+    const irrevOneApproval = engine.evaluateToolRiskPolicy({
+      tool: { name: 'delete-cluster', riskLevel: 'high', isIrreversible: true },
+      approvalsGranted: 1,
+    });
+    expect(irrevOneApproval.allowed).toBe(false);
+    expect(irrevOneApproval.requiresDoubleApproval).toBe(true);
+    expect(irrevOneApproval.requiredApprovals).toBe(2);
+
+    const irrevTwoApprovals = engine.evaluateToolRiskPolicy({
+      tool: { name: 'delete-cluster', riskLevel: 'high', isIrreversible: true },
+      approvalsGranted: 2,
+    });
+    expect(irrevTwoApprovals.allowed).toBe(true);
+  });
 });

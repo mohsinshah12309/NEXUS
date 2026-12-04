@@ -161,7 +161,7 @@ describe('PostgreSQL helper & Drizzle schema', () => {
   });
 
   describe('relationalSchema', () => {
-    it('should define all Phase 4, Phase 10, Phase 11, Phase 12, and Phase 13 relational tables', () => {
+    it('should define all Phase 4, Phase 10, Phase 11, Phase 12, Phase 13, and Phase 15 relational tables', () => {
       expect(Object.keys(relationalSchema)).toEqual([
         'organizations',
         'users',
@@ -178,6 +178,7 @@ describe('PostgreSQL helper & Drizzle schema', () => {
         'agents',
         'agentToolPermissions',
         'agentCredentials',
+        'tools',
       ]);
     });
   });

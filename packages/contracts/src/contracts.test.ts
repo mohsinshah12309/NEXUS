@@ -21,6 +21,7 @@ import {
   CreateAgentRequest,
   CreateExecutionRequest,
   CreateOrganizationRequest,
+  CreateToolRequest,
   CreateWorkflowRequest,
   EvaluateAgentRequest,
   EvaluationCaseSchema,
@@ -30,6 +31,7 @@ import {
   HealthResponse,
   InviteMemberRequest,
   ListAgentsQuery,
+  ListToolsQuery,
   LoginRequest,
   LogoutRequest,
   LogoutResponse,
@@ -43,6 +45,9 @@ import {
   PromoteAgentRequest,
   RefreshTokenRequest,
   RegisterRequest,
+  TestToolRequest,
+  ToolResponse,
+  ToolTestResponse,
   UpdateAgentRequest,
   UpdateAgentToolPermissionsRequest,
   UpdateOrganizationSettingsRequest,
@@ -663,6 +668,98 @@ describe('@nexus/contracts Zod validation', () => {
               grantedAt: NOW_ISO,
             },
           ],
+        }).success
+      ).toBe(true);
+    });
+  });
+
+  describe('Phase 15 Tool Registry schemas', () => {
+    it('validates CreateToolRequest (provider endpoint rule), ListToolsQuery, TestToolRequest, ToolResponse, and ToolTestResponse', () => {
+      // HTTP tool missing endpoint must fail
+      expect(
+        CreateToolRequest.safeParse({
+          name: 'webhook-alert',
+          description: 'Send alert webhook',
+          category: 'notification',
+          provider: 'http',
+          riskLevel: 'medium',
+          isIrreversible: false,
+          inputSchema: { type: 'object', properties: { msg: { type: 'string' } } },
+          outputSchema: { type: 'object', properties: { sent: { type: 'boolean' } } },
+        }).success
+      ).toBe(false);
+
+      const created = CreateToolRequest.parse({
+        name: 'purge-old-snapshots',
+        description: 'Delete stale snapshots irreversibly',
+        category: 'database',
+        provider: 'http',
+        riskLevel: 'high',
+        isIrreversible: true,
+        endpoint: 'https://ops.example.com/purge',
+        inputSchema: {
+          type: 'object',
+          required: ['clusterId'],
+          properties: { clusterId: { type: 'string' } },
+        },
+        outputSchema: {
+          type: 'object',
+          required: ['deleted'],
+          properties: { deleted: { type: 'integer' } },
+        },
+        examples: [
+          {
+            description: 'Purge cluster snapshots',
+            input: { clusterId: 'c-1' },
+            output: { deleted: 4 },
+          },
+        ],
+      });
+      expect(created.isIrreversible).toBe(true);
+
+      expect(ListToolsQuery.safeParse({ riskLevel: 'high', category: 'compute' }).success).toBe(
+        true
+      );
+      expect(TestToolRequest.safeParse({ input: { clusterId: 'c-1' } }).success).toBe(true);
+
+      expect(
+        ToolResponse.safeParse({
+          id: AGENT_ID,
+          organizationId: null,
+          builtIn: true,
+          name: 'read-logs',
+          description: 'Reads logs',
+          category: 'database',
+          provider: 'internal',
+          riskLevel: 'low',
+          isIrreversible: false,
+          requiresDoubleApproval: false,
+          requiredApprovals: 0,
+          inputSchema: { type: 'object' },
+          outputSchema: { type: 'object' },
+          examples: [],
+        }).success
+      ).toBe(true);
+
+      expect(
+        ToolTestResponse.safeParse({
+          toolId: AGENT_ID,
+          toolName: 'purge-old-snapshots',
+          dryRun: true,
+          inputValid: true,
+          outputValid: true,
+          validationErrors: [],
+          output: { deleted: 1 },
+          riskLevel: 'high',
+          isIrreversible: true,
+          requiresDoubleApproval: true,
+          requiredApprovals: 2,
+          policyDecision: {
+            allowed: false,
+            requiresApproval: true,
+            reason: 'Requires double approval',
+          },
+          durationMs: 2,
         }).success
       ).toBe(true);
     });

@@ -116,21 +116,21 @@ export type JsonSchemaPrimitiveType =
   'string' | 'number' | 'integer' | 'boolean' | 'array' | 'object' | 'null';
 
 export interface JsonSchemaObject {
-  readonly $schema?: string;
-  readonly title?: string;
-  readonly description?: string;
+  readonly $schema?: string | undefined;
+  readonly title?: string | undefined;
+  readonly description?: string | undefined;
   readonly type: JsonSchemaPrimitiveType;
-  readonly format?: 'uuid' | 'email' | 'date-time' | 'uri';
-  readonly enum?: readonly string[];
-  readonly minimum?: number;
-  readonly maximum?: number;
-  readonly minLength?: number;
-  readonly maxLength?: number;
-  readonly nullable?: boolean;
-  readonly items?: JsonSchemaObject;
-  readonly properties?: Readonly<Record<string, JsonSchemaObject>>;
-  readonly required?: readonly string[];
-  readonly additionalProperties?: boolean | JsonSchemaObject;
+  readonly format?: 'uuid' | 'email' | 'date-time' | 'uri' | undefined;
+  readonly enum?: readonly string[] | undefined;
+  readonly minimum?: number | undefined;
+  readonly maximum?: number | undefined;
+  readonly minLength?: number | undefined;
+  readonly maxLength?: number | undefined;
+  readonly nullable?: boolean | undefined;
+  readonly items?: JsonSchemaObject | undefined;
+  readonly properties?: Readonly<Record<string, JsonSchemaObject>> | undefined;
+  readonly required?: readonly string[] | undefined;
+  readonly additionalProperties?: boolean | JsonSchemaObject | undefined;
 }
 
 export type TransitionResult<TState> =
