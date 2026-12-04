@@ -3,17 +3,21 @@
  * Phase 18 & Phase 19: Temporal Activity Registration
  */
 
-import type {
-  ExecutionAgent,
-  ExecutionAgentResult,
-  InvestigationAgent,
-  InvestigationResult,
-  RemediationPlan,
-  RemediationPlanner,
-  RootCauseAnalysisResult,
-  RootCauseAnalyzer,
-  TriageAgent,
-  TriageAgentResult,
+import {
+  type CompensationAlertNotifier,
+  type CompensationDeadLetterSink,
+  CompensationEngine,
+  type CompensationExecutionReport,
+  type ExecutionAgent,
+  type ExecutionAgentResult,
+  type InvestigationAgent,
+  type InvestigationResult,
+  type RemediationPlan,
+  type RemediationPlanner,
+  type RootCauseAnalysisResult,
+  type RootCauseAnalyzer,
+  type TriageAgent,
+  type TriageAgentResult,
 } from '@nexus/agent-runtime';
 import {
   type LLMProvider,
@@ -60,6 +64,7 @@ export interface ActivityStageResult {
   readonly rcaResult?: RootCauseAnalysisResult | undefined;
   readonly remediationPlan?: RemediationPlan | undefined;
   readonly executionResult?: ExecutionAgentResult | undefined;
+  readonly compensationReport?: CompensationExecutionReport | undefined;
 }
 
 export interface LLMCompletionActivityInput {
@@ -91,6 +96,9 @@ export interface IncidentActivitiesDependencies {
   readonly rootCauseAnalyzer?: RootCauseAnalyzer | undefined;
   readonly remediationPlanner?: RemediationPlanner | undefined;
   readonly executionAgent?: ExecutionAgent | undefined;
+  readonly compensationEngine?: CompensationEngine | undefined;
+  readonly compensationDeadLetterSink?: CompensationDeadLetterSink | undefined;
+  readonly compensationAlertNotifier?: CompensationAlertNotifier | undefined;
   readonly heartbeatIntervalMs?: number | undefined;
   readonly heartbeatFn?: ((detail: unknown) => void) | undefined;
 }
@@ -125,6 +133,7 @@ export function createIncidentActivities(
       readonly rcaResult?: RootCauseAnalysisResult | undefined;
       readonly remediationPlan?: RemediationPlan | undefined;
       readonly executionResult?: ExecutionAgentResult | undefined;
+      readonly compensationReport?: CompensationExecutionReport | undefined;
     }>
   ): Promise<ActivityStageResult> {
     const idempotencyKey = `${input.executionId}:${stage}`;
@@ -161,6 +170,9 @@ export function createIncidentActivities(
               : {}),
             ...(stageOutcome.executionResult !== undefined
               ? { executionResult: stageOutcome.executionResult }
+              : {}),
+            ...(stageOutcome.compensationReport !== undefined
+              ? { compensationReport: stageOutcome.compensationReport }
               : {}),
           },
         };
@@ -338,6 +350,32 @@ export function createIncidentActivities(
             approvalStatus: input.approvalStatus,
           });
 
+          let compensationReport: CompensationExecutionReport | undefined;
+          if (executionResult.status === 'compensation_required') {
+            const engine = deps.compensationEngine ?? new CompensationEngine();
+            if (engine.getStack().length === 0) {
+              // Push completed steps in execution order so rollback pops strictly LIFO
+              const completedInOrder = executionResult.stepRecords.filter(
+                (step) => step.status === 'completed'
+              );
+              for (const completedStep of completedInOrder) {
+                engine.pushExecutedStep({
+                  executionId: input.executionId,
+                  organizationId: input.organizationId,
+                  step: completedStep,
+                });
+              }
+            }
+            compensationReport = await engine.rollback({
+              executionId: input.executionId,
+              organizationId: input.organizationId,
+              triggeredBy: executionResult.agentIdentity,
+              failureReason: executionResult.failureReason ?? 'Remediation step failed',
+              deadLetterSink: deps.compensationDeadLetterSink,
+              alertNotifier: deps.compensationAlertNotifier,
+            });
+          }
+
           return {
             summary: `ExecutionAgent (${executionResult.agentIdentity}) finished with status=${executionResult.status} across ${executionResult.stepRecords.length} step(s)`,
             completedAt: executionResult.completedAt,
@@ -347,6 +385,7 @@ export function createIncidentActivities(
               totalTokens: executionResult.totalTokens,
             },
             executionResult,
+            ...(compensationReport !== undefined ? { compensationReport } : {}),
           };
         }
 

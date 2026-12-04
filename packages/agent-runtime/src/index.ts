@@ -11,6 +11,7 @@ export * from './investigation-agent';
 export * from './root-cause-analyzer';
 export * from './remediation-planner';
 export * from './execution-agent';
+export * from './compensation-engine';
 
 export interface AgentRuntimeContext {
   readonly agentId: AgentId;

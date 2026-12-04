@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  CompensationEngine,
   ExecutionAgent,
   InMemoryRcaBenchmarkStore,
   InvestigationAgent,
+  type RemediationPlan,
   RemediationPlanner,
   RootCauseAnalyzer,
   TriageAgent,
@@ -530,5 +532,114 @@ describe('Phase 18 Temporal Worker Initialization unit tests', () => {
       'agent-executor-org-worker-1-worker-exec-1'
     );
     expect(execOut.executionResult?.status).toBe('completed');
+  });
+
+  it('Phase 31: automatically compensates steps 1-2 in reverse LIFO order when 3-step plan fails on step 3', async () => {
+    const failingPlan: RemediationPlan = {
+      planId: 'plan-3step-fail',
+      executionId: 'exec-3step-saga',
+      organizationId: 'org-saga-1',
+      incidentId: 'inc-saga-1',
+      hypothesisId: 'hyp-1',
+      summary: 'Scale, restart, and fail step 3',
+      riskLevel: 'medium',
+      requiresHumanApproval: true,
+      approvalStatus: 'pending_approval',
+      invalidationReason: null,
+      incidentStateTimestamp: new Date().toISOString(),
+      steps: [
+        {
+          stepId: 'step-1',
+          order: 1,
+          toolName: 'scale-resource',
+          toolInput: { resource: 'orders-api', replicas: 6 },
+          description: 'Scale orders-api replicas',
+          expectedOutcome: 'Scaled',
+          rollbackAction: {
+            toolName: 'scale-resource',
+            toolInput: { resource: 'orders-api', replicas: 2 },
+            description: 'Restore 2 replicas',
+          },
+        },
+        {
+          stepId: 'step-2',
+          order: 2,
+          toolName: 'restart-service',
+          toolInput: { service: 'orders-api' },
+          description: 'Restart orders-api',
+          expectedOutcome: 'Restarted',
+          rollbackAction: {
+            toolName: 'rollback-deployment',
+            toolInput: { service: 'orders-api', targetRevision: 'prev' },
+            description: 'Rollback orders-api',
+          },
+        },
+        {
+          stepId: 'step-3',
+          order: 3,
+          toolName: 'rollback-deployment',
+          toolInput: { service: 'checkout-api' },
+          description: 'Rollback unauthorized tool',
+          expectedOutcome: 'Rolled back',
+          rollbackAction: {
+            toolName: 'restart-service',
+            toolInput: { service: 'checkout-api' },
+            description: 'Restore checkout-api',
+          },
+        },
+      ],
+      rollbackPlan: {
+        summary: 'Reverse execution',
+        orderedRollbackSteps: [
+          {
+            toolName: 'restart-service',
+            toolInput: { service: 'checkout-api' },
+            description: 'Restore checkout-api',
+          },
+          {
+            toolName: 'rollback-deployment',
+            toolInput: { service: 'orders-api', targetRevision: 'prev' },
+            description: 'Rollback orders-api',
+          },
+          {
+            toolName: 'scale-resource',
+            toolInput: { resource: 'orders-api', replicas: 2 },
+            description: 'Restore 2 replicas',
+          },
+        ],
+      },
+      costEstimate: {
+        estimatedLlmTokens: 100,
+        estimatedLlmCostUsd: 0.01,
+        estimatedInfraCostUsd: 0,
+        totalEstimatedCostUsd: 0.01,
+      },
+      createdAt: new Date().toISOString(),
+    };
+
+    const compensationEngine = new CompensationEngine();
+    const activities = createIncidentActivities({
+      historyStore: new InMemoryExecutionHistoryStore(),
+      executionAgent: new ExecutionAgent(),
+      compensationEngine,
+    });
+
+    const out = await activities.executeRemediationActivity({
+      executionId: 'exec-3step-saga',
+      incidentId: 'inc-saga-1',
+      organizationId: 'org-saga-1',
+      title: 'Outage',
+      description: 'Pool exhausted',
+      severity: 'high',
+      affectedServices: ['orders-api'],
+      approvalStatus: 'approved',
+      toolPermissions: ['scale-resource', 'restart-service'], // step-3 rollback-deployment denied!
+      remediationPlan: failingPlan,
+    });
+
+    expect(out.executionResult?.status).toBe('compensation_required');
+    expect(out.executionResult?.failedStepId).toBe('step-3');
+    expect(out.compensationReport?.status).toBe('compensated');
+    expect(out.compensationReport?.compensatedStepIds).toEqual(['step-2', 'step-1']);
   });
 });

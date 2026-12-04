@@ -1096,8 +1096,8 @@ NEXUS/
 | 27    | Execution Agent                | Completed   | 61717ea    | 2026-12-04 |
 | 28    | Policy Engine                  | Completed   | 88f7690    | 2026-12-04 |
 | 29    | Idempotency Keys               | Completed   | 1dacef3    | 2026-12-04 |
-| 30    | Idempotency Storage            | In Progress | -          | 2026-12-04 |
-| 31    | Compensation & Rollback        | Planned     | -          | -          |
+| 30    | Idempotency Storage            | In Progress | 2d2faf4    | 2026-12-04 |
+| 31    | Compensation & Rollback        | Completed   | -          | 2026-12-04 |
 | 32    | Execution History              | Planned     | -          | -          |
 | 33    | Workflow Replay                | Planned     | -          | -          |
 | 34    | Checkpoint Resume              | Planned     | -          | -          |
