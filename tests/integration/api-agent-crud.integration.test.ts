@@ -11,9 +11,11 @@ import {
   AgentDetailsResponse,
   AgentReleaseResponse,
   AgentResponse,
+  AgentVersionDiffResponse,
   AuthTokenResponse,
   OrganizationInviteCreatedResponse,
   PaginatedAgentsResponse,
+  RollbackAgentResponse,
 } from '@nexus/contracts';
 import {
   type PostgresClientHandle,
@@ -397,6 +399,45 @@ describe.runIf(hasLivePostgres)(
       const parsedRel = AgentReleaseResponse.parse(prodPayload.release);
       expect(parsedRel.canaryPercentage).toBe(10);
       expect(parsedRel.toStatus).toBe('production');
+
+      // Phase 47: Agent versions list, diff & rollback against live Postgres
+      const versionsRes = await fetch(`${baseUrl}/agents/${relAgent.id}/versions`, {
+        headers: devHeaders,
+      });
+      expect(versionsRes.status).toBe(200);
+      const versionsBody = (await versionsRes.json()) as {
+        readonly items: readonly { readonly versionNumber: number }[];
+      };
+      expect(versionsBody.items.length).toBeGreaterThanOrEqual(2);
+
+      const diffRes = await fetch(`${baseUrl}/agents/${relAgent.id}/versions/diff?from=2&to=3`, {
+        headers: devHeaders,
+      });
+      expect(diffRes.status).toBe(200);
+      const diffPayload = AgentVersionDiffResponse.parse(await diffRes.json());
+      expect(diffPayload.fromVersionNumber).toBe(2);
+      expect(diffPayload.toVersionNumber).toBe(3);
+
+      // Missing rollback reason rejected -> 400
+      const badRollbackRes = await fetch(`${baseUrl}/agents/${relAgent.id}/rollback/2`, {
+        method: 'POST',
+        headers: adminAHeaders,
+        body: JSON.stringify({ reason: '' }),
+      });
+      expect(badRollbackRes.status).toBe(400);
+
+      const rollbackRes = await fetch(`${baseUrl}/agents/${relAgent.id}/rollback/2`, {
+        method: 'POST',
+        headers: adminAHeaders,
+        body: JSON.stringify({ reason: 'Canary regression detected, rolling back to v2' }),
+      });
+      expect(rollbackRes.status).toBe(200);
+      const rollbackPayload = RollbackAgentResponse.parse(await rollbackRes.json());
+      expect(rollbackPayload.restoredFromVersionNumber).toBe(2);
+      expect(rollbackPayload.release.isRollback).toBe(true);
+      expect(rollbackPayload.newExecutionContext.regeneratedIdempotencyKeys.length).toBeGreaterThan(
+        0
+      );
 
       // 9. DELETE /agents/:id soft-deletes (sets deletedAt) and excludes from GET
       const deleteRes = await fetch(`${baseUrl}/agents/${agent2.id}`, {

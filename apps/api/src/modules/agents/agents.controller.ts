@@ -29,10 +29,14 @@ import {
   type AgentToolCheckRequestDTO,
   type AgentToolCheckResponseDTO,
   type AgentToolPermissionResponseDTO,
+  type AgentVersionDiffResponseDTO,
+  type AgentVersionResponseDTO,
   CreateAgentCredentialRequest,
   type CreateAgentCredentialRequestDTO,
   CreateAgentRequest,
   type CreateAgentRequestDTO,
+  DiffAgentVersionsQuery,
+  type DiffAgentVersionsQueryDTO,
   EvaluateAgentRequest,
   type EvaluateAgentRequestDTO,
   ListAgentsQuery,
@@ -44,6 +48,9 @@ import {
   type PromoteToProductionRequestDTO,
   PromoteToStagingRequest,
   type PromoteToStagingRequestDTO,
+  RollbackAgentRequest,
+  type RollbackAgentRequestDTO,
+  type RollbackAgentResponseDTO,
   UpdateAgentRequest,
   type UpdateAgentRequestDTO,
   UpdateAgentToolPermissionsRequest,
@@ -235,6 +242,66 @@ export class AgentsController {
       agentId: id,
       items,
     };
+  }
+
+  @Get(':id/versions/diff')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('agents:read')
+  @ApiOperation({
+    summary:
+      'Compare prompt, model config, tools, and budget differences between two agent versions',
+  })
+  async diffVersions(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Query(new ZodValidationPipe(DiffAgentVersionsQuery)) query: DiffAgentVersionsQueryDTO
+  ): Promise<AgentVersionDiffResponseDTO> {
+    return this.agentsService.diffVersions({
+      organizationId: user.organizationId,
+      agentId: id,
+      from: query.from,
+      to: query.to,
+    });
+  }
+
+  @Get(':id/versions')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('agents:read')
+  @ApiOperation({
+    summary:
+      'List immutable agent version snapshots with status, prompt, config & evaluation results',
+  })
+  async listVersions(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string
+  ): Promise<{
+    readonly organizationId: string;
+    readonly agentId: string;
+    readonly items: readonly AgentVersionResponseDTO[];
+  }> {
+    const items = await this.agentsService.listVersions(user.organizationId, id);
+    return {
+      organizationId: user.organizationId,
+      agentId: id,
+      items,
+    };
+  }
+
+  @Post(':id/rollback/:versionId')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('agents:write')
+  @ApiOperation({
+    summary:
+      'Revert agent configuration to a previous immutable version with fresh execution context & audit trail',
+  })
+  async rollbackVersion(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Param('versionId') versionId: string,
+    @Body(new ZodValidationPipe(RollbackAgentRequest)) body: RollbackAgentRequestDTO
+  ): Promise<RollbackAgentResponseDTO> {
+    return this.agentsService.rollbackAgent(user, id, versionId, body);
   }
 
   @Put(':id/tool-permissions')

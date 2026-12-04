@@ -222,4 +222,18 @@ export abstract class AgentsStore {
     organizationId: string,
     agentId: string
   ): Promise<readonly AgentVersionSnapshotRecord[]>;
+
+  abstract rollbackToVersionScoped(input: {
+    readonly organizationId: string;
+    readonly agentId: string;
+    readonly targetVersion: AgentVersionSnapshotRecord;
+    readonly nextVersion: number;
+    readonly actorUserId: string;
+  }): Promise<
+    | {
+        readonly agent: AgentRecord;
+        readonly createdVersion: AgentVersionSnapshotRecord;
+      }
+    | undefined
+  >;
 }

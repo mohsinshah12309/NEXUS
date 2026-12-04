@@ -86,6 +86,36 @@ describe('Phase 45 Readiness Scorecard UI unit tests', () => {
     expect(withRelease).toContain('10% for 60m');
     expect(withRelease).toContain('prompt updated; tools added (query-metrics)');
 
+    const withVersions = renderToStaticMarkup(
+      <ReadinessScorecardPanel
+        scorecard={{
+          agentId: 'agent-ver-ui',
+          agentName: 'Rollback Agent',
+          status: 'production_ready',
+          readinessScore: 95,
+          minimumScoreThreshold: 80,
+          highRiskBlocked: false,
+          categoryScores: { tests: 30, eval: 25, security: 20, ops: 20 },
+          checklist: [],
+          blockers: [],
+        }}
+        versions={[
+          {
+            id: 'ver-1',
+            versionNumber: 1,
+            status: 'staging',
+            modelName: 'llama3.1:8b',
+            prompt: 'Safe v1 prompt',
+            toolPermissions: ['read-logs'],
+            passRate: 0.96,
+            createdAt: '2026-12-04T22:00:00.000Z',
+          },
+        ]}
+      />
+    );
+    expect(withVersions).toContain('Immutable Versions &amp; Instant Rollback');
+    expect(withVersions).toContain('POST /agents/agent-ver-ui/rollback/ver-1');
+
     const empty = renderToStaticMarkup(<ReleasesPage />);
     expect(empty).toContain('Incident Investigation Agent (0/100)');
   });

@@ -418,6 +418,55 @@ class InMemoryAgentsStore extends AgentsStore {
       .filter((v) => v.organizationId === organizationId && v.agentId === agentId)
       .sort((a, b) => b.versionNumber - a.versionNumber);
   }
+
+  async rollbackToVersionScoped(input: {
+    readonly organizationId: string;
+    readonly agentId: string;
+    readonly targetVersion: AgentVersionSnapshotRecord;
+    readonly nextVersion: number;
+    readonly actorUserId: string;
+  }): Promise<
+    | {
+        readonly agent: AgentRecord;
+        readonly createdVersion: AgentVersionSnapshotRecord;
+      }
+    | undefined
+  > {
+    const existing = await this.findAgentByIdScoped(input.organizationId, input.agentId);
+    if (existing === undefined) {
+      return undefined;
+    }
+
+    const updated: AgentRecord = {
+      ...existing,
+      status: input.targetVersion.status,
+      version: input.nextVersion,
+      prompt: input.targetVersion.prompt,
+      modelConfig: input.targetVersion.modelConfig,
+      toolPermissions: [...input.targetVersion.toolPermissions],
+      budgetLimit: input.targetVersion.budgetLimit,
+      evaluationSummary: input.targetVersion.evaluationSummary,
+      updatedAt: new Date(),
+    };
+    this.agents.set(input.agentId, updated);
+
+    const createdVersion: AgentVersionSnapshotRecord = {
+      id: crypto.randomUUID(),
+      organizationId: updated.organizationId,
+      agentId: updated.id,
+      versionNumber: input.nextVersion,
+      status: updated.status,
+      prompt: updated.prompt,
+      modelConfig: updated.modelConfig,
+      toolPermissions: updated.toolPermissions,
+      budgetLimit: updated.budgetLimit,
+      evaluationSummary: updated.evaluationSummary,
+      createdBy: input.actorUserId,
+      createdAt: new Date(),
+    };
+    this.versions.push(createdVersion);
+    return { agent: updated, createdVersion };
+  }
 }
 
 class InMemoryAuditStore extends AuditStore {
@@ -984,5 +1033,86 @@ describe('Phase 13 Agent Identity, Credentials & Least-Privilege unit tests', ()
 
     const history = await agentsService.listReleases(orgA, agent.id);
     expect(history).toHaveLength(2);
+  });
+
+  it('Phase 47: lists immutable versions, compares prompt/config diffs, and executes instant rollback with fresh execution context & audit trail', async () => {
+    const { agentsService } = createFixture();
+    const devCreator = {
+      userId: developerUser,
+      organizationId: orgA,
+      email: 'dev@nexus.dev',
+      role: 'developer' as const,
+    };
+    const adminApprover = {
+      userId: adminUser,
+      organizationId: orgA,
+      email: 'admin@nexus.dev',
+      role: 'admin' as const,
+    };
+
+    const agent = await agentsService.createAgent(devCreator, {
+      name: 'Versioned Rollback Agent',
+      description: 'Tests immutable versioning & rollback',
+      prompt: 'Safe v1 triage prompt',
+      modelConfig: {
+        provider: 'ollama',
+        model: 'llama3.1:8b',
+        temperature: 0.1,
+        maxTokens: 1024,
+      },
+      toolPermissions: ['read-logs'],
+      budgetLimit: 25,
+    });
+
+    await agentsService.evaluateAgent(devCreator, agent.id, {
+      passRate: 0.94,
+      promptInjectionPassed: true,
+    });
+    const staged = await agentsService.promoteToStaging(devCreator, agent.id, {
+      comment: 'Stage v2',
+    });
+
+    // Simulate draft iteration back to draft -> updated prompt/tools -> v3 staging -> v4 production
+    await agentsService.promoteAgent(devCreator, agent.id, { targetStatus: 'draft' });
+    await agentsService.updateAgent(devCreator, agent.id, {
+      prompt: 'Experimental v3 triage prompt',
+      toolPermissions: ['read-logs', 'query-metrics'],
+      modelConfig: {
+        provider: 'openai',
+        model: 'gpt-4o',
+        temperature: 0.3,
+        maxTokens: 2048,
+      },
+    });
+    await agentsService.promoteToStaging(devCreator, agent.id, { comment: 'Stage v4' });
+    await agentsService.promoteToProduction(adminApprover, agent.id, {
+      comment: 'Prod v5',
+      canaryPercentage: 10,
+    });
+
+    const versions = await agentsService.listVersions(orgA, agent.id);
+    expect(versions.length).toBeGreaterThanOrEqual(4);
+
+    const diff = await agentsService.diffVersions({
+      organizationId: orgA,
+      agentId: agent.id,
+      from: String(staged.agent.version),
+      to: String(versions[0]?.versionNumber ?? 5),
+    });
+    expect(diff.diff.promptChanged).toBe(true);
+    expect(diff.diff.modelChanged).toBe(true);
+    expect(diff.diff.toolsAdded).toEqual(['query-metrics']);
+
+    const rolledBack = await agentsService.rollbackAgent(
+      adminApprover,
+      agent.id,
+      String(staged.agent.version),
+      { reason: 'Latency spike in gpt-4o canary deployment' }
+    );
+    expect(rolledBack.restoredFromVersionNumber).toBe(staged.agent.version);
+    expect(rolledBack.agent.prompt).toBe('Safe v1 triage prompt');
+    expect(rolledBack.agent.modelConfig.model).toBe('llama3.1:8b');
+    expect(rolledBack.release.isRollback).toBe(true);
+    expect(rolledBack.newExecutionContext.regeneratedIdempotencyKeys.length).toBe(3);
   });
 });

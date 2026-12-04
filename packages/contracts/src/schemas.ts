@@ -266,6 +266,57 @@ export const AgentResponse = z.object({
   updatedAt: z.string().datetime(),
 });
 
+// ── Phase 47 Agent Versioning & Rollback Schemas ──
+export const AgentVersionResponse = z.object({
+  id: UUIDSchema,
+  organizationId: UUIDSchema,
+  agentId: UUIDSchema,
+  versionNumber: z.number().int().positive(),
+  status: z.enum(AGENT_STATUSES),
+  prompt: z.string(),
+  modelConfig: ModelConfigSchema,
+  toolPermissions: z.array(z.string()),
+  budgetLimit: z.number().positive(),
+  evaluationSummary: z.record(z.string(), z.unknown()),
+  createdBy: UUIDSchema,
+  createdAt: z.string().datetime(),
+});
+
+export const RollbackAgentRequest = z.object({
+  reason: NonEmptyString.trim().min(3).max(500),
+});
+
+export const AgentExecutionContextSchema = z.object({
+  executionContextId: UUIDSchema,
+  idempotencyKeyPrefix: NonEmptyString,
+  agentVersionNumber: z.number().int().positive(),
+  regeneratedIdempotencyKeys: z.array(NonEmptyString),
+  createdAt: z.string().datetime(),
+});
+
+export const RollbackAgentResponse = z.object({
+  agent: AgentResponse,
+  restoredFromVersionNumber: z.number().int().positive(),
+  createdVersion: AgentVersionResponse,
+  release: AgentReleaseResponse,
+  newExecutionContext: AgentExecutionContextSchema,
+});
+
+export const DiffAgentVersionsQuery = z.object({
+  from: NonEmptyString,
+  to: NonEmptyString,
+});
+
+export const AgentVersionDiffResponse = z.object({
+  agentId: UUIDSchema,
+  fromVersionNumber: z.number().int().positive(),
+  toVersionNumber: z.number().int().positive(),
+  diff: AgentReleaseNotesSchema,
+  budgetLimitChanged: z.boolean(),
+  previousBudgetLimit: z.number().positive(),
+  nextBudgetLimit: z.number().positive(),
+});
+
 export const PaginatedAgentsResponse = z.object({
   organizationId: UUIDSchema,
   items: z.array(AgentResponse),
@@ -1836,6 +1887,11 @@ export type PromoteAgentRequestDTO = z.infer<typeof PromoteAgentRequest>;
 export type PromoteToStagingRequestDTO = z.infer<typeof PromoteToStagingRequest>;
 export type PromoteToProductionRequestDTO = z.infer<typeof PromoteToProductionRequest>;
 export type AgentReleaseResponseDTO = z.infer<typeof AgentReleaseResponse>;
+export type AgentVersionResponseDTO = z.infer<typeof AgentVersionResponse>;
+export type RollbackAgentRequestDTO = z.infer<typeof RollbackAgentRequest>;
+export type RollbackAgentResponseDTO = z.infer<typeof RollbackAgentResponse>;
+export type DiffAgentVersionsQueryDTO = z.infer<typeof DiffAgentVersionsQuery>;
+export type AgentVersionDiffResponseDTO = z.infer<typeof AgentVersionDiffResponse>;
 export type EvaluateAgentRequestDTO = z.infer<typeof EvaluateAgentRequest>;
 export type AgentDetailsResponseDTO = z.infer<typeof AgentDetailsResponse>;
 export type ToolExampleDTO = z.infer<typeof ToolExampleSchema>;

@@ -48,3 +48,14 @@ export interface UiAgentReleaseItem {
   readonly isRollback: boolean;
   readonly createdAt: string;
 }
+
+export interface UiAgentVersionItem {
+  readonly id: string;
+  readonly versionNumber: number;
+  readonly status: string;
+  readonly modelName: string;
+  readonly prompt: string;
+  readonly toolPermissions: readonly string[];
+  readonly passRate?: number | undefined;
+  readonly createdAt: string;
+}

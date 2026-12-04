@@ -707,4 +707,87 @@ export class PostgresAgentsStore extends TenantScopedPgRepository implements Age
       createdAt: row.createdAt,
     }));
   }
+
+  async rollbackToVersionScoped(input: {
+    readonly organizationId: string;
+    readonly agentId: string;
+    readonly targetVersion: AgentVersionSnapshotRecord;
+    readonly nextVersion: number;
+    readonly actorUserId: string;
+  }): Promise<
+    | {
+        readonly agent: AgentRecord;
+        readonly createdVersion: AgentVersionSnapshotRecord;
+      }
+    | undefined
+  > {
+    const db = this.databaseService.getDb();
+    const scopedOrgId = this.requireOrganizationId(input.organizationId);
+
+    return db.transaction(async (tx) => {
+      const [updated] = await tx
+        .update(agents)
+        .set({
+          status: input.targetVersion.status,
+          version: input.nextVersion,
+          prompt: input.targetVersion.prompt,
+          modelConfig: input.targetVersion.modelConfig,
+          toolPermissions: [...input.targetVersion.toolPermissions],
+          budgetLimit: String(input.targetVersion.budgetLimit),
+          evaluationSummary: input.targetVersion.evaluationSummary,
+          updatedAt: new Date(),
+        })
+        .where(
+          this.scopeWhere(
+            agents.organizationId,
+            scopedOrgId,
+            eq(agents.id, input.agentId),
+            isNull(agents.deletedAt)
+          )
+        )
+        .returning(AGENT_SELECT_COLUMNS);
+
+      if (updated === undefined) {
+        return undefined;
+      }
+
+      const [insertedVersion] = await tx
+        .insert(agentVersions)
+        .values({
+          organizationId: scopedOrgId,
+          agentId: updated.id,
+          versionNumber: input.nextVersion,
+          status: updated.status,
+          prompt: updated.prompt,
+          modelConfig: updated.modelConfig,
+          toolPermissions: [...updated.toolPermissions],
+          budgetLimit: String(updated.budgetLimit),
+          evaluationSummary: updated.evaluationSummary,
+          createdBy: input.actorUserId,
+        })
+        .returning();
+
+      if (insertedVersion === undefined) {
+        throw new Error('Failed to create immutable snapshot during agent rollback');
+      }
+
+      return {
+        agent: mapAgentRow(updated),
+        createdVersion: {
+          id: insertedVersion.id,
+          organizationId: insertedVersion.organizationId,
+          agentId: insertedVersion.agentId,
+          versionNumber: insertedVersion.versionNumber,
+          status: insertedVersion.status,
+          prompt: insertedVersion.prompt,
+          modelConfig: insertedVersion.modelConfig,
+          toolPermissions: insertedVersion.toolPermissions,
+          budgetLimit: Number(insertedVersion.budgetLimit),
+          evaluationSummary: insertedVersion.evaluationSummary,
+          createdBy: insertedVersion.createdBy,
+          createdAt: insertedVersion.createdAt,
+        },
+      };
+    });
+  }
 }

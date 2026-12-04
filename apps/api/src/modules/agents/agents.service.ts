@@ -25,6 +25,8 @@ import {
   type AgentResponseDTO,
   type AgentToolCheckResponseDTO,
   type AgentToolPermissionResponseDTO,
+  type AgentVersionDiffResponseDTO,
+  type AgentVersionResponseDTO,
   type CreateAgentCredentialRequestDTO,
   type CreateAgentRequestDTO,
   type EvaluateAgentRequestDTO,
@@ -33,6 +35,8 @@ import {
   type PromoteAgentRequestDTO,
   type PromoteToProductionRequestDTO,
   type PromoteToStagingRequestDTO,
+  type RollbackAgentRequestDTO,
+  type RollbackAgentResponseDTO,
   type UpdateAgentRequestDTO,
   UUIDSchema,
 } from '@nexus/contracts';
@@ -64,6 +68,7 @@ import {
   type AgentRecord,
   type AgentReleaseRecord,
   type AgentToolPermissionRecord,
+  type AgentVersionSnapshotRecord,
   AgentsStore,
 } from './agents.store';
 
@@ -567,6 +572,219 @@ export class AgentsService {
       isRollback: row.isRollback,
       createdAt: row.createdAt.toISOString(),
     }));
+  }
+
+  private toAgentVersionResponse(v: AgentVersionSnapshotRecord): AgentVersionResponseDTO {
+    return {
+      id: v.id,
+      organizationId: v.organizationId,
+      agentId: v.agentId,
+      versionNumber: v.versionNumber,
+      status: v.status,
+      prompt: v.prompt,
+      modelConfig: v.modelConfig,
+      toolPermissions: [...v.toolPermissions],
+      budgetLimit: v.budgetLimit,
+      evaluationSummary: { ...v.evaluationSummary },
+      createdBy: v.createdBy,
+      createdAt: v.createdAt.toISOString(),
+    };
+  }
+
+  private resolveVersionMatch(
+    versions: readonly AgentVersionSnapshotRecord[],
+    idOrNumber: string
+  ): AgentVersionSnapshotRecord | undefined {
+    const trimmed = idOrNumber.trim();
+    const byId = versions.find((v) => v.id === trimmed);
+    if (byId !== undefined) return byId;
+    if (/^\d+$/.test(trimmed)) {
+      const num = Number.parseInt(trimmed, 10);
+      return versions.find((v) => v.versionNumber === num);
+    }
+    return undefined;
+  }
+
+  async listVersions(
+    organizationId: string,
+    agentId: string
+  ): Promise<readonly AgentVersionResponseDTO[]> {
+    const validId = validateUuidOrThrow(agentId, 'Agent identifier');
+    const existing = await this.agentsStore.findAgentByIdScoped(organizationId, validId);
+    if (existing === undefined) {
+      throw new NotFoundException(`Agent "${validId}" not found in active organization`);
+    }
+    const versions = await this.agentsStore.listAgentVersionsScoped(organizationId, validId);
+    return versions.map((v) => this.toAgentVersionResponse(v));
+  }
+
+  async diffVersions(params: {
+    readonly organizationId: string;
+    readonly agentId: string;
+    readonly from: string;
+    readonly to: string;
+  }): Promise<AgentVersionDiffResponseDTO> {
+    const validId = validateUuidOrThrow(params.agentId, 'Agent identifier');
+    const existing = await this.agentsStore.findAgentByIdScoped(params.organizationId, validId);
+    if (existing === undefined) {
+      throw new NotFoundException(`Agent "${validId}" not found in active organization`);
+    }
+    const versions = await this.agentsStore.listAgentVersionsScoped(params.organizationId, validId);
+    const fromVer = this.resolveVersionMatch(versions, params.from);
+    const toVer = this.resolveVersionMatch(versions, params.to);
+    if (fromVer === undefined || toVer === undefined) {
+      throw new NotFoundException(
+        `Version "${fromVer === undefined ? params.from : params.to}" not found for agent "${validId}"`
+      );
+    }
+
+    const diff = computeAgentReleaseNotes({
+      previous: {
+        prompt: fromVer.prompt,
+        modelConfig: fromVer.modelConfig,
+        toolPermissions: fromVer.toolPermissions,
+      },
+      current: {
+        prompt: toVer.prompt,
+        modelConfig: toVer.modelConfig,
+        toolPermissions: toVer.toolPermissions,
+      },
+    });
+
+    return {
+      agentId: validId,
+      fromVersionNumber: fromVer.versionNumber,
+      toVersionNumber: toVer.versionNumber,
+      diff: {
+        ...diff,
+        toolsAdded: [...diff.toolsAdded],
+        toolsRemoved: [...diff.toolsRemoved],
+      },
+      budgetLimitChanged: fromVer.budgetLimit !== toVer.budgetLimit,
+      previousBudgetLimit: fromVer.budgetLimit,
+      nextBudgetLimit: toVer.budgetLimit,
+    };
+  }
+
+  async rollbackAgent(
+    actor: AuthenticatedUser,
+    agentId: string,
+    versionIdOrNumber: string,
+    dto: RollbackAgentRequestDTO
+  ): Promise<RollbackAgentResponseDTO> {
+    const validId = validateUuidOrThrow(agentId, 'Agent identifier');
+    const existing = await this.agentsStore.findAgentByIdScoped(actor.organizationId, validId);
+    if (existing === undefined) {
+      throw new NotFoundException(`Agent "${validId}" not found in active organization`);
+    }
+
+    const versions = await this.agentsStore.listAgentVersionsScoped(actor.organizationId, validId);
+    const targetVersion = this.resolveVersionMatch(versions, versionIdOrNumber);
+    if (targetVersion === undefined) {
+      throw new NotFoundException(
+        `Target version "${versionIdOrNumber}" not found for agent "${validId}"`
+      );
+    }
+
+    const nextVersionNumber = existing.version + 1;
+    const rolledBack = await this.agentsStore.rollbackToVersionScoped({
+      organizationId: actor.organizationId,
+      agentId: validId,
+      targetVersion,
+      nextVersion: nextVersionNumber,
+      actorUserId: actor.userId,
+    });
+    if (rolledBack === undefined) {
+      throw new NotFoundException(`Agent "${validId}" not found in active organization`);
+    }
+
+    const releaseNotes = computeAgentReleaseNotes({
+      previous: {
+        prompt: existing.prompt,
+        modelConfig: existing.modelConfig,
+        toolPermissions: existing.toolPermissions,
+      },
+      current: {
+        prompt: rolledBack.agent.prompt,
+        modelConfig: rolledBack.agent.modelConfig,
+        toolPermissions: rolledBack.agent.toolPermissions,
+      },
+      customSummary: `Rollback from v${existing.version} to configuration of v${targetVersion.versionNumber}: ${dto.reason}`,
+    });
+
+    const release = await this.agentsStore.createReleaseScoped({
+      organizationId: actor.organizationId,
+      agentId: validId,
+      fromStatus: existing.status,
+      toStatus: rolledBack.agent.status,
+      versionNumber: rolledBack.createdVersion.versionNumber,
+      previousVersionNumber: existing.version,
+      canaryPercentage: 0,
+      canaryDurationMinutes: 60,
+      releaseNotes,
+      reason: dto.reason,
+      promotedBy: actor.userId,
+      approvedBy: actor.userId,
+      isRollback: true,
+    });
+
+    const executionContextId = crypto.randomUUID();
+    const idempotencyKeyPrefix = `rollback-${validId.slice(0, 8)}-v${rolledBack.createdVersion.versionNumber}-${executionContextId.slice(0, 8)}`;
+    const regeneratedIdempotencyKeys = ['triage', 'investigate', 'remediate'].map(
+      (step) => `${idempotencyKeyPrefix}:${step}:${crypto.randomUUID().slice(0, 8)}`
+    );
+
+    await this.auditService?.recordSecurityEvent({
+      organizationId: actor.organizationId,
+      actorUserId: actor.userId,
+      actorEmail: actor.email,
+      action: 'AGENT_VERSION_ROLLED_BACK',
+      resource: `agents/${validId}/versions/${targetVersion.versionNumber}`,
+      requiredPermission: 'agents:write',
+      outcome: 'allowed',
+      reason: `Rolled back agent to v${targetVersion.versionNumber} snapshot (new immutable v${rolledBack.createdVersion.versionNumber}): ${dto.reason}`,
+      ipAddress: null,
+    });
+
+    this.observability.createSpan('agent.rollback', {
+      agentId: asAgentId(validId),
+      organizationId: asOrganizationId(actor.organizationId),
+      actorType: 'user',
+    });
+
+    return {
+      agent: toAgentResponse(rolledBack.agent),
+      restoredFromVersionNumber: targetVersion.versionNumber,
+      createdVersion: this.toAgentVersionResponse(rolledBack.createdVersion),
+      release: {
+        id: release.id,
+        organizationId: release.organizationId,
+        agentId: release.agentId,
+        fromStatus: release.fromStatus,
+        toStatus: release.toStatus,
+        versionNumber: release.versionNumber,
+        previousVersionNumber: release.previousVersionNumber,
+        canaryPercentage: release.canaryPercentage,
+        canaryDurationMinutes: release.canaryDurationMinutes,
+        releaseNotes: {
+          ...release.releaseNotes,
+          toolsAdded: [...release.releaseNotes.toolsAdded],
+          toolsRemoved: [...release.releaseNotes.toolsRemoved],
+        },
+        reason: release.reason,
+        promotedBy: release.promotedBy,
+        approvedBy: release.approvedBy,
+        isRollback: release.isRollback,
+        createdAt: release.createdAt.toISOString(),
+      },
+      newExecutionContext: {
+        executionContextId,
+        idempotencyKeyPrefix,
+        agentVersionNumber: rolledBack.createdVersion.versionNumber,
+        regeneratedIdempotencyKeys,
+        createdAt: new Date().toISOString(),
+      },
+    };
   }
 
   async getReadinessScorecard(

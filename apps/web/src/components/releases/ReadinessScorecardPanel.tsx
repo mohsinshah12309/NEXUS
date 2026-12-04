@@ -3,18 +3,22 @@
  * Phase 45: Weighted Score (Tests 30%, Eval 25%, Security 20%, Ops 25%) & Checklist Explanations
  */
 
-import type { UiAgentReleaseItem, UiReadinessScorecard } from './release-types';
+import type { UiAgentReleaseItem, UiAgentVersionItem, UiReadinessScorecard } from './release-types';
 
 export interface ReadinessScorecardPanelProps {
   readonly scorecard: UiReadinessScorecard;
   readonly releases?: readonly UiAgentReleaseItem[] | undefined;
+  readonly versions?: readonly UiAgentVersionItem[] | undefined;
   readonly onPromote?: ((agentId: string) => void) | undefined;
+  readonly onRollback?: ((versionId: string) => void) | undefined;
 }
 
 export function ReadinessScorecardPanel({
   scorecard,
   releases = [],
+  versions = [],
   onPromote,
+  onRollback,
 }: ReadinessScorecardPanelProps): JSX.Element {
   const ready =
     !scorecard.highRiskBlocked &&
@@ -136,6 +140,63 @@ export function ReadinessScorecardPanel({
                     <td>{rel.summary}</td>
                     <td>{rel.reason}</td>
                     <td>{rel.promotedBy}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
+
+      {versions.length > 0 ? (
+        <section aria-label="Immutable Agent Versions and Rollback">
+          <h2>Immutable Versions &amp; Instant Rollback</h2>
+          <div
+            tabIndex={0}
+            role="region"
+            aria-labelledby="agent-versions-caption"
+            style={{ overflow: 'auto', maxInlineSize: '100%' }}
+          >
+            <table>
+              <caption id="agent-versions-caption">
+                Immutable agent version snapshots, model/tool configuration &amp; rollback actions
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Version</th>
+                  <th scope="col">Environment</th>
+                  <th scope="col">Model</th>
+                  <th scope="col">Tools</th>
+                  <th scope="col">Eval Pass Rate</th>
+                  <th scope="col">Rollback</th>
+                </tr>
+              </thead>
+              <tbody>
+                {versions.map((ver) => (
+                  <tr key={ver.id}>
+                    <th scope="row">v{ver.versionNumber}</th>
+                    <td>{ver.status}</td>
+                    <td>{ver.modelName}</td>
+                    <td>{ver.toolPermissions.join(', ') || 'none'}</td>
+                    <td>
+                      {ver.passRate !== undefined ? `${(ver.passRate * 100).toFixed(1)}%` : 'N/A'}
+                    </td>
+                    <td>
+                      {onRollback !== undefined ? (
+                        <button
+                          type="button"
+                          onClick={(): void => {
+                            onRollback(ver.id);
+                          }}
+                        >
+                          Rollback to v{ver.versionNumber}
+                        </button>
+                      ) : (
+                        <span>
+                          POST /agents/{scorecard.agentId}/rollback/{ver.id}
+                        </span>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
