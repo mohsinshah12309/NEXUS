@@ -9,6 +9,7 @@ export * from './utils';
 export * from './triage-agent';
 export * from './investigation-agent';
 export * from './root-cause-analyzer';
+export * from './remediation-planner';
 
 export interface AgentRuntimeContext {
   readonly agentId: AgentId;

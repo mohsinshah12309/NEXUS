@@ -6,6 +6,8 @@
 import type {
   InvestigationAgent,
   InvestigationResult,
+  RemediationPlan,
+  RemediationPlanner,
   RootCauseAnalysisResult,
   RootCauseAnalyzer,
   TriageAgent,
@@ -38,6 +40,8 @@ export interface IncidentWorkflowInput {
   readonly toolPermissions?: readonly string[] | undefined;
   readonly triageResult?: TriageAgentResult | undefined;
   readonly investigationResult?: InvestigationResult | undefined;
+  readonly incidentStatus?: string | undefined;
+  readonly incidentUpdatedAt?: string | undefined;
 }
 
 export interface ActivityStageResult {
@@ -50,6 +54,7 @@ export interface ActivityStageResult {
   readonly triageResult?: TriageAgentResult | undefined;
   readonly investigationResult?: InvestigationResult | undefined;
   readonly rcaResult?: RootCauseAnalysisResult | undefined;
+  readonly remediationPlan?: RemediationPlan | undefined;
 }
 
 export interface LLMCompletionActivityInput {
@@ -79,6 +84,7 @@ export interface IncidentActivitiesDependencies {
   readonly triageAgent?: TriageAgent | undefined;
   readonly investigationAgent?: InvestigationAgent | undefined;
   readonly rootCauseAnalyzer?: RootCauseAnalyzer | undefined;
+  readonly remediationPlanner?: RemediationPlanner | undefined;
   readonly heartbeatIntervalMs?: number | undefined;
   readonly heartbeatFn?: ((detail: unknown) => void) | undefined;
 }
@@ -111,6 +117,7 @@ export function createIncidentActivities(
       readonly triageResult?: TriageAgentResult | undefined;
       readonly investigationResult?: InvestigationResult | undefined;
       readonly rcaResult?: RootCauseAnalysisResult | undefined;
+      readonly remediationPlan?: RemediationPlan | undefined;
     }>
   ): Promise<ActivityStageResult> {
     const idempotencyKey = `${input.executionId}:${stage}`;
@@ -142,6 +149,9 @@ export function createIncidentActivities(
               ? { investigationResult: stageOutcome.investigationResult }
               : {}),
             ...(stageOutcome.rcaResult !== undefined ? { rcaResult: stageOutcome.rcaResult } : {}),
+            ...(stageOutcome.remediationPlan !== undefined
+              ? { remediationPlan: stageOutcome.remediationPlan }
+              : {}),
           },
         };
       },
@@ -255,11 +265,28 @@ export function createIncidentActivities(
             investigation,
           });
 
+          let remediationPlan: RemediationPlan | undefined;
+          let summary = rcaResult.humanReadableSummary;
+          if (deps.remediationPlanner !== undefined) {
+            remediationPlan = await deps.remediationPlanner.createPlan({
+              executionId: input.executionId,
+              incidentId: input.incidentId,
+              organizationId: input.organizationId,
+              agentId: input.agentId ?? 'remediation-planner',
+              title: input.title,
+              incidentStatus: input.incidentStatus ?? 'investigating',
+              incidentUpdatedAt: input.incidentUpdatedAt ?? rcaResult.completedAt,
+              rca: rcaResult,
+            });
+            summary = `${rcaResult.humanReadableSummary} | Planned ${remediationPlan.steps.length} step(s) (risk=${remediationPlan.riskLevel})`;
+          }
+
           return {
-            summary: rcaResult.humanReadableSummary,
-            completedAt: rcaResult.completedAt,
+            summary,
+            completedAt: remediationPlan?.createdAt ?? rcaResult.completedAt,
             tokenUsage: rcaResult.tokenUsage,
             rcaResult,
+            ...(remediationPlan !== undefined ? { remediationPlan } : {}),
           };
         }
 

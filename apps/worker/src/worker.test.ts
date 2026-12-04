@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   InMemoryRcaBenchmarkStore,
   InvestigationAgent,
+  RemediationPlanner,
   RootCauseAnalyzer,
   TriageAgent,
 } from '@nexus/agent-runtime';
@@ -413,5 +414,109 @@ describe('Phase 18 Temporal Worker Initialization unit tests', () => {
 
     const stored = await benchmarkStore.findByExecutionId('org-worker-1', 'exec-rca-pipeline-1');
     expect(stored?.hypotheses).toHaveLength(1);
+  });
+
+  it('Phase 24: generates a RemediationPlan via RemediationPlanner in planRemediationActivity', async () => {
+    const planProvider: LLMProvider = {
+      name: 'mock',
+      complete: async () => ({
+        content: JSON.stringify({
+          steps: [
+            {
+              stepId: 's1',
+              order: 1,
+              toolName: 'restart-service',
+              toolInput: {
+                service: 'orders-api',
+                environment: 'staging',
+                reason: 'Clear stuck connection pool handles',
+              },
+              description: 'Restart orders-api staging pods',
+              estimatedDurationSeconds: 45,
+              rollbackAction: {
+                toolName: 'scale-resource',
+                toolInput: { service: 'orders-api', replicas: 4, reason: 'Compensate capacity' },
+                description: 'Restore capacity',
+              },
+            },
+          ],
+          rollbackSummary: 'Scale orders-api back up if restart degrades latency.',
+        }),
+        provider: 'mock',
+        model: 'mock',
+        usage: { inputTokens: 60, outputTokens: 40, totalTokens: 100 },
+        durationMs: 4,
+      }),
+    };
+    const rcaProvider: LLMProvider = {
+      name: 'mock',
+      complete: async () => ({
+        content: JSON.stringify({
+          hypotheses: [
+            {
+              cause: 'Stuck consumer pool',
+              evidence: {
+                logSnippets: ['read-logs: pool wait timeout'],
+                deploymentTimestamps: [],
+                runbookReferences: [],
+              },
+              confidence: 0.85,
+              confidenceExplanation: 'Log matches timeout pattern.',
+              suggestedRemediation: 'Restart orders-api',
+            },
+          ],
+          humanReadableSummary: 'Restart orders-api to recover pool.',
+        }),
+        provider: 'mock',
+        model: 'mock',
+        usage: { inputTokens: 50, outputTokens: 30, totalTokens: 80 },
+        durationMs: 3,
+      }),
+    };
+    const invProvider: LLMProvider = {
+      name: 'mock',
+      complete: async () => ({
+        content: JSON.stringify({
+          action: 'conclude',
+          possibleCauses: [
+            {
+              cause: 'Stuck consumer pool',
+              evidence: ['read-logs: pool wait timeout'],
+              confidence: 0.85,
+            },
+          ],
+          summary: 'Pool stuck',
+        }),
+        provider: 'mock',
+        model: 'mock',
+        usage: { inputTokens: 40, outputTokens: 20, totalTokens: 60 },
+        durationMs: 2,
+      }),
+    };
+
+    const historyStore = new InMemoryExecutionHistoryStore();
+    const activities = createIncidentActivities({
+      historyStore,
+      investigationAgent: new InvestigationAgent({ llmProvider: invProvider }),
+      rootCauseAnalyzer: new RootCauseAnalyzer({ llmProvider: rcaProvider }),
+      remediationPlanner: new RemediationPlanner({ llmProvider: planProvider }),
+    });
+
+    const input = {
+      executionId: 'exec-plan-worker-1',
+      incidentId: 'inc-plan-worker-1',
+      organizationId: 'org-worker-1',
+      title: 'Orders pool hang',
+      description: 'Consumer workers hung',
+      severity: 'high' as const,
+      affectedServices: ['orders-api'],
+    };
+
+    await activities.investigateActivity(input);
+    const out = await activities.planRemediationActivity(input);
+
+    expect(out.remediationPlan?.riskLevel).toBe('high');
+    expect(out.remediationPlan?.requiresHumanApproval).toBe(true);
+    expect(out.remediationPlan?.rollbackPlan.orderedRollbackSteps).toHaveLength(1);
   });
 });

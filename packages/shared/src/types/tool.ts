@@ -22,6 +22,7 @@ export const BUILTIN_TOOL_IDS = {
   'restart-service': '00000000-0000-4000-8000-000000000004',
   'rollback-deployment': '00000000-0000-4000-8000-000000000005',
   'send-notification': '00000000-0000-4000-8000-000000000006',
+  'scale-resource': '00000000-0000-4000-8000-000000000007',
 } as const;
 
 export const BUILTIN_TOOL_NAMES: readonly (keyof typeof BUILTIN_TOOL_IDS)[] = [
@@ -31,6 +32,7 @@ export const BUILTIN_TOOL_NAMES: readonly (keyof typeof BUILTIN_TOOL_IDS)[] = [
   'restart-service',
   'rollback-deployment',
   'send-notification',
+  'scale-resource',
 ];
 
 export interface Tool {

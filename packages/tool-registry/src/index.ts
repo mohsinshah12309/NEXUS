@@ -590,6 +590,53 @@ export const BUILTIN_TOOLS: readonly Tool[] = [
       },
     ],
   },
+  {
+    id: asToolId(BUILTIN_TOOL_IDS['scale-resource']),
+    name: 'scale-resource',
+    description: 'Scale replica count for a target compute service.',
+    category: 'compute',
+    provider: 'internal',
+    riskLevel: 'medium',
+    isIrreversible: false,
+    requiresDoubleApproval: false,
+    inputSchema: {
+      type: 'object',
+      required: ['service', 'replicas', 'reason'],
+      additionalProperties: false,
+      properties: {
+        service: { type: 'string', minLength: 1 },
+        replicas: { type: 'integer', minimum: 1, maximum: 100 },
+        reason: { type: 'string', minLength: 5 },
+      },
+    },
+    outputSchema: {
+      type: 'object',
+      required: ['service', 'replicas', 'previousReplicas', 'status'],
+      additionalProperties: false,
+      properties: {
+        service: { type: 'string' },
+        replicas: { type: 'integer' },
+        previousReplicas: { type: 'integer' },
+        status: { type: 'string' },
+      },
+    },
+    examples: [
+      {
+        description: 'Scale checkout-service from 3 to 6 replicas during traffic surge',
+        input: {
+          service: 'checkout-service',
+          replicas: 6,
+          reason: 'Mitigate CPU saturation on checkout pods',
+        },
+        output: {
+          service: 'checkout-service',
+          replicas: 6,
+          previousReplicas: 3,
+          status: 'dry_run_scaled',
+        },
+      },
+    ],
+  },
 ];
 
 function createBuiltinRegisteredTool(definition: Tool): RegisteredTool {
@@ -677,6 +724,17 @@ function createBuiltinRegisteredTool(definition: Tool): RegisteredTool {
             channel,
             delivered: true,
             dryRun: true,
+          };
+          break;
+        }
+        case 'scale-resource': {
+          const service = typeof inputObj['service'] === 'string' ? inputObj['service'] : 'service';
+          const replicas = typeof inputObj['replicas'] === 'number' ? inputObj['replicas'] : 2;
+          output = {
+            service,
+            replicas,
+            previousReplicas: Math.max(1, replicas - 1),
+            status: 'dry_run_scaled',
           };
           break;
         }
