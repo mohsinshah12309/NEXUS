@@ -3,7 +3,12 @@
  * Phase 18 & Phase 19: Temporal Activity Registration
  */
 
-import type { TriageAgent, TriageAgentResult } from '@nexus/agent-runtime';
+import type {
+  InvestigationAgent,
+  InvestigationResult,
+  TriageAgent,
+  TriageAgentResult,
+} from '@nexus/agent-runtime';
 import {
   type LLMProvider,
   type TokenUsage,
@@ -39,6 +44,7 @@ export interface ActivityStageResult {
   readonly reusedCachedResult: boolean;
   readonly completedAt: string;
   readonly triageResult?: TriageAgentResult | undefined;
+  readonly investigationResult?: InvestigationResult | undefined;
 }
 
 export interface LLMCompletionActivityInput {
@@ -66,6 +72,7 @@ export interface IncidentActivitiesDependencies {
   readonly historyStore?: ExecutionHistoryStore | undefined;
   readonly llmProvider?: LLMProvider | undefined;
   readonly triageAgent?: TriageAgent | undefined;
+  readonly investigationAgent?: InvestigationAgent | undefined;
   readonly heartbeatIntervalMs?: number | undefined;
   readonly heartbeatFn?: ((detail: unknown) => void) | undefined;
 }
@@ -179,13 +186,68 @@ export function createIncidentActivities(
       );
     },
 
-    investigateActivity: (input) =>
-      runStageActivity(
+    investigateActivity: async (input: IncidentWorkflowInput): Promise<ActivityStageResult> => {
+      if (deps.investigationAgent !== undefined) {
+        const investigationAgent = deps.investigationAgent;
+        const idempotencyKey = `${input.executionId}:investigate`;
+        const outcome = await executeIdempotentActivity<
+          Omit<ActivityStageResult, 'reusedCachedResult'>
+        >({
+          executionId: input.executionId,
+          organizationId: input.organizationId,
+          stepName: 'investigate',
+          idempotencyKey,
+          historyStore,
+          heartbeatIntervalMs: deps.heartbeatIntervalMs,
+          heartbeatFn: deps.heartbeatFn,
+          execute: async (emitHeartbeat) => {
+            emitHeartbeat({ stage: 'investigate', incidentId: input.incidentId });
+            const investigationResult = await investigationAgent.investigate({
+              executionId: input.executionId,
+              incidentId: input.incidentId,
+              organizationId: input.organizationId,
+              agentId: input.agentId ?? 'investigation-agent',
+              toolPermissions: input.toolPermissions ?? [
+                'read-logs',
+                'read-deployments',
+                'read-runbooks',
+              ],
+              title: input.title,
+              description: input.description,
+              severity: input.severity,
+              affectedServices: input.affectedServices,
+            });
+            return {
+              tokenUsage: {
+                inputTokens: investigationResult.totalTokens,
+                outputTokens: 0,
+                totalTokens: investigationResult.totalTokens,
+              },
+              result: {
+                stage: 'investigate',
+                status: 'completed',
+                summary: `Investigated incident "${input.title}" using ${investigationResult.distinctToolsUsed.length} tool(s) across ${investigationResult.iterations} iteration(s)`,
+                idempotencyKey,
+                completedAt: investigationResult.completedAt,
+                investigationResult,
+              },
+            };
+          },
+        });
+
+        return {
+          ...outcome.result,
+          reusedCachedResult: outcome.reusedCachedResult,
+        };
+      }
+
+      return runStageActivity(
         'investigate',
         input,
         () =>
           `Collected diagnostic signals for services: ${input.affectedServices.join(', ') || 'unspecified'}`
-      ),
+      );
+    },
 
     planRemediationActivity: (input) =>
       runStageActivity(

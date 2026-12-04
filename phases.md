@@ -1087,8 +1087,8 @@ NEXUS/
 | 18    | Temporal Worker Init           | In Progress | fce0b09    | 2026-12-04 |
 | 19    | Temporal Activity Registration | In Progress | 6ccdd38    | 2026-12-04 |
 | 20    | Incident Intake API            | In Progress | 6de9f52    | 2026-12-04 |
-| 21    | Triage Agent                   | Completed   | -          | 2026-12-04 |
-| 22    | Investigation Agent            | Planned     | -          | -          |
+| 21    | Triage Agent                   | Completed   | f2e207e    | 2026-12-04 |
+| 22    | Investigation Agent            | Completed   | -          | 2026-12-04 |
 | 23    | Root Cause Analysis            | Planned     | -          | -          |
 | 24    | Remediation Planner            | Planned     | -          | -          |
 | 25    | Human Approval Workflow        | Planned     | -          | -          |

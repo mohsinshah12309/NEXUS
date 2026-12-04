@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { TriageAgent } from '@nexus/agent-runtime';
+import { InvestigationAgent, TriageAgent } from '@nexus/agent-runtime';
 import { type LLMProvider, MockLLMProvider } from '@nexus/ai-core';
 
 import {
@@ -273,5 +273,63 @@ describe('Phase 18 Temporal Worker Initialization unit tests', () => {
     expect(out.triageResult?.escalateToHumanTriage).toBe(true);
     expect(out.triageResult?.routingDecision).toBe('human_triage');
     expect(out.reusedCachedResult).toBe(false);
+  });
+
+  it('Phase 22: delegates investigateActivity cleanly to InvestigationAgent when configured', async () => {
+    let turn = 0;
+    const invProvider: LLMProvider = {
+      name: 'mock',
+      complete: async () => {
+        turn += 1;
+        if (turn === 1) {
+          return {
+            content: JSON.stringify({
+              action: 'call_tool',
+              toolName: 'read-logs',
+              toolInput: { service: 'orders-api' },
+              rationale: 'Inspect logs',
+            }),
+            provider: 'mock',
+            model: 'mock',
+            usage: { inputTokens: 60, outputTokens: 20, totalTokens: 80 },
+            durationMs: 5,
+          };
+        }
+        return {
+          content: JSON.stringify({
+            action: 'conclude',
+            possibleCauses: [
+              {
+                cause: 'Database timeout after deployment',
+                evidence: ['read-logs shows pool exhaustion'],
+                confidence: 0.85,
+              },
+            ],
+            summary: 'Identified DB pool timeout cause.',
+          }),
+          provider: 'mock',
+          model: 'mock',
+          usage: { inputTokens: 70, outputTokens: 30, totalTokens: 100 },
+          durationMs: 5,
+        };
+      },
+    };
+
+    const investigationAgent = new InvestigationAgent({ llmProvider: invProvider });
+    const historyStore = new InMemoryExecutionHistoryStore();
+    const activities = createIncidentActivities({ historyStore, investigationAgent });
+
+    const out = await activities.investigateActivity({
+      executionId: 'exec-inv-worker-1',
+      incidentId: 'inc-inv-worker-1',
+      organizationId: 'org-worker-1',
+      title: 'Orders timeout',
+      description: '504s in checkout flow',
+      severity: 'high',
+      affectedServices: ['orders-api'],
+    });
+
+    expect(out.investigationResult?.possibleCauses).toHaveLength(1);
+    expect(out.investigationResult?.distinctToolsUsed).toContain('read-logs');
   });
 });
