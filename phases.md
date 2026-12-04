@@ -1113,7 +1113,7 @@ NEXUS/
 | 44    | Online Evaluation              | Completed                                                      | a2b497a    | 2026-12-04 |
 | 45    | Production Readiness Scorecard | Completed                                                      | ab9a5dc    | 2026-12-04 |
 | 46    | Release Management             | Completed                                                      | db54e75    | 2026-12-04 |
-| 47    | Agent Versioning & Rollback    | Completed                                                      | -          | 2026-12-04 |
+| 47    | Agent Versioning & Rollback    | Completed                                                      | ac701c9    | 2026-12-04 |
 | 48    | Canary Deployment              | Planned                                                        | -          | -          |
 | 49    | Frontend Next.js Init          | Planned                                                        | -          | -          |
 | 50    | Operations Dashboard UI        | Planned                                                        | -          | -          |
