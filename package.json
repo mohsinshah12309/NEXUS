@@ -17,6 +17,7 @@
     "dev:infrastructure:llm": "docker compose --profile llm up -d --wait",
     "dev:infrastructure:down": "docker compose down",
     "dev:infrastructure:logs": "docker compose logs -f",
+    "n8n:start": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-n8n.ps1",
     "build": "tsc -b tsconfig.build.json",
     "lint": "eslint packages --ext .ts,.tsx && eslint apps/api --ext .ts,.tsx && eslint apps/worker apps/web apps/mcp-server --ext .ts,.tsx && eslint tests --ext .ts,.tsx",
     "lint:fix": "eslint . --ext .ts,.tsx --fix",

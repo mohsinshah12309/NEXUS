@@ -103,7 +103,9 @@ NEXUS/
 │   ├── tool-registry/    # Tool definitions
 │   ├── policy-engine/    # Permissions & approval gates
 │   ├── observability/    # OpenTelemetry tracing
-│   └── evaluations/      # Evaluation framework
+│   ├── evaluations/      # Evaluation framework
+│   ├── sdk/              # Typed @nexus/sdk client package
+│   └── cli/              # nexus operations CLI
 ├── infrastructure/
 │   ├── docker/           # Docker Compose
 │   └── github-actions/   # CI/CD
@@ -111,6 +113,7 @@ NEXUS/
 │   ├── architecture/
 │   ├── adr/              # Architecture Decision Records
 │   ├── threat-model/
+│   ├── n8n/workflows/    # Importable n8n automation workflows
 │   └── operations/
 ├── scripts/
 ├── tests/
@@ -181,6 +184,7 @@ npm run dev
 # Or run individually:
 npm run dev:api        # or: cd apps/api && npm run start:dev
 npm run dev:web
+npm run n8n:start      # Launch local n8n (D:\n8n-global) for docs/n8n/workflows
 # API Health: http://localhost:3000/health | Swagger UI: http://localhost:3000/docs | API: /api/v1/{auth,organizations,users,agents,executions}
 ```
 

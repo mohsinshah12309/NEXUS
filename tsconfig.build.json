@@ -10,6 +10,7 @@
     { "path": "packages/observability" },
     { "path": "packages/evaluations" },
     { "path": "packages/sdk" },
+    { "path": "packages/cli" },
     { "path": "apps/api" },
     { "path": "apps/web" },
     { "path": "apps/worker" },

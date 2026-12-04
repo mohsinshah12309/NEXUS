@@ -13,9 +13,16 @@
       "@nexus/policy-engine": ["./packages/policy-engine/src/index.ts"],
       "@nexus/observability": ["./packages/observability/src/index.ts"],
       "@nexus/evaluations": ["./packages/evaluations/src/index.ts"],
-      "@nexus/sdk": ["./packages/sdk/src/index.ts"]
+      "@nexus/sdk": ["./packages/sdk/src/index.ts"],
+      "@nexus/cli": ["./packages/cli/src/index.ts"]
     }
   },
-  "include": ["packages/**/*.test.ts", "apps/**/*.test.ts", "tests/**/*.ts", "scripts/**/*.ts"],
+  "include": [
+    "packages/**/*.test.ts",
+    "apps/**/*.test.ts",
+    "tests/**/*.ts",
+    "scripts/**/*.ts",
+    "docs/sdk/examples/**/*.ts"
+  ],
   "exclude": ["node_modules", "dist", "build", ".next", "coverage"]
 }

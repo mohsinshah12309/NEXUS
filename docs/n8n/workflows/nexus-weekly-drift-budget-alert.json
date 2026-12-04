@@ -1,0 +1,55 @@
+{
+  "name": "NEXUS - Drift & Budget Compliance Monitor",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "hours", "hoursInterval": 1 }]
+        }
+      },
+      "id": "node-schedule-monitor",
+      "name": "Hourly Drift & Budget Check",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 240]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{$env.NEXUS_API_BASE_URL || 'http://localhost:3001/api/v1'}}/costs/budgets",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$env.NEXUS_API_TOKEN}}"
+            }
+          ]
+        }
+      },
+      "id": "node-fetch-budgets",
+      "name": "Check Organization Budgets",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [480, 240]
+    }
+  ],
+  "connections": {
+    "Hourly Drift & Budget Check": {
+      "main": [
+        [
+          {
+            "node": "Check Organization Budgets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": []
+}

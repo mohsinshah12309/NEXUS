@@ -1,0 +1,63 @@
+{
+  "name": "NEXUS - Incident Triage Webhook Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "nexus-incident-intake",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "node-webhook-intake",
+      "name": "Incident Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 240]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.NEXUS_API_BASE_URL || 'http://localhost:3001/api/v1'}}/incidents",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$env.NEXUS_API_TOKEN}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ title: $json.title || 'Automated n8n Incident', severity: $json.severity || 'high', source: 'webhook', description: $json.description || 'Forwarded from n8n intake' }) }}"
+      },
+      "id": "node-create-incident",
+      "name": "Create NEXUS Incident",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [480, 240]
+    }
+  ],
+  "connections": {
+    "Incident Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Create NEXUS Incident",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": []
+}

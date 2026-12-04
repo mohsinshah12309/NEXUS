@@ -1,0 +1,26 @@
+{
+  "name": "@nexus/cli",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Command-line interface for NEXUS AI Agent Reliability & Operations Platform",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "nexus": "bin/nexus.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "lint": "eslint src --ext .ts",
+    "type-check": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@nexus/sdk": "1.0.0",
+    "@nexus/contracts": "1.0.0",
+    "commander": "^13.1.0",
+    "inquirer": "^8.2.6"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "typescript": "^5.4.0"
+  }
+}
