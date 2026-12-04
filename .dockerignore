@@ -1,0 +1,15 @@
+.git
+.github
+.env
+.env.*
+!.env.example
+node_modules
+dist
+build
+coverage
+.next
+*.tsbuildinfo
+logs
+tests
+docs
+phases.md

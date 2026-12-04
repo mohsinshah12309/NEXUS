@@ -1127,8 +1127,8 @@ NEXUS/
 | 58    | OpenAPI Spec                   | Completed                                                      | e1f761a    | 2026-12-04 |
 | 59    | ADRs                           | Completed                                                      | 143017f    | 2026-12-04 |
 | 60    | Threat Model                   | Completed                                                      | ee3974a    | 2026-12-04 |
-| 61    | CI/CD Pipeline                 | Completed (Workflow configs verified; live GH runner pending)  | PENDING    | 2026-12-05 |
-| 62    | Render/Vercel Deployment       | Planned                                                        | -          | -          |
+| 61    | CI/CD Pipeline                 | Completed (Workflow configs verified; live GH runner pending)  | 7c9d614    | 2026-12-05 |
+| 62    | Render/Vercel Deployment       | Completed (Config & Dockerfiles verified; live cloud pending)  | PENDING    | 2026-12-05 |
 | 63    | Live Deployment & Smoke Test   | Planned                                                        | -          | -          |
 | 64    | Benchmarking Report            | Planned                                                        | -          | -          |
 | 65    | Documentation & Case Study     | Planned                                                        | -          | -          |
