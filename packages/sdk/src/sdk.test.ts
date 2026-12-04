@@ -70,17 +70,16 @@ describe('Phase 56 @nexus/sdk Developer SDK tests', () => {
     const validWorkflow = await client.workflows.validate({
       name: 'db-recovery-workflow',
       description: 'Automated database failure triage and remediation',
-      triggers: [{ type: 'webhook', source: 'pagerduty', enabled: true }],
+      triggers: [{ type: 'webhook', config: { source: 'pagerduty' } }],
       steps: [
         {
-          id: 'step_1',
-          name: 'Triage incident',
+          stepId: 'step-1',
           agentId: '11111111-1111-4111-8111-111111111111',
-          action: 'triage',
-          timeoutSeconds: 30,
-          requiresApproval: false,
-          maxRetries: 2,
+          inputMapping: {},
+          outputMapping: {},
           dependsOn: [],
+          retryPolicy: { maximumAttempts: 3, initialInterval: '2s', backoffCoefficient: 2 },
+          timeout: '30s',
         },
       ],
     });
@@ -90,7 +89,7 @@ describe('Phase 56 @nexus/sdk Developer SDK tests', () => {
     await expect(
       client.executions.create({
         workflowVersionId: 'not-a-uuid',
-        triggerInput: {},
+        input: {},
       })
     ).rejects.toBeInstanceOf(NexusValidationError);
 
@@ -99,6 +98,7 @@ describe('Phase 56 @nexus/sdk Developer SDK tests', () => {
       client.evaluations.run({
         agentVersionId: 'v1',
         evaluatorMode: 'fuzzy_match',
+        includeBaselineSuite: true,
       })
     ).rejects.toBeInstanceOf(NexusAuthError);
 

@@ -14,17 +14,16 @@ export async function runQuickstart(): Promise<void> {
   const validation = await client.workflows.validate({
     name: 'quickstart-incident-flow',
     description: 'Validate incident remediation workflow before creation',
-    triggers: [{ type: 'webhook', source: 'pagerduty', enabled: true }],
+    triggers: [{ type: 'webhook', config: { source: 'pagerduty' } }],
     steps: [
       {
-        id: 'triage',
-        name: 'Triage severity',
+        stepId: 'triage',
         agentId: firstAgentId,
-        action: 'classify_incident',
-        timeoutSeconds: 30,
-        requiresApproval: false,
-        maxRetries: 2,
+        inputMapping: {},
+        outputMapping: {},
         dependsOn: [],
+        retryPolicy: { maximumAttempts: 3, initialInterval: '2s', backoffCoefficient: 2 },
+        timeout: '30s',
       },
     ],
   });
