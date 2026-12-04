@@ -38,6 +38,7 @@ export abstract class AuditStore {
 
   abstract listAuditLogsScoped(
     organizationId: string,
-    limit?: number
+    limit?: number,
+    resource?: string
   ): Promise<readonly AuditLogRecord[]>;
 }

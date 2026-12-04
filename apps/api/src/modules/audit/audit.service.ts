@@ -87,8 +87,12 @@ export class AuditService {
     return this.auditStore.insertAuditLog(input);
   }
 
-  async listAuditLogs(organizationId: string, limit = 50): Promise<readonly AuditLogResponseDTO[]> {
-    const rows = await this.auditStore.listAuditLogsScoped(organizationId, limit);
+  async listAuditLogs(
+    organizationId: string,
+    limit = 50,
+    resource?: string
+  ): Promise<readonly AuditLogResponseDTO[]> {
+    const rows = await this.auditStore.listAuditLogsScoped(organizationId, limit, resource);
     return rows.map(toAuditLogResponse);
   }
 }

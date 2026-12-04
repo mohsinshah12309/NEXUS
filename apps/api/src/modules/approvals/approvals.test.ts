@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import crypto from 'node:crypto';
 
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 
 import { asOrganizationId, asUserId, type AuthenticatedUser } from '@nexus/shared';
@@ -339,5 +339,136 @@ describe('Phase 25 ApprovalsService unit tests', () => {
     expect(remainingPending).toEqual([]);
     const expiredItem = await store.findApprovalByIdScoped(ORG_A, second.id);
     expect(expiredItem?.status).toBe('expired');
+  });
+
+  it('Phase 26: escalates after 30 minutes, revokes, bulk-decides low-risk only, serves details history, templates, and analytics', async () => {
+    const store = new InMemoryApprovalsStore();
+    const notifier = new StubApprovalNotifier();
+    const listAuditLogs = vi.fn().mockResolvedValue([
+      {
+        id: 'audit-evt-1',
+        organizationId: ORG_A,
+        actorUserId: APPROVER_A.userId,
+        actorEmail: APPROVER_A.email,
+        action: 'APPROVAL_REQUESTED',
+        resource: '/api/v1/approvals/1',
+        requiredPermission: 'executions:approve',
+        outcome: 'allowed',
+        reason: 'Requested',
+        requestId: null,
+        ipAddress: '127.0.0.1',
+        createdAt: '2026-12-04T10:00:00.000Z',
+      },
+    ]);
+    const service = new ApprovalsService(
+      store,
+      {
+        recordSecurityEvent: vi.fn().mockResolvedValue({ id: 'audit-evt' }),
+        listAuditLogs,
+      } as unknown as AuditService,
+      notifier
+    );
+
+    const t0 = new Date('2026-12-04T10:00:00.000Z');
+    const highRisk = await service.createApproval({
+      organizationId: ORG_A,
+      now: t0,
+      dto: {
+        executionId: EXEC_1,
+        action: 'restart-service',
+        reason: 'Restart gateway',
+        riskLevel: 'high',
+        proposedBy: 'agent-1',
+        ttlSeconds: 3600,
+      },
+    });
+    store.seedCreatedAt(highRisk.id, t0);
+
+    // After 35 minutes, escalation promotes to org-admin
+    const tEscalated = new Date('2026-12-04T10:35:00.000Z');
+    const escalated = await service.escalateOverdueApprovals(ORG_A, tEscalated);
+    expect(escalated).toHaveLength(1);
+    expect(escalated[0]?.escalated).toBe(true);
+    expect(escalated[0]?.escalatedTo).toBe('org-admin');
+
+    const details = await service.getApprovalDetails(ORG_A, highRisk.id, tEscalated);
+    expect(details.escalated).toBe(true);
+    expect(details.decisionHistory).toHaveLength(1);
+
+    // Revoke transitions pending -> revoked cleanly
+    const revoked = await service.revokeApproval({
+      user: APPROVER_A,
+      approvalId: highRisk.id,
+      reason: 'Superseded by manual intervention',
+      now: tEscalated,
+    });
+    expect(revoked.status).toBe('revoked');
+    expect(revoked.revokeReason).toBe('Superseded by manual intervention');
+
+    // Bulk decision allowed for low-risk batch, blocked if medium/high included
+    const low1 = await service.createApproval({
+      organizationId: ORG_A,
+      now: t0,
+      dto: {
+        executionId: EXEC_1,
+        action: 'scale-resource',
+        reason: 'Scale +1',
+        riskLevel: 'low',
+        proposedBy: 'agent-1',
+        ttlSeconds: 3600,
+      },
+    });
+    const low2 = await service.createApproval({
+      organizationId: ORG_A,
+      now: t0,
+      dto: {
+        executionId: EXEC_1,
+        action: 'scale-resource',
+        reason: 'Scale +2',
+        riskLevel: 'low',
+        proposedBy: 'agent-2',
+        ttlSeconds: 3600,
+      },
+    });
+    const med1 = await service.createApproval({
+      organizationId: ORG_A,
+      now: t0,
+      dto: {
+        executionId: EXEC_1,
+        action: 'restart-service',
+        reason: 'Restart Staging',
+        riskLevel: 'medium',
+        proposedBy: 'agent-3',
+        ttlSeconds: 3600,
+      },
+    });
+
+    await expect(
+      service.bulkDecideApprovals({
+        user: APPROVER_A,
+        dto: { approvalIds: [low1.id, med1.id], decision: 'approve' },
+        now: t0,
+      })
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    const bulk = await service.bulkDecideApprovals({
+      user: APPROVER_A,
+      dto: { approvalIds: [low1.id, low2.id], decision: 'approve', comment: 'Low risk batch OK' },
+      now: new Date('2026-12-04T10:05:00.000Z'),
+    });
+    expect(bulk.updatedCount).toBe(2);
+    expect(bulk.items.every((item) => item.status === 'approved')).toBe(true);
+
+    expect(service.getApprovalTemplates().length).toBeGreaterThanOrEqual(3);
+    const analytics = await service.getApprovalAnalytics(
+      ORG_A,
+      new Date('2026-12-04T10:10:00.000Z')
+    );
+    expect(analytics.totalCount).toBe(4);
+    expect(analytics.statusCounts.approved).toBe(2);
+    expect(analytics.statusCounts.revoked).toBe(1);
+    expect(analytics.statusCounts.pending).toBe(1);
+    expect(analytics.approvalRate).toBe(1);
+    expect(analytics.approverWorkload[0]?.userId).toBe(APPROVER_A.userId);
   });
 });

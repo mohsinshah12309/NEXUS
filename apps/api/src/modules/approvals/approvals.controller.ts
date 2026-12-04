@@ -1,6 +1,6 @@
 /**
  * @nexus/api - Human Approval Workflow REST Controller
- * Phase 25: POST /approvals, GET /approvals/pending, POST /approvals/:id/decision
+ * Phase 25 & Phase 26: Full Approval Lifecycle, Escalation, Bulk Low-Risk, Templates & Analytics
  */
 
 import {
@@ -17,11 +17,18 @@ import {
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import {
+  type ApprovalAnalyticsResponseDTO,
   type ApprovalRequestResponseDTO,
+  type ApprovalTemplateResponseDTO,
+  BulkApprovalDecisionRequest,
+  type BulkApprovalDecisionRequestDTO,
+  type BulkApprovalDecisionResponseDTO,
   CreateApprovalRequest,
   type CreateApprovalRequestDTO,
   DecideApprovalRequest,
   type DecideApprovalRequestDTO,
+  RevokeApprovalRequest,
+  type RevokeApprovalRequestDTO,
 } from '@nexus/contracts';
 import type { AgentIdentityContext, AuthenticatedUser } from '@nexus/shared';
 
@@ -82,6 +89,73 @@ export class ApprovalsController {
     };
   }
 
+  @Get('templates')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('executions:read')
+  @ApiOperation({ summary: 'List pre-configured approval templates for common actions' })
+  getTemplates(): {
+    readonly items: readonly ApprovalTemplateResponseDTO[];
+  } {
+    return { items: this.approvalsService.getApprovalTemplates() };
+  }
+
+  @Get('analytics')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('executions:read')
+  @ApiOperation({
+    summary: 'Compute approval rate, average decision latency, and approver workload',
+  })
+  async getAnalytics(
+    @CurrentUser() user: AuthenticatedUser
+  ): Promise<ApprovalAnalyticsResponseDTO> {
+    return this.approvalsService.getApprovalAnalytics(user.organizationId);
+  }
+
+  @Post('escalate')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('executions:write')
+  @ApiOperation({
+    summary: 'Escalate pending approvals older than 30 minutes to organization admins',
+  })
+  async escalateOverdue(@CurrentUser() user: AuthenticatedUser): Promise<{
+    readonly escalatedCount: number;
+    readonly items: readonly ApprovalRequestResponseDTO[];
+  }> {
+    const items = await this.approvalsService.escalateOverdueApprovals(user.organizationId);
+    return { escalatedCount: items.length, items };
+  }
+
+  @Post('bulk-decision')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('executions:approve')
+  @ApiOperation({ summary: 'Bulk approve or reject multiple low-risk pending approvals' })
+  async bulkDecision(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe(BulkApprovalDecisionRequest)) body: BulkApprovalDecisionRequestDTO,
+    @Req() request: RequestWithIp
+  ): Promise<BulkApprovalDecisionResponseDTO> {
+    return this.approvalsService.bulkDecideApprovals({
+      user,
+      dto: body,
+      ipAddress: request.ip,
+    });
+  }
+
+  @Get(':id')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('executions:read')
+  @ApiOperation({
+    summary: 'Get full approval request details with context and immutable decision history',
+  })
+  async getApprovalDetails(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') approvalId: string
+  ): Promise<ApprovalRequestResponseDTO> {
+    return this.approvalsService.getApprovalDetails(user.organizationId, approvalId);
+  }
+
   @Post(':id/decision')
   @HttpCode(HttpStatus.OK)
   @UseGuards(JwtAuthGuard, PermissionsGuard)
@@ -97,6 +171,25 @@ export class ApprovalsController {
       user,
       approvalId,
       dto: body,
+      ipAddress: request.ip,
+    });
+  }
+
+  @Post(':id/revoke')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('executions:write')
+  @ApiOperation({ summary: 'Revoke a pending approval request before execution' })
+  async revokeApproval(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') approvalId: string,
+    @Body(new ZodValidationPipe(RevokeApprovalRequest)) body: RevokeApprovalRequestDTO,
+    @Req() request: RequestWithIp
+  ): Promise<ApprovalRequestResponseDTO> {
+    return this.approvalsService.revokeApproval({
+      user,
+      approvalId,
+      reason: body.reason,
       ipAddress: request.ip,
     });
   }

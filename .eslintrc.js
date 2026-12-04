@@ -125,7 +125,7 @@ module.exports = {
 
   overrides: [
     {
-      files: ['*.test.ts', '*.spec.ts'],
+      files: ['*.test.ts', '*.test.tsx', '*.spec.ts', '*.spec.tsx'],
       rules: {
         '@typescript-eslint/no-explicit-any': 'off',
         '@typescript-eslint/explicit-module-boundary-types': 'off',
@@ -137,6 +137,7 @@ module.exports = {
             packageDir: [
               __dirname,
               path.join(__dirname, 'apps/api'),
+              path.join(__dirname, 'apps/web'),
               path.join(__dirname, 'apps/worker'),
               path.join(__dirname, 'packages/shared'),
               path.join(__dirname, 'packages/contracts'),

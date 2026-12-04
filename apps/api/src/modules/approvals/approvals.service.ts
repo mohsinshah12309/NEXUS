@@ -1,9 +1,10 @@
 /**
  * @nexus/api - Approvals Service
- * Phase 25: Human Approval Workflow (1-hour expiry, audit trail, Slack/Email stub notifier)
+ * Phase 25 & Phase 26: Human Approval Workflow, Escalation, Bulk Low-Risk Actions, Templates & Analytics
  */
 
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   Logger,
@@ -13,7 +14,12 @@ import {
 } from '@nestjs/common';
 
 import type {
+  ApprovalAnalyticsResponseDTO,
+  ApprovalDecisionHistoryItemDTO,
   ApprovalRequestResponseDTO,
+  ApprovalTemplateResponseDTO,
+  BulkApprovalDecisionRequestDTO,
+  BulkApprovalDecisionResponseDTO,
   CreateApprovalRequestDTO,
   DecideApprovalRequestDTO,
 } from '@nexus/contracts';
@@ -23,13 +29,50 @@ import { AuditService } from '../audit/audit.service';
 import { TemporalService } from '../temporal/temporal.service';
 
 import {
+  APPROVAL_ESCALATION_THRESHOLD_MS,
   ApprovalNotifier,
   type ApprovalRecord,
   ApprovalsStore,
   DEFAULT_APPROVAL_TTL_SECONDS,
 } from './approvals.store';
 
-export function toApprovalResponse(record: ApprovalRecord): ApprovalRequestResponseDTO {
+export const APPROVAL_TEMPLATES: readonly ApprovalTemplateResponseDTO[] = [
+  {
+    id: 'tpl-restart-service',
+    name: 'Restart Service',
+    action: 'restart-service',
+    description: 'Perform a controlled rolling restart of a degraded service workload.',
+    defaultRiskLevel: 'high',
+    requiredPermissions: ['executions:approve', 'executions:write'],
+    defaultReason: 'Recover unresponsive service workers or exhausted local connection pools.',
+    suggestedSystem: 'kubernetes-workload',
+  },
+  {
+    id: 'tpl-rollback-deployment',
+    name: 'Rollback Deployment',
+    action: 'rollback-deployment',
+    description: 'Roll back a service deployment to the previous verified healthy revision.',
+    defaultRiskLevel: 'high',
+    requiredPermissions: ['executions:approve', 'workflows:write'],
+    defaultReason: 'Mitigate error rate or latency regression introduced by the latest rollout.',
+    suggestedSystem: 'deployment-pipeline',
+  },
+  {
+    id: 'tpl-scale-resource',
+    name: 'Scale Resource Replicas',
+    action: 'scale-resource',
+    description: 'Adjust replica count horizontally to absorb elevated request volume.',
+    defaultRiskLevel: 'low',
+    requiredPermissions: ['executions:approve'],
+    defaultReason: 'Add temporary compute headroom while root cause mitigation completes.',
+    suggestedSystem: 'autoscaler',
+  },
+];
+
+export function toApprovalResponse(
+  record: ApprovalRecord,
+  decisionHistory?: readonly ApprovalDecisionHistoryItemDTO[]
+): ApprovalRequestResponseDTO {
   return {
     id: record.id,
     organizationId: record.organizationId,
@@ -55,6 +98,7 @@ export function toApprovalResponse(record: ApprovalRecord): ApprovalRequestRespo
     revokedBy: record.revokedBy,
     revokedAt: record.revokedAt !== null ? record.revokedAt.toISOString() : null,
     revokeReason: record.revokeReason,
+    ...(decisionHistory !== undefined ? { decisionHistory: [...decisionHistory] } : {}),
     createdAt: record.createdAt.toISOString(),
     updatedAt: record.updatedAt.toISOString(),
   };
@@ -154,13 +198,83 @@ export class ApprovalsService {
     return expired;
   }
 
-  async listPendingApprovals(
+  async escalateOverdueApprovals(
     organizationId: string,
     now: Date = new Date()
   ): Promise<readonly ApprovalRequestResponseDTO[]> {
     await this.expireAndSweepPending(organizationId, now);
+    const cutoff = new Date(now.getTime() - APPROVAL_ESCALATION_THRESHOLD_MS);
+    const escalated = await this.approvalsStore.escalateOverduePendingScoped(
+      organizationId,
+      cutoff,
+      now,
+      'org-admin'
+    );
+
+    for (const item of escalated) {
+      await this.notifier.notify({
+        event: 'approval_escalated',
+        organizationId: item.organizationId,
+        approvalId: item.id,
+        executionId: item.executionId,
+        action: item.action,
+        riskLevel: item.riskLevel,
+        proposedBy: item.proposedBy,
+        recipientRole: 'admin',
+        channels: ['slack', 'email'],
+        context: item.context,
+        dispatchedAt: now.toISOString(),
+      });
+
+      await this.auditService.recordSecurityEvent({
+        organizationId: item.organizationId,
+        actorUserId: null,
+        actorEmail: 'system:approval-escalation',
+        action: 'APPROVAL_ESCALATED',
+        resource: `/api/v1/approvals/${item.id}`,
+        requiredPermission: 'executions:approve',
+        outcome: 'allowed',
+        reason: 'Pending approval exceeded 30-minute SLA and was escalated to org-admin',
+      });
+    }
+
+    return escalated.map((item) => toApprovalResponse(item));
+  }
+
+  async listPendingApprovals(
+    organizationId: string,
+    now: Date = new Date()
+  ): Promise<readonly ApprovalRequestResponseDTO[]> {
+    await this.escalateOverdueApprovals(organizationId, now);
     const pending = await this.approvalsStore.listPendingApprovalsScoped(organizationId);
-    return pending.map(toApprovalResponse);
+    return pending.map((item) => toApprovalResponse(item));
+  }
+
+  async getApprovalDetails(
+    organizationId: string,
+    approvalId: string,
+    now: Date = new Date()
+  ): Promise<ApprovalRequestResponseDTO> {
+    await this.expireAndSweepPending(organizationId, now);
+    const record = await this.approvalsStore.findApprovalByIdScoped(organizationId, approvalId);
+    if (record === undefined) {
+      throw new NotFoundException(`Approval request "${approvalId}" not found`);
+    }
+
+    const auditEvents = await this.auditService.listAuditLogs(
+      organizationId,
+      50,
+      `/api/v1/approvals/${record.id}`
+    );
+    const history: ApprovalDecisionHistoryItemDTO[] = auditEvents.map((event) => ({
+      action: event.action,
+      actorUserId: event.actorUserId,
+      reason: event.reason,
+      ipAddress: event.ipAddress,
+      createdAt: event.createdAt,
+    }));
+
+    return toApprovalResponse(record, history);
   }
 
   async decideApproval(input: {
@@ -259,5 +373,167 @@ export class ApprovalsService {
     }
 
     return toApprovalResponse(updated);
+  }
+
+  async revokeApproval(input: {
+    readonly user: AuthenticatedUser;
+    readonly approvalId: string;
+    readonly reason?: string | undefined;
+    readonly ipAddress?: string | undefined;
+    readonly now?: Date | undefined;
+  }): Promise<ApprovalRequestResponseDTO> {
+    const now = input.now ?? new Date();
+    const existing = await this.approvalsStore.findApprovalByIdScoped(
+      input.user.organizationId,
+      input.approvalId
+    );
+    if (existing === undefined) {
+      throw new NotFoundException(`Approval request "${input.approvalId}" not found`);
+    }
+    if (existing.status !== 'pending') {
+      throw new ConflictException(
+        `Cannot revoke approval "${existing.id}" in terminal status "${existing.status}"`
+      );
+    }
+
+    const updated = await this.approvalsStore.revokePendingApprovalScoped({
+      organizationId: input.user.organizationId,
+      approvalId: existing.id,
+      revokedBy: input.user.userId,
+      revokedAt: now,
+      reason: input.reason ?? null,
+    });
+    if (updated === undefined) {
+      throw new ConflictException(`Approval "${existing.id}" could not be revoked concurrently`);
+    }
+
+    await this.auditService.recordSecurityEvent({
+      organizationId: input.user.organizationId,
+      actorUserId: input.user.userId,
+      actorEmail: input.user.email,
+      action: 'APPROVAL_REVOKED',
+      resource: `/api/v1/approvals/${updated.id}`,
+      requiredPermission: 'executions:write',
+      outcome: 'denied',
+      reason:
+        input.reason !== undefined && input.reason.length > 0
+          ? `Approval revoked by ${input.user.email}: ${input.reason}`
+          : `Approval revoked by ${input.user.email}`,
+      ipAddress: input.ipAddress ?? null,
+    });
+
+    return toApprovalResponse(updated);
+  }
+
+  async bulkDecideApprovals(input: {
+    readonly user: AuthenticatedUser;
+    readonly dto: BulkApprovalDecisionRequestDTO;
+    readonly ipAddress?: string | undefined;
+    readonly now?: Date | undefined;
+  }): Promise<BulkApprovalDecisionResponseDTO> {
+    const now = input.now ?? new Date();
+    const uniqueIds = Array.from(new Set(input.dto.approvalIds));
+    const records: ApprovalRecord[] = [];
+
+    for (const id of uniqueIds) {
+      const record = await this.approvalsStore.findApprovalByIdScoped(
+        input.user.organizationId,
+        id
+      );
+      if (record === undefined) {
+        throw new NotFoundException(`Approval request "${id}" not found`);
+      }
+      if (record.riskLevel !== 'low') {
+        throw new BadRequestException(
+          `Bulk approval decisions are permitted only for low-risk actions ("${record.id}" has riskLevel="${record.riskLevel}")`
+        );
+      }
+      if (record.status !== 'pending') {
+        throw new ConflictException(
+          `Approval "${record.id}" is already in status "${record.status}"`
+        );
+      }
+      if (record.expiresAt.getTime() <= now.getTime()) {
+        throw new ConflictException(`Approval "${record.id}" has expired`);
+      }
+      records.push(record);
+    }
+
+    const updatedItems: ApprovalRequestResponseDTO[] = [];
+    for (const record of records) {
+      const decided = await this.decideApproval({
+        user: input.user,
+        approvalId: record.id,
+        dto: {
+          decision: input.dto.decision,
+          comment: input.dto.comment ?? `Bulk ${input.dto.decision} (low-risk batch)`,
+        },
+        ipAddress: input.ipAddress,
+        now,
+      });
+      updatedItems.push(decided);
+    }
+
+    return {
+      organizationId: input.user.organizationId,
+      decision: input.dto.decision,
+      updatedCount: updatedItems.length,
+      approvalIds: updatedItems.map((item) => item.id),
+      items: updatedItems,
+    };
+  }
+
+  getApprovalTemplates(): readonly ApprovalTemplateResponseDTO[] {
+    return APPROVAL_TEMPLATES;
+  }
+
+  async getApprovalAnalytics(
+    organizationId: string,
+    now: Date = new Date()
+  ): Promise<ApprovalAnalyticsResponseDTO> {
+    await this.expireAndSweepPending(organizationId, now);
+    const all = await this.approvalsStore.listAllApprovalsScoped(organizationId);
+
+    const statusCounts = {
+      pending: 0,
+      approved: 0,
+      rejected: 0,
+      expired: 0,
+      revoked: 0,
+    };
+
+    let decisionDurationSumMs = 0;
+    let decidedDurationCount = 0;
+    const workloadMap = new Map<string, number>();
+
+    for (const item of all) {
+      statusCounts[item.status] += 1;
+      if (item.decidedAt !== null) {
+        decisionDurationSumMs += Math.max(0, item.decidedAt.getTime() - item.createdAt.getTime());
+        decidedDurationCount += 1;
+      }
+      if (item.decidedBy !== null) {
+        workloadMap.set(item.decidedBy, (workloadMap.get(item.decidedBy) ?? 0) + 1);
+      }
+    }
+
+    const totalDecided = statusCounts.approved + statusCounts.rejected;
+    const approvalRate =
+      totalDecided > 0 ? Number((statusCounts.approved / totalDecided).toFixed(4)) : 0;
+    const averageDecisionTimeMs =
+      decidedDurationCount > 0 ? Math.round(decisionDurationSumMs / decidedDurationCount) : 0;
+
+    const approverWorkload = Array.from(workloadMap.entries())
+      .map(([userId, decisionsCount]) => ({ userId, decisionsCount }))
+      .sort((a, b) => b.decisionsCount - a.decisionsCount);
+
+    return {
+      organizationId,
+      totalCount: all.length,
+      statusCounts,
+      approvalRate,
+      averageDecisionTimeMs,
+      approverWorkload,
+    };
   }
 }

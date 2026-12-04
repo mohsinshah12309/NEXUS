@@ -11,5 +11,5 @@
   },
   "references": [{ "path": "../../packages/shared" }],
   "include": ["src/**/*.ts", "src/**/*.tsx"],
-  "exclude": ["node_modules", "dist", "build", ".next"]
+  "exclude": ["node_modules", "dist", "build", ".next", "**/*.test.ts", "**/*.test.tsx"]
 }

@@ -966,6 +966,55 @@ export const ApprovalRequestResponse = z.object({
   updatedAt: z.string().datetime(),
 });
 
+export const RevokeApprovalRequest = z.object({
+  reason: z.string().trim().max(500).optional(),
+});
+
+export const BulkApprovalDecisionRequest = z.object({
+  approvalIds: z.array(UUIDSchema).min(1).max(50),
+  decision: z.enum(['approve', 'reject']),
+  comment: z.string().trim().max(1000).optional(),
+});
+
+export const BulkApprovalDecisionResponse = z.object({
+  organizationId: UUIDSchema,
+  decision: z.enum(['approve', 'reject']),
+  updatedCount: z.number().int().nonnegative(),
+  approvalIds: z.array(UUIDSchema),
+  items: z.array(ApprovalRequestResponse),
+});
+
+export const ApprovalTemplateResponse = z.object({
+  id: NonEmptyString,
+  name: NonEmptyString,
+  action: NonEmptyString,
+  description: NonEmptyString,
+  defaultRiskLevel: z.enum(RISK_LEVELS),
+  requiredPermissions: z.array(NonEmptyString),
+  defaultReason: NonEmptyString,
+  suggestedSystem: NonEmptyString,
+});
+
+export const ApprovalAnalyticsResponse = z.object({
+  organizationId: UUIDSchema,
+  totalCount: z.number().int().nonnegative(),
+  statusCounts: z.object({
+    pending: z.number().int().nonnegative(),
+    approved: z.number().int().nonnegative(),
+    rejected: z.number().int().nonnegative(),
+    expired: z.number().int().nonnegative(),
+    revoked: z.number().int().nonnegative(),
+  }),
+  approvalRate: z.number().min(0).max(1),
+  averageDecisionTimeMs: z.number().nonnegative(),
+  approverWorkload: z.array(
+    z.object({
+      userId: UUIDSchema,
+      decisionsCount: z.number().int().nonnegative(),
+    })
+  ),
+});
+
 // ── Exported Types ──
 export type ZodValidationIssueDTO = z.infer<typeof ZodValidationIssueSchema>;
 export type ApiErrorResponseDTO = z.infer<typeof ApiErrorResponseSchema>;
@@ -1058,3 +1107,8 @@ export type CreateApprovalRequestDTO = z.infer<typeof CreateApprovalRequest>;
 export type DecideApprovalRequestDTO = z.infer<typeof DecideApprovalRequest>;
 export type ApprovalDecisionHistoryItemDTO = z.infer<typeof ApprovalDecisionHistoryItemSchema>;
 export type ApprovalRequestResponseDTO = z.infer<typeof ApprovalRequestResponse>;
+export type RevokeApprovalRequestDTO = z.infer<typeof RevokeApprovalRequest>;
+export type BulkApprovalDecisionRequestDTO = z.infer<typeof BulkApprovalDecisionRequest>;
+export type BulkApprovalDecisionResponseDTO = z.infer<typeof BulkApprovalDecisionResponse>;
+export type ApprovalTemplateResponseDTO = z.infer<typeof ApprovalTemplateResponse>;
+export type ApprovalAnalyticsResponseDTO = z.infer<typeof ApprovalAnalyticsResponse>;

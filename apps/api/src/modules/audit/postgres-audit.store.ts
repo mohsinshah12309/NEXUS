@@ -4,7 +4,7 @@
  */
 
 import { Injectable } from '@nestjs/common';
-import { desc } from 'drizzle-orm';
+import { desc, eq } from 'drizzle-orm';
 
 import { auditLogs } from '@nexus/shared';
 
@@ -63,14 +63,19 @@ export class PostgresAuditStore extends TenantScopedPgRepository implements Audi
 
   async listAuditLogsScoped(
     organizationId: string,
-    limit = 50
+    limit = 50,
+    resource?: string
   ): Promise<readonly AuditLogRecord[]> {
     const db = this.databaseService.getDb();
     const boundedLimit = Math.min(Math.max(limit, 1), 200);
+    const resourceFilter =
+      resource !== undefined && resource.trim().length > 0
+        ? eq(auditLogs.resource, resource)
+        : undefined;
     const rows = await db
       .select(AUDIT_SELECT_COLUMNS)
       .from(auditLogs)
-      .where(this.scopeWhere(auditLogs.organizationId, organizationId))
+      .where(this.scopeWhere(auditLogs.organizationId, organizationId, resourceFilter))
       .orderBy(desc(auditLogs.createdAt))
       .limit(boundedLimit);
 

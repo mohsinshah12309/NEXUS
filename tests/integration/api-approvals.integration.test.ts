@@ -9,8 +9,11 @@ import { eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
+  ApprovalAnalyticsResponse,
   ApprovalRequestResponse,
+  ApprovalTemplateResponse,
   AuthTokenResponse,
+  BulkApprovalDecisionResponse,
   OrganizationInviteCreatedResponse,
 } from '@nexus/contracts';
 import {
@@ -200,6 +203,117 @@ describe.runIf(hasLivePostgres)(
       const actions = logs.map((entry) => entry.action);
       expect(actions).toContain('APPROVAL_REQUESTED');
       expect(actions).toContain('APPROVAL_APPROVED');
+
+      // Phase 26: GET /approvals/:id details + audit decisionHistory, revoke, bulk low-risk, templates & analytics
+      const detailsRes = await fetch(`${baseUrl}/approvals/${created.id}`, {
+        headers: { Authorization: `Bearer ${admin.accessToken}` },
+      });
+      expect(detailsRes.status).toBe(200);
+      const details = ApprovalRequestResponse.parse(await detailsRes.json());
+      expect(details.decisionHistory?.length).toBeGreaterThanOrEqual(2);
+
+      const templatesRes = await fetch(`${baseUrl}/approvals/templates`, {
+        headers: { Authorization: `Bearer ${admin.accessToken}` },
+      });
+      expect(templatesRes.status).toBe(200);
+      const templatesBody = (await templatesRes.json()) as {
+        readonly items: readonly unknown[];
+      };
+      expect(templatesBody.items.length).toBeGreaterThanOrEqual(3);
+      ApprovalTemplateResponse.parse(templatesBody.items[0]);
+
+      // Create 2 low-risk approvals for bulk-decision + 1 pending approval to revoke
+      const lowA = ApprovalRequestResponse.parse(
+        await (
+          await fetch(`${baseUrl}/approvals`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${admin.accessToken}`,
+            },
+            body: JSON.stringify({
+              executionId,
+              action: 'scale-resource',
+              reason: 'Low-risk scale 1',
+              riskLevel: 'low',
+              proposedBy: 'agent-scale',
+            }),
+          })
+        ).json()
+      );
+      const lowB = ApprovalRequestResponse.parse(
+        await (
+          await fetch(`${baseUrl}/approvals`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${admin.accessToken}`,
+            },
+            body: JSON.stringify({
+              executionId,
+              action: 'scale-resource',
+              reason: 'Low-risk scale 2',
+              riskLevel: 'low',
+              proposedBy: 'agent-scale',
+            }),
+          })
+        ).json()
+      );
+
+      const bulkRes = await fetch(`${baseUrl}/approvals/bulk-decision`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${admin.accessToken}`,
+        },
+        body: JSON.stringify({
+          approvalIds: [lowA.id, lowB.id],
+          decision: 'approve',
+          comment: 'Bulk low-risk approved',
+        }),
+      });
+      expect(bulkRes.status).toBe(200);
+      const bulk = BulkApprovalDecisionResponse.parse(await bulkRes.json());
+      expect(bulk.updatedCount).toBe(2);
+
+      const revokeTarget = ApprovalRequestResponse.parse(
+        await (
+          await fetch(`${baseUrl}/approvals`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${admin.accessToken}`,
+            },
+            body: JSON.stringify({
+              executionId,
+              action: 'restart-service',
+              reason: 'To be revoked',
+              riskLevel: 'high',
+              proposedBy: 'agent-remediate',
+            }),
+          })
+        ).json()
+      );
+      const revokeRes = await fetch(`${baseUrl}/approvals/${revokeTarget.id}/revoke`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${admin.accessToken}`,
+        },
+        body: JSON.stringify({ reason: 'Incident resolved before execution' }),
+      });
+      expect(revokeRes.status).toBe(200);
+      const revoked = ApprovalRequestResponse.parse(await revokeRes.json());
+      expect(revoked.status).toBe('revoked');
+
+      const analyticsRes = await fetch(`${baseUrl}/approvals/analytics`, {
+        headers: { Authorization: `Bearer ${admin.accessToken}` },
+      });
+      expect(analyticsRes.status).toBe(200);
+      const analytics = ApprovalAnalyticsResponse.parse(await analyticsRes.json());
+      expect(analytics.totalCount).toBe(4);
+      expect(analytics.statusCounts.approved).toBe(3);
+      expect(analytics.statusCounts.revoked).toBe(1);
     }, 60_000);
   }
 );
