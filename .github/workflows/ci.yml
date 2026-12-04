@@ -1,0 +1,162 @@
+name: CI Quality & Test Gate
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Format, Lint, Type-Check, Build & OpenAPI
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify formatting
+        run: npm run format:check
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Run TypeScript type-check
+        run: npm run type-check
+
+      - name: Build all packages and apps
+        run: npm run build
+
+      - name: Validate OpenAPI 3.0 specification
+        run: npm run openapi:validate
+
+  unit-tests:
+    name: Unit, Functional, Regression & Security Tests
+    needs: quality
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build packages
+        run: npm run build
+
+      - name: Run unit test suite
+        run: npm run test:unit -- --maxWorkers=2
+
+      - name: Run functional, regression & security tests
+        run: npx vitest run tests/functional tests/regression tests/security tests/smoke --maxWorkers=1
+
+  integration-tests:
+    name: Integration Tests (Postgres, Redis, MongoDB, Temporal)
+    needs: quality
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: nexus_relational
+        ports:
+          - '5432:5432'
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - '6379:6379'
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      mongodb:
+        image: mongo:7
+        ports:
+          - '27017:27017'
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand(\"ping\").ok'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      temporal:
+        image: temporalio/auto-setup:1.25.2
+        env:
+          DB: postgres12
+          DB_PORT: 5432
+          POSTGRES_USER: postgres
+          POSTGRES_PWD: postgres
+          POSTGRES_SEEDS: postgres
+          DBNAME: nexus_temporal
+          VISIBILITY_DBNAME: nexus_temporal_visibility
+        ports:
+          - '7233:7233'
+        options: >-
+          --health-cmd "temporal operator cluster health --address 127.0.0.1:7233"
+          --health-interval 15s
+          --health-timeout 10s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/nexus_relational
+      TEMPORAL_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/nexus_temporal
+      TEMPORAL_ADDRESS: 127.0.0.1:7233
+      MONGODB_URI: mongodb://127.0.0.1:27017/nexus
+      REDIS_URL: redis://127.0.0.1:6379
+      JWT_SECRET: ci-integration-test-secret-minimum-32-chars
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build packages
+        run: npm run build
+
+      - name: Initialize Temporal databases
+        run: |
+          psql "$DATABASE_URL" -f infrastructure/docker/postgres/init-databases.sql || true
+
+      - name: Run integration tests
+        run: npm run test:integration -- --maxWorkers=1

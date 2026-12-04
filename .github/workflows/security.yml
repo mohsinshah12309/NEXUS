@@ -1,0 +1,92 @@
+name: Security Audit & Threat Model Gate
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  schedule:
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-audit:
+    name: NPM Dependency Vulnerability Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Run npm audit (high & critical)
+        run: npm audit --audit-level=high
+
+  secret-scan:
+    name: Repository Secret & Key Pattern Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify no .env file is committed
+        run: |
+          if git ls-files '.env' '.env.local' '.env.production' | grep -q .; then
+            echo "::error::Committed .env secret file detected!"
+            exit 1
+          fi
+
+      - name: Scan tracked files for accidental credential patterns
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const { execSync } = require("node:child_process");
+            const files = execSync("git ls-files", { encoding: "utf8" }).trim().split(/\r?\n/);
+            const patterns = [
+              { name: "AWS Access Key", regex: /AKIA[0-9A-Z]{16}/ },
+              { name: "GitHub PAT", regex: /ghp_[A-Za-z0-9]{36}/ },
+              { name: "Private Key Block", regex: /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/ },
+            ];
+            let hits = 0;
+            for (const file of files) {
+              if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) continue;
+              const text = fs.readFileSync(file, "utf8");
+              for (const p of patterns) {
+                if (p.regex.test(text)) {
+                  console.error(`Potential ${p.name} detected in ${file}`);
+                  hits++;
+                }
+              }
+            }
+            if (hits > 0) process.exit(1);
+            console.log(`Scanned ${files.length} tracked files: 0 secret leaks detected.`);
+          '
+
+  threat-model-redteam:
+    name: Threat Model Red-Team Verification Suite
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build packages
+        run: npm run build
+
+      - name: Run red-team & governance security tests
+        run: npx vitest run tests/security/threat-model-redteam.test.ts tests/unit/docs-governance.test.ts --maxWorkers=1
