@@ -11,4 +11,5 @@ export * from './policy';
 export * from './evaluation';
 export * from './cost';
 export * from './canary';
+export * from './failure-lab';
 export * from './json-schema';

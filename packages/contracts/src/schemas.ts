@@ -1888,6 +1888,44 @@ export const CanaryEvaluationResponse = z.object({
   canary: CanaryDeploymentResponse,
 });
 
+// ── Failure Lab Chaos Schemas (Phase 54) ──
+export const CHAOS_SCENARIO_VALUES = [
+  'llm_timeout',
+  'worker_crash',
+  'duplicate_webhook',
+  'malformed_json',
+  'prompt_injection',
+  'budget_exceeded',
+] as const;
+
+export const CHAOS_ENVIRONMENT_VALUES = ['sandbox', 'staging', 'production'] as const;
+
+export const RunChaosExperimentRequest = z.object({
+  targetAgentId: NonEmptyString.max(120),
+  scenario: z.enum(CHAOS_SCENARIO_VALUES),
+  environment: z.enum(CHAOS_ENVIRONMENT_VALUES).default('staging'),
+  probability: z.number().min(0).max(1).default(0.25),
+  durationSeconds: z.number().int().min(5).max(3600).default(30),
+  allowProductionOverride: z.boolean().default(false),
+});
+
+export const ChaosExperimentResponse = z.object({
+  id: UUIDSchema,
+  organizationId: UUIDSchema,
+  targetAgentId: NonEmptyString,
+  scenario: z.enum(CHAOS_SCENARIO_VALUES),
+  environment: z.enum(CHAOS_ENVIRONMENT_VALUES),
+  probability: z.number().min(0).max(1),
+  durationSeconds: z.number().int().positive(),
+  injectedCount: z.number().int().nonnegative(),
+  handledCount: z.number().int().nonnegative(),
+  recoveryTimeMs: z.number().int().nonnegative(),
+  resilienceScorePct: z.number().min(0).max(100),
+  systemResponse: NonEmptyString,
+  createdBy: UUIDSchema,
+  createdAt: z.string().datetime(),
+});
+
 // ── Exported Types ──
 export type ZodValidationIssueDTO = z.infer<typeof ZodValidationIssueSchema>;
 export type ApiErrorResponseDTO = z.infer<typeof ApiErrorResponseSchema>;
@@ -2060,3 +2098,5 @@ export type RecordCanarySampleRequestDTO = z.infer<typeof RecordCanarySampleRequ
 export type CanaryDeploymentResponseDTO = z.infer<typeof CanaryDeploymentResponse>;
 export type CanaryRouteResponseDTO = z.infer<typeof CanaryRouteResponse>;
 export type CanaryEvaluationResponseDTO = z.infer<typeof CanaryEvaluationResponse>;
+export type RunChaosExperimentRequestDTO = z.infer<typeof RunChaosExperimentRequest>;
+export type ChaosExperimentResponseDTO = z.infer<typeof ChaosExperimentResponse>;

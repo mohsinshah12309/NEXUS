@@ -28,6 +28,8 @@ import type {
   CanaryCohortMetrics,
   CanaryStatus,
   CanarySuccessCriteria,
+  ChaosEnvironment,
+  ChaosScenario,
   CostModelProvider,
   DlqResolutionStatus,
   EvaluationResult,
@@ -997,6 +999,36 @@ export const canaryDeployments = pgTable(
   })
 );
 
+export const chaosExperiments = pgTable(
+  'chaos_experiments',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    targetAgentId: text('target_agent_id').notNull(),
+    scenario: text('scenario').$type<ChaosScenario>().notNull(),
+    environment: text('environment').$type<ChaosEnvironment>().notNull().default('staging'),
+    probability: numeric('probability', { precision: 4, scale: 3 }).notNull().default('0.250'),
+    durationSeconds: integer('duration_seconds').notNull().default(30),
+    injectedCount: integer('injected_count').notNull().default(0),
+    handledCount: integer('handled_count').notNull().default(0),
+    recoveryTimeMs: integer('recovery_time_ms').notNull().default(0),
+    resilienceScorePct: numeric('resilience_score_pct', { precision: 5, scale: 2 })
+      .notNull()
+      .default('100'),
+    systemResponse: text('system_response').notNull(),
+    createdBy: uuid('created_by').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    chaosOrgTimeIdx: index('idx_pg_chaos_experiments_org_time').on(
+      table.organizationId,
+      table.createdAt
+    ),
+  })
+);
+
 export const relationalSchema = {
   organizations,
   users,
@@ -1030,6 +1062,7 @@ export const relationalSchema = {
   onlineDriftConfigs,
   agentReleases,
   canaryDeployments,
+  chaosExperiments,
 } as const;
 
 export type OrganizationRow = typeof organizations.$inferSelect;
@@ -1127,3 +1160,6 @@ export type NewAgentReleaseRow = typeof agentReleases.$inferInsert;
 
 export type CanaryDeploymentRow = typeof canaryDeployments.$inferSelect;
 export type NewCanaryDeploymentRow = typeof canaryDeployments.$inferInsert;
+
+export type ChaosExperimentRow = typeof chaosExperiments.$inferSelect;
+export type NewChaosExperimentRow = typeof chaosExperiments.$inferInsert;

@@ -16,6 +16,7 @@ import { CostsModule } from './modules/costs/costs.module';
 import { DlqModule } from './modules/dlq/dlq.module';
 import { EvaluationsModule } from './modules/evaluations/evaluations.module';
 import { ExecutionsModule } from './modules/executions/executions.module';
+import { FailureLabModule } from './modules/failure-lab/failure-lab.module';
 import { IdempotencyModule } from './modules/idempotency/idempotency.module';
 import { IncidentsModule } from './modules/incidents/incidents.module';
 import { OrganizationsModule } from './modules/organizations/organizations.module';
@@ -43,6 +44,7 @@ import { WorkflowsModule } from './modules/workflows/workflows.module';
     ApprovalsModule,
     PoliciesModule,
     EvaluationsModule,
+    FailureLabModule,
     AuditModule,
   ],
   controllers: [HealthController],
