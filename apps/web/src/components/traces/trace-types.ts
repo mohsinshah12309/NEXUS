@@ -4,6 +4,7 @@
  */
 
 export type TraceUiSpanCategory = 'llm' | 'tool' | 'approval' | 'orchestration';
+export type TraceUiSpanGroupBy = 'none' | 'agent' | 'tool' | 'phase';
 
 export interface TraceUiSpanLink {
   readonly sourceSpanId: string;
@@ -46,6 +47,9 @@ export interface TraceUiWaterfallSpan {
   readonly isSlowAnomaly: boolean;
   readonly anomalyRatio: number;
   readonly attributes: Readonly<Record<string, string | number | boolean>>;
+  readonly inputPayload?: unknown;
+  readonly outputPayload?: unknown;
+  readonly annotation?: 'approval_point' | 'compensation_point' | undefined;
 }
 
 export interface TraceUiReport {

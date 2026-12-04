@@ -136,5 +136,26 @@ describe('Phase 37 Distributed Tracing Waterfall UI unit tests', () => {
     expect(pageHtml).toContain('Skip to main content');
     expect(pageHtml).toContain('aria-current="page"');
     expect(formatTraceDuration(1250)).toBe('1.25s');
+
+    const enhancedHtml = renderToStaticMarkup(
+      <TraceWaterfall
+        report={report}
+        groupBy="agent"
+        selectedSpanId="span-llm"
+        compareReport={{
+          ...report,
+          traceId: 'trace-baseline-999',
+          executionId: 'exec-baseline-999',
+          totalDurationMs: 900,
+          spanCount: 3,
+          anomalyCount: 0,
+        }}
+      />
+    );
+    expect(enhancedHtml).toContain('Agent: agent-triage');
+    expect(enhancedHtml).toContain('Annotation: Approval Point');
+    expect(enhancedHtml).toContain('Span Inspector: llm.call');
+    expect(enhancedHtml).toContain('Side-by-Side Compare: exec-ui-123 vs exec-baseline-999');
+    expect(enhancedHtml).toContain('240ms');
   });
 });
