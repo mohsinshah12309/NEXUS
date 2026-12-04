@@ -530,6 +530,38 @@ export const CheckpointReplayResponse = z.object({
   createdAt: z.string().datetime(),
 });
 
+// ── Phase 34 Checkpoint Resume Schemas ──
+export const ResumeExecutionRequest = z.object({
+  reason: NonEmptyString.trim().max(300).default('server_restart'),
+  workerId: NonEmptyString.trim().max(120).optional(),
+  expectedSteps: z.array(NonEmptyString.trim().max(120)).optional(),
+});
+
+export const ResumedIdempotencyKeyInfoSchema = z.object({
+  stepName: NonEmptyString,
+  idempotencyKey: UUIDSchema,
+  regenerated: z.boolean(),
+});
+
+export const ResumeMetadataSchema = z.object({
+  resumedFrom: z.string().nullable(),
+  resumedAt: z.string().datetime(),
+  reason: NonEmptyString,
+  resumeCount: z.number().int().min(1).max(10),
+  maxResumes: z.literal(10),
+  workerId: z.string().nullable(),
+  regeneratedIdempotencyKeys: z.array(ResumedIdempotencyKeyInfoSchema),
+});
+
+export const ResumeExecutionResponse = z.object({
+  executionId: UUIDSchema,
+  organizationId: UUIDSchema,
+  status: z.enum(EXECUTION_STATUSES),
+  completedStepCount: z.number().int().nonnegative(),
+  pendingStepsRemaining: z.array(NonEmptyString),
+  resumeMetadata: ResumeMetadataSchema,
+});
+
 // ── Approval Schemas ──
 export const ApprovalDecisionSchema = z.object({
   decision: z.enum(['approve', 'reject']),
@@ -1357,3 +1389,7 @@ export type ExecutionReplayTimelineResponseDTO = z.infer<typeof ExecutionReplayT
 export type CheckpointReplayRequestDTO = z.infer<typeof CheckpointReplayRequest>;
 export type CheckpointIdempotencyKeyDTO = z.infer<typeof CheckpointIdempotencyKeySchema>;
 export type CheckpointReplayResponseDTO = z.infer<typeof CheckpointReplayResponse>;
+export type ResumeExecutionRequestDTO = z.infer<typeof ResumeExecutionRequest>;
+export type ResumedIdempotencyKeyInfoDTO = z.infer<typeof ResumedIdempotencyKeyInfoSchema>;
+export type ResumeMetadataDTO = z.infer<typeof ResumeMetadataSchema>;
+export type ResumeExecutionResponseDTO = z.infer<typeof ResumeExecutionResponse>;

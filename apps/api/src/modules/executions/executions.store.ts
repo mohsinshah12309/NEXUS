@@ -75,6 +75,7 @@ export interface UpdateExecutionStatusInput {
   readonly organizationId: string;
   readonly executionId: string;
   readonly status: ExecutionStatus;
+  readonly input?: Readonly<Record<string, unknown>> | undefined;
   readonly totalCost?: number | undefined;
   readonly totalTokens?: number | undefined;
   readonly completedAt?: Date | null | undefined;

@@ -9,6 +9,7 @@ import { TemporalModule } from '../temporal/temporal.module';
 import { UsersModule } from '../users/users.module';
 import { WorkflowsModule } from '../workflows/workflows.module';
 
+import { CheckpointResumeService } from './checkpoint-resume.service';
 import { ExecutionsController } from './executions.controller';
 import { ExecutionsService } from './executions.service';
 import { ExecutionsStore } from './executions.store';
@@ -35,7 +36,8 @@ import { ReplayService } from './replay.service';
     },
     ExecutionsService,
     ReplayService,
+    CheckpointResumeService,
   ],
-  exports: [ExecutionsService, ExecutionsStore, ReplayService],
+  exports: [ExecutionsService, ExecutionsStore, ReplayService, CheckpointResumeService],
 })
 export class ExecutionsModule {}

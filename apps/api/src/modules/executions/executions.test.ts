@@ -4,13 +4,14 @@ import crypto from 'node:crypto';
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { AuthenticatedUser } from '@nexus/shared';
+import { InMemoryIdempotencyStore, type AuthenticatedUser } from '@nexus/shared';
 
 import type { AuditService } from '../audit/audit.service';
 import type { OrganizationsStore } from '../organizations/organizations.store';
 import type { TemporalService } from '../temporal/temporal.service';
 import type { WorkflowsService } from '../workflows/workflows.service';
 
+import { CheckpointResumeService, MAX_EXECUTION_RESUMES } from './checkpoint-resume.service';
 import { ExecutionsController } from './executions.controller';
 import { ExecutionsService, serializeExecutionHistoryToCsv } from './executions.service';
 import {
@@ -108,6 +109,7 @@ class InMemoryExecutionsStore extends ExecutionsStore {
     const updated: ExecutionHistoryRecord = {
       ...existing,
       status: input.status,
+      input: input.input !== undefined ? { ...input.input } : existing.input,
       totalCost: input.totalCost ?? existing.totalCost,
       totalTokens: input.totalTokens ?? existing.totalTokens,
       completedAt: input.completedAt ?? (isTerminal ? new Date() : existing.completedAt),
@@ -537,5 +539,108 @@ describe('Phase 33 Workflow Replay & Time-Travel Debugging unit tests', () => {
         dto: {},
       })
     ).rejects.toThrow();
+  });
+});
+
+describe('Phase 34 Checkpoint Resume Mechanism unit tests', () => {
+  it('resumes from last completed step, regenerates expired idempotency keys, logs audit event, and enforces max 10 resumes', async () => {
+    const store = new InMemoryExecutionsStore();
+    const idemStore = new InMemoryIdempotencyStore();
+    const recordSecurityEvent = vi.fn().mockResolvedValue({ id: 'audit-resume' });
+    const auditMock = { recordSecurityEvent } as unknown as AuditService;
+
+    const workflowsService = {
+      assertWorkflowVersionExists: vi.fn().mockResolvedValue({
+        id: WF_VERSION_1,
+        workflowId: '66666666-6666-4666-8666-666666666666',
+      }),
+    } as unknown as WorkflowsService;
+
+    const executionsService = new ExecutionsService(store, workflowsService, auditMock);
+    const replayService = new ReplayService(store, auditMock);
+    const resumeService = new CheckpointResumeService(store, auditMock, idemStore);
+    const controller = new ExecutionsController(
+      executionsService,
+      workflowsService,
+      {} as unknown as TemporalService,
+      replayService,
+      resumeService
+    );
+
+    const exec = await executionsService.createExecution({
+      user: ADMIN_USER,
+      dto: { workflowVersionId: WF_VERSION_1, input: { inc: 'inc-resume-1' }, agentId: AGENT_1 },
+    });
+
+    await executionsService.appendStep(ORG_A, exec.id, {
+      stepName: 'triage',
+      agentId: AGENT_1,
+      input: {},
+      output: { severity: 'high' },
+      status: 'completed',
+      durationMs: 40,
+      retryCount: 0,
+    });
+    await executionsService.appendStep(ORG_A, exec.id, {
+      stepName: 'investigate',
+      agentId: AGENT_1,
+      input: {},
+      output: { rootCause: 'oom' },
+      status: 'completed',
+      durationMs: 85,
+      retryCount: 0,
+    });
+
+    const resumed = await controller.resumeExecution(
+      ADMIN_USER,
+      exec.id,
+      {
+        reason: 'worker_crash',
+        workerId: 'worker-b',
+        expectedSteps: ['triage', 'investigate', 'planRemediation', 'executeRemediation'],
+      },
+      { ip: '127.0.0.1' }
+    );
+
+    expect(resumed.status).toBe('running');
+    expect(resumed.completedStepCount).toBe(2);
+    expect(resumed.pendingStepsRemaining).toEqual(['planRemediation', 'executeRemediation']);
+    expect(resumed.resumeMetadata.resumedFrom).toBe('investigate');
+    expect(resumed.resumeMetadata.resumeCount).toBe(1);
+    expect(resumed.resumeMetadata.regeneratedIdempotencyKeys.every((k) => k.regenerated)).toBe(
+      true
+    );
+    expect(recordSecurityEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'EXECUTION_RESUMED',
+        outcome: 'allowed',
+      })
+    );
+
+    // Exhaust up to max 10 resumes; 11th must fail with ConflictException & audit
+    for (let attempt = 2; attempt <= MAX_EXECUTION_RESUMES; attempt += 1) {
+      const next = await controller.resumeExecution(
+        ADMIN_USER,
+        exec.id,
+        { reason: `retry-${attempt}`, expectedSteps: ['planRemediation'] },
+        { ip: '127.0.0.1' }
+      );
+      expect(next.resumeMetadata.resumeCount).toBe(attempt);
+    }
+
+    await expect(
+      controller.resumeExecution(
+        ADMIN_USER,
+        exec.id,
+        { reason: 'exceed-limit' },
+        { ip: '127.0.0.1' }
+      )
+    ).rejects.toThrow('exceeded maximum resume attempts (10)');
+    expect(recordSecurityEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'EXECUTION_RESUME_LIMIT_EXCEEDED',
+        outcome: 'denied',
+      })
+    );
   });
 });

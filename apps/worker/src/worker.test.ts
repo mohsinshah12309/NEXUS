@@ -16,7 +16,9 @@ import {
   DEFAULT_TEMPORAL_ADDRESS,
   INCIDENT_ACTIVITY_RETRY_POLICY,
   INCIDENT_ACTIVITY_TIMEOUTS,
+  InMemoryCheckpointResumeAuditRecorder,
   InMemoryExecutionHistoryStore,
+  MAX_CHECKPOINT_RESUMES,
   TEMPORAL_NAMESPACE,
   TEMPORAL_TASK_QUEUE,
   computeReconnectDelayMs,
@@ -24,6 +26,7 @@ import {
   executeIdempotentActivity,
   incidentActivities,
   initializeWorker,
+  prepareWorkerCheckpointResume,
   resolveTemporalConfig,
   runWithHeartbeats,
   runWorkerWithReconnect,
@@ -641,5 +644,137 @@ describe('Phase 18 Temporal Worker Initialization unit tests', () => {
     expect(out.executionResult?.failedStepId).toBe('step-3');
     expect(out.compensationReport?.status).toBe('compensated');
     expect(out.compensationReport?.compensatedStepIds).toEqual(['step-2', 'step-1']);
+  });
+
+  it('Phase 34: resumes on a backup worker after worker-1 crash from last completed activity, regenerates expired keys, and caps at 10 resumes', async () => {
+    const { InMemoryIdempotencyStore } = await import('@nexus/shared');
+    const sharedHistoryStore = new InMemoryExecutionHistoryStore();
+    const idempotencyStore = new InMemoryIdempotencyStore();
+    const auditRecorder = new InMemoryCheckpointResumeAuditRecorder();
+
+    let worker1TriageRuns = 0;
+    const worker1 = createIncidentActivities({
+      historyStore: sharedHistoryStore,
+      triageAgent: new TriageAgent({
+        llmProvider: {
+          name: 'mock',
+          complete: async () => {
+            worker1TriageRuns += 1;
+            return {
+              content: JSON.stringify({
+                severityAssessment: 'high',
+                affectedServices: ['orders-db'],
+                urgency: 'high',
+                suggestedTools: ['read-logs'],
+                confidence: 0.85,
+                reasoning: 'DB pool saturated',
+              }),
+              provider: 'mock',
+              model: 'mock',
+              usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 },
+              durationMs: 2,
+            };
+          },
+        },
+      }),
+    });
+
+    const workflowInput = {
+      executionId: 'exec-crash-resume-1',
+      incidentId: 'inc-crash-1',
+      organizationId: 'org-crash-1',
+      title: 'Worker crash mid-workflow',
+      description: 'Simulated crash after triage & investigate',
+      severity: 'high' as const,
+      affectedServices: ['orders-db'],
+    };
+
+    // Worker 1 finishes triage & investigate, then crashes before planRemediation
+    const w1Triage = await worker1.triageActivity(workflowInput);
+    const w1Investigate = await worker1.investigateActivity(workflowInput);
+    expect(w1Triage.reusedCachedResult).toBe(false);
+    expect(w1Investigate.reusedCachedResult).toBe(false);
+    expect(worker1TriageRuns).toBe(1);
+
+    // Prepare checkpoint resume on Worker 2 (regenerates missing/expired idempotency keys & audits)
+    const resumeInfo = await prepareWorkerCheckpointResume({
+      executionId: workflowInput.executionId,
+      organizationId: workflowInput.organizationId,
+      orderedSteps: [
+        'triage',
+        'investigate',
+        'planRemediation',
+        'executeRemediation',
+        'verifyRecovery',
+      ],
+      historyStore: sharedHistoryStore,
+      idempotencyStore,
+      existingResumeCount: 0,
+      reason: 'worker_crash_redelivery',
+      workerId: 'worker-2-standby',
+      auditRecorder,
+    });
+
+    expect(resumeInfo.resumedFrom).toBe('investigate');
+    expect(resumeInfo.completedSteps).toEqual(['triage', 'investigate']);
+    expect(resumeInfo.pendingSteps).toEqual([
+      'planRemediation',
+      'executeRemediation',
+      'verifyRecovery',
+    ]);
+    expect(resumeInfo.resumeCount).toBe(1);
+    expect(resumeInfo.stepIdempotencyKeys.every((k) => k.regenerated)).toBe(true);
+    expect(auditRecorder.entries[0]?.action).toBe('EXECUTION_RESUMED');
+
+    // Worker 2 replays activities sharing historyStore -> completed steps reuse cache (zero re-execution)
+    let worker2TriageRuns = 0;
+    const worker2 = createIncidentActivities({
+      historyStore: sharedHistoryStore,
+      triageAgent: new TriageAgent({
+        llmProvider: {
+          name: 'mock',
+          complete: async () => {
+            worker2TriageRuns += 1;
+            return {
+              content: JSON.stringify({
+                severityAssessment: 'low',
+                affectedServices: [],
+                urgency: 'low',
+                suggestedTools: [],
+                confidence: 0.5,
+                reasoning: 'Should not run',
+              }),
+              provider: 'mock',
+              model: 'mock',
+              usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+              durationMs: 1,
+            };
+          },
+        },
+      }),
+    });
+
+    const w2Triage = await worker2.triageActivity(workflowInput);
+    const w2Investigate = await worker2.investigateActivity(workflowInput);
+    const w2Plan = await worker2.planRemediationActivity(workflowInput);
+    expect(w2Triage.reusedCachedResult).toBe(true);
+    expect(w2Investigate.reusedCachedResult).toBe(true);
+    expect(w2Plan.reusedCachedResult).toBe(false);
+    expect(worker2TriageRuns).toBe(0);
+
+    // Exceeding MAX_CHECKPOINT_RESUMES (10) throws & audits
+    await expect(
+      prepareWorkerCheckpointResume({
+        executionId: workflowInput.executionId,
+        organizationId: workflowInput.organizationId,
+        orderedSteps: ['triage'],
+        historyStore: sharedHistoryStore,
+        existingResumeCount: MAX_CHECKPOINT_RESUMES,
+        reason: 'retry_loop',
+        workerId: 'worker-2-standby',
+        auditRecorder,
+      })
+    ).rejects.toThrow(`max ${MAX_CHECKPOINT_RESUMES} resumes`);
+    expect(auditRecorder.entries[1]?.action).toBe('EXECUTION_RESUME_LIMIT_EXCEEDED');
   });
 });

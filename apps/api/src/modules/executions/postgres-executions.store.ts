@@ -191,6 +191,7 @@ export class PostgresExecutionsStore extends TenantScopedPgRepository implements
       .update(executions)
       .set({
         status: input.status,
+        ...(input.input !== undefined ? { input: { ...input.input } } : {}),
         ...(input.totalCost !== undefined ? { totalCost: input.totalCost.toFixed(6) } : {}),
         ...(input.totalTokens !== undefined ? { totalTokens: input.totalTokens } : {}),
         ...(input.completedAt !== undefined

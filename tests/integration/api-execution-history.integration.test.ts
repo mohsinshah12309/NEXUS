@@ -18,6 +18,7 @@ import {
   OrganizationResponse,
   PruneExecutionRetentionResponse,
   ReplayStepSnapshotSchema,
+  ResumeExecutionResponse,
 } from '@nexus/contracts';
 import {
   type PostgresClientHandle,
@@ -343,6 +344,27 @@ describe.runIf(hasLivePostgres)(
       const checkpointPayload = CheckpointReplayResponse.parse(await checkpointRes.json());
       expect(checkpointPayload.newExecutionId).not.toBe(createdExec.id);
       expect(checkpointPayload.generatedIdempotencyKeys).toHaveLength(1);
+
+      // 8. Phase 34 Checkpoint Resume on the forked execution + audit check
+      const resumeRes = await fetch(
+        `${baseUrl}/executions/${checkpointPayload.newExecutionId}/resume`,
+        {
+          method: 'POST',
+          headers: authHeaders,
+          body: JSON.stringify({
+            reason: 'worker_crash_redelivery',
+            workerId: 'worker-standby-01',
+            expectedSteps: ['triage', 'verify-recovery'],
+          }),
+        }
+      );
+      expect(resumeRes.status).toBe(200);
+      const resumedPayload = ResumeExecutionResponse.parse(await resumeRes.json());
+      expect(resumedPayload.resumeMetadata.resumeCount).toBe(1);
+      expect(resumedPayload.resumeMetadata.reason).toBe('worker_crash_redelivery');
+      expect(
+        resumedPayload.resumeMetadata.regeneratedIdempotencyKeys.length
+      ).toBeGreaterThanOrEqual(1);
     }, 60_000);
   }
 );

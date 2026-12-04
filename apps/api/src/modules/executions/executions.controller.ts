@@ -13,6 +13,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Optional,
   Param,
   Patch,
   Post,
@@ -44,6 +45,9 @@ import {
   RecordExecutionStepRequest,
   type RecordExecutionStepRequestDTO,
   type ReplayStepSnapshotDTO,
+  ResumeExecutionRequest,
+  type ResumeExecutionRequestDTO,
+  type ResumeExecutionResponseDTO,
   StartIncidentWorkflowRequest,
   type StartIncidentWorkflowRequestDTO,
   type StartIncidentWorkflowResponseDTO,
@@ -69,6 +73,7 @@ import { RequirePermission } from '../users/decorators/require-permission.decora
 import { PermissionsGuard } from '../users/guards/permissions.guard';
 import { WorkflowsService } from '../workflows/workflows.service';
 
+import { CheckpointResumeService } from './checkpoint-resume.service';
 import { type ExecutionCreatedWithTrace, ExecutionsService } from './executions.service';
 import { ReplayService } from './replay.service';
 
@@ -95,7 +100,8 @@ export class ExecutionsController {
     private readonly executionsService: ExecutionsService,
     private readonly workflowsService: WorkflowsService,
     private readonly temporalService: TemporalService,
-    private readonly replayService: ReplayService
+    private readonly replayService: ReplayService,
+    @Optional() private readonly checkpointResumeService?: CheckpointResumeService
   ) {}
 
   @Get()
@@ -381,6 +387,31 @@ export class ExecutionsController {
     return this.replayService.createExecutionFromCheckpoint({
       user,
       sourceExecutionId: executionId,
+      dto: body,
+      ipAddress: request.ip,
+    });
+  }
+
+  @Post(':id/resume')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('executions:write')
+  @ApiOperation({
+    summary:
+      'Resume an interrupted execution from last completed step (max 10 resumes, regenerates expired keys)',
+  })
+  async resumeExecution(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') executionId: string,
+    @Body(new ZodValidationPipe(ResumeExecutionRequest)) body: ResumeExecutionRequestDTO,
+    @Req() request: RequestWithIp
+  ): Promise<ResumeExecutionResponseDTO> {
+    if (this.checkpointResumeService === undefined) {
+      throw new BadRequestException('CheckpointResumeService unavailable');
+    }
+    return this.checkpointResumeService.resumeFromCheckpoint({
+      user,
+      executionId,
       dto: body,
       ipAddress: request.ip,
     });
