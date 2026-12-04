@@ -71,6 +71,13 @@
       "when": 1796377880506,
       "tag": "0009_approval_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796379370029,
+      "tag": "0010_policy_engine",
+      "breakpoints": true
     }
   ]
 }

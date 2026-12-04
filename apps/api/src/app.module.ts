@@ -16,6 +16,7 @@ import { EvaluationsModule } from './modules/evaluations/evaluations.module';
 import { ExecutionsModule } from './modules/executions/executions.module';
 import { IncidentsModule } from './modules/incidents/incidents.module';
 import { OrganizationsModule } from './modules/organizations/organizations.module';
+import { PoliciesModule } from './modules/policies/policies.module';
 import { TemporalModule } from './modules/temporal/temporal.module';
 import { ToolsModule } from './modules/tools/tools.module';
 import { UsersModule } from './modules/users/users.module';
@@ -34,6 +35,7 @@ import { WorkflowsModule } from './modules/workflows/workflows.module';
     ExecutionsModule,
     IncidentsModule,
     ApprovalsModule,
+    PoliciesModule,
     EvaluationsModule,
     AuditModule,
   ],

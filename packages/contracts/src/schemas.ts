@@ -19,6 +19,7 @@ import type {
   ModelProvider,
   OrganizationPlan,
   Permission,
+  PolicyRuleEffect,
   RoleName,
   ToolCategory,
   ToolProvider,
@@ -1015,6 +1016,72 @@ export const ApprovalAnalyticsResponse = z.object({
   ),
 });
 
+// ── Policy-as-Code Schemas (Phase 28) ──
+const POLICY_RULE_EFFECT_VALUES = [
+  'allow',
+  'deny',
+  'require-approval',
+] as const satisfies readonly PolicyRuleEffect[];
+
+export const PolicyRuleConditionSchema = z.object({
+  action: NonEmptyString.trim().max(120).optional(),
+  actionPrefix: NonEmptyString.trim().max(120).optional(),
+  resourceContains: NonEmptyString.trim().max(200).optional(),
+  environment: z.enum(['staging', 'production']).optional(),
+  riskLevel: z.enum(RISK_LEVELS).optional(),
+  budgetExceeded: z.boolean().optional(),
+});
+
+export const PolicyRuleDefinitionSchema = z.object({
+  id: NonEmptyString.trim().max(120),
+  name: NonEmptyString.trim().max(160),
+  description: z.string().trim().max(500),
+  effect: z.enum(POLICY_RULE_EFFECT_VALUES),
+  priority: z.number().int().min(0).max(10_000),
+  condition: PolicyRuleConditionSchema,
+});
+
+export const CreatePolicyVersionRequest = z.object({
+  name: NonEmptyString.trim().max(120),
+  description: z.string().trim().min(1).max(500),
+  rules: z.array(PolicyRuleDefinitionSchema).min(1).max(100),
+  adminApproved: z.boolean().default(true),
+});
+
+export const EvaluatePolicyRequest = z.object({
+  agentId: NonEmptyString.trim().max(200),
+  action: NonEmptyString.trim().max(120),
+  resource: NonEmptyString.trim().max(300),
+  riskLevel: z.enum(RISK_LEVELS),
+  environment: z.enum(['staging', 'production']).optional(),
+  isIrreversible: z.boolean().optional(),
+  targetOrganizationId: UUIDSchema.optional(),
+  budgetExceeded: z.boolean().optional(),
+  currentSpendUsd: z.number().nonnegative().optional(),
+  monthlyLimitUsd: z.number().positive().optional(),
+});
+
+export const OrganizationPolicyResponse = z.object({
+  id: UUIDSchema,
+  organizationId: UUIDSchema,
+  name: NonEmptyString,
+  description: z.string(),
+  version: z.number().int().positive(),
+  rules: z.array(PolicyRuleDefinitionSchema),
+  isActive: z.boolean(),
+  approvedBy: UUIDSchema,
+  createdBy: UUIDSchema,
+  createdAt: z.string().datetime(),
+});
+
+export const PolicyEvaluationResponse = z.object({
+  allowed: z.boolean(),
+  reason: NonEmptyString,
+  requiresApproval: z.boolean(),
+  matchedPolicyId: NonEmptyString,
+  evaluationDurationMs: z.number().nonnegative(),
+});
+
 // ── Exported Types ──
 export type ZodValidationIssueDTO = z.infer<typeof ZodValidationIssueSchema>;
 export type ApiErrorResponseDTO = z.infer<typeof ApiErrorResponseSchema>;
@@ -1112,3 +1179,9 @@ export type BulkApprovalDecisionRequestDTO = z.infer<typeof BulkApprovalDecision
 export type BulkApprovalDecisionResponseDTO = z.infer<typeof BulkApprovalDecisionResponse>;
 export type ApprovalTemplateResponseDTO = z.infer<typeof ApprovalTemplateResponse>;
 export type ApprovalAnalyticsResponseDTO = z.infer<typeof ApprovalAnalyticsResponse>;
+export type PolicyRuleConditionDTO = z.infer<typeof PolicyRuleConditionSchema>;
+export type PolicyRuleDefinitionDTO = z.infer<typeof PolicyRuleDefinitionSchema>;
+export type CreatePolicyVersionRequestDTO = z.infer<typeof CreatePolicyVersionRequest>;
+export type EvaluatePolicyRequestDTO = z.infer<typeof EvaluatePolicyRequest>;
+export type OrganizationPolicyResponseDTO = z.infer<typeof OrganizationPolicyResponse>;
+export type PolicyEvaluationResponseDTO = z.infer<typeof PolicyEvaluationResponse>;

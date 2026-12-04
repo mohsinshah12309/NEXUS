@@ -182,6 +182,7 @@ describe('PostgreSQL helper & Drizzle schema', () => {
         'workflows',
         'incidents',
         'approvalRequests',
+        'organizationPolicies',
       ]);
     });
   });

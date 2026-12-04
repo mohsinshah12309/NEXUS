@@ -8,11 +8,107 @@ import {
   type AgentId,
   type OrganizationId,
   type PolicyDecision,
+  type PolicyEvaluationResult,
+  type PolicyRuleCondition,
+  type PolicyRuleDefinition,
   type Tool,
+  type ToolRiskLevel,
   getRequiredApprovalsForTool,
 } from '@nexus/shared';
 
-export type { ActionRequest, PolicyDecision };
+export type { ActionRequest, PolicyDecision, PolicyEvaluationResult, PolicyRuleDefinition };
+
+export const BUILTIN_POLICY_RULES: readonly PolicyRuleDefinition[] = [
+  {
+    id: 'builtin-budget-exceeded-deny',
+    name: 'Budget Exceeded Deny',
+    description: 'Deny all new executions once monthly organization budget is exhausted.',
+    effect: 'deny',
+    priority: 1000,
+    condition: { budgetExceeded: true },
+  },
+  {
+    id: 'builtin-delete-production-deny',
+    name: 'Delete Production Resource Deny',
+    description: 'Always deny destructive delete operations targeting production resources.',
+    effect: 'deny',
+    priority: 950,
+    condition: { actionPrefix: 'delete', environment: 'production' },
+  },
+  {
+    id: 'builtin-restart-service-approval',
+    name: 'Restart Service Require Approval',
+    description: 'Require explicit human approval before restarting services.',
+    effect: 'require-approval',
+    priority: 500,
+    condition: { action: 'restart-service' },
+  },
+  {
+    id: 'builtin-read-logs-allow',
+    name: 'Read Logs Always Allow',
+    description: 'Always allow read-only log inspection.',
+    effect: 'allow',
+    priority: 100,
+    condition: { action: 'read-logs' },
+  },
+];
+
+export interface PolicyAsCodeInput {
+  readonly request: ActionRequest & {
+    readonly environment?: 'staging' | 'production' | undefined;
+    readonly isIrreversible?: boolean | undefined;
+  };
+  readonly context?:
+    | (PolicyEvaluationContext & {
+        readonly budgetExceeded?: boolean | undefined;
+        readonly currentSpendUsd?: number | undefined;
+        readonly monthlyLimitUsd?: number | undefined;
+        readonly organizationPolicies?: readonly PolicyRuleDefinition[] | undefined;
+      })
+    | undefined;
+}
+
+function matchesPolicyCondition(
+  condition: PolicyRuleCondition,
+  input: PolicyAsCodeInput,
+  budgetExceeded: boolean
+): boolean {
+  if (condition.budgetExceeded !== undefined && condition.budgetExceeded !== budgetExceeded) {
+    return false;
+  }
+  const normalizedAction = input.request.action.trim().toLowerCase();
+  if (
+    condition.action !== undefined &&
+    normalizedAction !== condition.action.trim().toLowerCase()
+  ) {
+    return false;
+  }
+  if (
+    condition.actionPrefix !== undefined &&
+    !normalizedAction.startsWith(condition.actionPrefix.trim().toLowerCase())
+  ) {
+    return false;
+  }
+  if (
+    condition.resourceContains !== undefined &&
+    !input.request.resource
+      .trim()
+      .toLowerCase()
+      .includes(condition.resourceContains.trim().toLowerCase())
+  ) {
+    return false;
+  }
+  const effectiveEnvironment: 'staging' | 'production' | undefined =
+    input.request.environment ??
+    (input.request.resource.toLowerCase().includes('prod') ? 'production' : undefined);
+  if (condition.environment !== undefined && effectiveEnvironment !== condition.environment) {
+    return false;
+  }
+  if (condition.riskLevel !== undefined && input.request.riskLevel !== condition.riskLevel) {
+    return false;
+  }
+  return true;
+}
 
 export const AGENT_FORBIDDEN_SCOPES = new Set<string>([
   'admin',
@@ -233,6 +329,121 @@ export class PolicyEngine {
     return {
       allowed: false,
       reason: 'Policy not configured',
+    };
+  }
+
+  /**
+   * Deterministic (< 50ms, zero-LLM) Policy-as-Code evaluation combining built-in guardrails
+   * (cross-tenant, budget exceeded, delete prod, restart approval, read-logs allow) with org policies.
+   */
+  evaluatePolicyAsCode(input: PolicyAsCodeInput): PolicyEvaluationResult {
+    const startedNs = performance.now();
+    const elapsedMs = (): number =>
+      Number(Math.max(0.01, performance.now() - startedNs).toFixed(3));
+
+    if (!hasNonEmptyId(input.request.organizationId)) {
+      return {
+        allowed: false,
+        requiresApproval: false,
+        reason: 'Cross-tenant access denied: action request missing organizationId',
+        matchedPolicyId: 'builtin-cross-tenant-deny',
+        evaluationDurationMs: elapsedMs(),
+      };
+    }
+
+    if (input.context?.actorOrganizationId !== undefined) {
+      const tenantCheck = this.evaluateTenantAccess({
+        actorOrganizationId: input.context.actorOrganizationId,
+        targetOrganizationId: input.request.organizationId,
+        action: input.request.action,
+        resource: input.request.resource,
+        isMemberOfTargetOrg: input.context.isMemberOfTargetOrg,
+      });
+      if (!tenantCheck.allowed) {
+        return {
+          allowed: false,
+          requiresApproval: false,
+          reason: tenantCheck.reason ?? 'Cross-tenant access denied',
+          matchedPolicyId: 'builtin-cross-tenant-deny',
+          evaluationDurationMs: elapsedMs(),
+        };
+      }
+    }
+
+    const budgetExceeded =
+      input.context?.budgetExceeded === true ||
+      (input.context?.monthlyLimitUsd !== undefined &&
+        input.context.currentSpendUsd !== undefined &&
+        input.context.currentSpendUsd >= input.context.monthlyLimitUsd);
+
+    const candidateRules = [
+      ...BUILTIN_POLICY_RULES,
+      ...(input.context?.organizationPolicies ?? []),
+    ].sort((a, b) => b.priority - a.priority);
+
+    const matchedRules = candidateRules.filter((rule) =>
+      matchesPolicyCondition(rule.condition, input, budgetExceeded)
+    );
+
+    const denyMatch = matchedRules.find((rule) => rule.effect === 'deny');
+    if (denyMatch !== undefined) {
+      return {
+        allowed: false,
+        requiresApproval: false,
+        reason: `Denied by policy "${denyMatch.name}": ${denyMatch.description}`,
+        matchedPolicyId: denyMatch.id,
+        evaluationDurationMs: elapsedMs(),
+      };
+    }
+
+    if (input.request.isIrreversible === true) {
+      return {
+        allowed: false,
+        requiresApproval: true,
+        reason: 'Irreversible action requires double human approval by policy',
+        matchedPolicyId: 'builtin-irreversible-approval',
+        evaluationDurationMs: elapsedMs(),
+      };
+    }
+
+    const approvalMatch = matchedRules.find((rule) => rule.effect === 'require-approval');
+    if (approvalMatch !== undefined) {
+      return {
+        allowed: false,
+        requiresApproval: true,
+        reason: `Approval required by policy "${approvalMatch.name}": ${approvalMatch.description}`,
+        matchedPolicyId: approvalMatch.id,
+        evaluationDurationMs: elapsedMs(),
+      };
+    }
+
+    const allowMatch = matchedRules.find((rule) => rule.effect === 'allow');
+    if (allowMatch !== undefined) {
+      return {
+        allowed: true,
+        requiresApproval: false,
+        reason: `Allowed by policy "${allowMatch.name}": ${allowMatch.description}`,
+        matchedPolicyId: allowMatch.id,
+        evaluationDurationMs: elapsedMs(),
+      };
+    }
+
+    if ((input.request.riskLevel as ToolRiskLevel) === 'high') {
+      return {
+        allowed: false,
+        requiresApproval: true,
+        reason: 'High-risk action requires explicit human approval',
+        matchedPolicyId: 'builtin-high-risk-default-approval',
+        evaluationDurationMs: elapsedMs(),
+      };
+    }
+
+    return {
+      allowed: false,
+      requiresApproval: false,
+      reason: `No allow policy configured for action "${input.request.action}"`,
+      matchedPolicyId: 'builtin-default-deny',
+      evaluationDurationMs: elapsedMs(),
     };
   }
 }

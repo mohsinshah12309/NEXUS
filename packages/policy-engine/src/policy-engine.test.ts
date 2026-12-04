@@ -135,4 +135,107 @@ describe('@nexus/policy-engine cross-tenant isolation', () => {
     });
     expect(irrevTwoApprovals.allowed).toBe(true);
   });
+
+  it('Phase 28: evaluates Policy-as-Code rules deterministically in < 50ms (allow, require-approval, deny, cross-org, budget)', () => {
+    const allowLogs = engine.evaluatePolicyAsCode({
+      request: {
+        agentId: agentA,
+        organizationId: orgA,
+        action: 'read-logs',
+        resource: 'service/checkout-api',
+        riskLevel: 'low',
+      },
+      context: { actorOrganizationId: orgA },
+    });
+    expect(allowLogs.allowed).toBe(true);
+    expect(allowLogs.requiresApproval).toBe(false);
+    expect(allowLogs.matchedPolicyId).toBe('builtin-read-logs-allow');
+    expect(allowLogs.evaluationDurationMs).toBeLessThan(50);
+
+    const restartApproval = engine.evaluatePolicyAsCode({
+      request: {
+        agentId: agentA,
+        organizationId: orgA,
+        action: 'restart-service',
+        resource: 'service/checkout-api',
+        riskLevel: 'high',
+      },
+      context: { actorOrganizationId: orgA },
+    });
+    expect(restartApproval.allowed).toBe(false);
+    expect(restartApproval.requiresApproval).toBe(true);
+    expect(restartApproval.matchedPolicyId).toBe('builtin-restart-service-approval');
+
+    const deleteProd = engine.evaluatePolicyAsCode({
+      request: {
+        agentId: agentA,
+        organizationId: orgA,
+        action: 'delete-resource',
+        resource: 'cluster/payments-prod',
+        environment: 'production',
+        riskLevel: 'high',
+      },
+      context: { actorOrganizationId: orgA },
+    });
+    expect(deleteProd.allowed).toBe(false);
+    expect(deleteProd.requiresApproval).toBe(false);
+    expect(deleteProd.matchedPolicyId).toBe('builtin-delete-production-deny');
+
+    const crossOrg = engine.evaluatePolicyAsCode({
+      request: {
+        agentId: agentA,
+        organizationId: orgB,
+        action: 'read-logs',
+        resource: 'logs',
+        riskLevel: 'low',
+      },
+      context: { actorOrganizationId: orgA },
+    });
+    expect(crossOrg.allowed).toBe(false);
+    expect(crossOrg.matchedPolicyId).toBe('builtin-cross-tenant-deny');
+
+    const budgetDenied = engine.evaluatePolicyAsCode({
+      request: {
+        agentId: agentA,
+        organizationId: orgA,
+        action: 'read-logs',
+        resource: 'logs',
+        riskLevel: 'low',
+      },
+      context: {
+        actorOrganizationId: orgA,
+        currentSpendUsd: 105,
+        monthlyLimitUsd: 100,
+      },
+    });
+    expect(budgetDenied.allowed).toBe(false);
+    expect(budgetDenied.matchedPolicyId).toBe('builtin-budget-exceeded-deny');
+
+    const customOrgAllow = engine.evaluatePolicyAsCode({
+      request: {
+        agentId: agentA,
+        organizationId: orgA,
+        action: 'scale-resource',
+        resource: 'deployment/worker',
+        environment: 'staging',
+        riskLevel: 'low',
+      },
+      context: {
+        actorOrganizationId: orgA,
+        organizationPolicies: [
+          {
+            id: 'org-policy-scale-staging',
+            name: 'Allow Staging Autoscale',
+            description: 'Permit low-risk staging scaling automatically',
+            effect: 'allow',
+            priority: 400,
+            condition: { action: 'scale-resource', environment: 'staging', riskLevel: 'low' },
+          },
+        ],
+      },
+    });
+    expect(customOrgAllow.allowed).toBe(true);
+    expect(customOrgAllow.requiresApproval).toBe(false);
+    expect(customOrgAllow.matchedPolicyId).toBe('org-policy-scale-staging');
+  });
 });

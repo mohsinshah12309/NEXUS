@@ -33,6 +33,7 @@ import type {
   ModelConfig,
   OrganizationSettings,
   Permission,
+  PolicyRuleDefinition,
   RoleName,
   ToolCategory,
   ToolExample,
@@ -570,6 +571,36 @@ export const approvalRequests = pgTable(
   })
 );
 
+export const organizationPolicies = pgTable(
+  'organization_policies',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    description: text('description').notNull(),
+    version: integer('version').notNull().default(1),
+    rules: jsonb('rules').$type<readonly PolicyRuleDefinition[]>().notNull(),
+    isActive: boolean('is_active').notNull().default(true),
+    approvedBy: uuid('approved_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    policyOrgNameVersionUniqueIdx: uniqueIndex('idx_pg_policy_org_name_version_unique').on(
+      table.organizationId,
+      table.name,
+      table.version
+    ),
+    policyOrgActiveIdx: index('idx_pg_policy_org_active').on(table.organizationId, table.isActive),
+  })
+);
+
 export const relationalSchema = {
   organizations,
   users,
@@ -590,6 +621,7 @@ export const relationalSchema = {
   workflows,
   incidents,
   approvalRequests,
+  organizationPolicies,
 } as const;
 
 export type OrganizationRow = typeof organizations.$inferSelect;
@@ -648,3 +680,6 @@ export type NewIncidentRow = typeof incidents.$inferInsert;
 
 export type ApprovalRequestRow = typeof approvalRequests.$inferSelect;
 export type NewApprovalRequestRow = typeof approvalRequests.$inferInsert;
+
+export type OrganizationPolicyRow = typeof organizationPolicies.$inferSelect;
+export type NewOrganizationPolicyRow = typeof organizationPolicies.$inferInsert;
