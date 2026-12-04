@@ -8,7 +8,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { AuditLogResponseDTO } from '@nexus/contracts';
 import type { Permission } from '@nexus/shared';
 
-import { type AuditLogRecord, AuditStore } from './audit.store';
+import { type AuditLogRecord, AuditStore, type CreateAuditLogInput } from './audit.store';
 
 export interface PermissionDeniedAuditInput {
   readonly organizationId: string;
@@ -70,6 +70,21 @@ export class AuditService {
       requestId: input.requestId ?? null,
       ipAddress: input.ipAddress ?? null,
     });
+  }
+
+  async recordSecurityEvent(input: CreateAuditLogInput): Promise<AuditLogRecord> {
+    this.logger.log(
+      JSON.stringify({
+        event: 'audit_event',
+        organizationId: input.organizationId,
+        actorUserId: input.actorUserId ?? null,
+        action: input.action,
+        resource: input.resource,
+        outcome: input.outcome,
+      })
+    );
+
+    return this.auditStore.insertAuditLog(input);
   }
 
   async listAuditLogs(organizationId: string, limit = 50): Promise<readonly AuditLogResponseDTO[]> {

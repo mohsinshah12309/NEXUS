@@ -163,6 +163,27 @@ export class TemporalService implements OnModuleDestroy {
     return (await handle.result()) as TResult;
   }
 
+  async signalApprovalDecision(
+    workflowId: string,
+    payload: {
+      readonly approvalId: string;
+      readonly decision: 'approve' | 'reject' | 'expired';
+      readonly decidedBy: string;
+      readonly comment?: string | undefined;
+    }
+  ): Promise<void> {
+    const { client } = await this.ensureClient();
+    try {
+      const handle = client.workflow.getHandle(workflowId);
+      await handle.signal('approvalDecision', payload);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new ServiceUnavailableException(
+        `Failed to signal Temporal workflow "${workflowId}": ${message}`
+      );
+    }
+  }
+
   async onModuleDestroy(): Promise<void> {
     if (this.connection !== undefined) {
       await this.connection.close().catch(() => undefined);

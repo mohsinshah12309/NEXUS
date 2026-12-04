@@ -3,23 +3,33 @@
  * Phase 18: Temporal Workflow Orchestration
  */
 
-import { proxyActivities } from '@temporalio/workflow';
+import { condition, defineSignal, proxyActivities, setHandler } from '@temporalio/workflow';
 
 import type { ActivityStageResult, IncidentWorkflowInput } from '../activities/incident.activities';
 
 export type { ActivityStageResult, IncidentWorkflowInput };
 
+export interface ApprovalSignalPayload {
+  readonly approvalId: string;
+  readonly decision: 'approve' | 'reject' | 'expired';
+  readonly decidedBy: string;
+  readonly comment?: string | undefined;
+}
+
+export const approvalDecisionSignal = defineSignal<[ApprovalSignalPayload]>('approvalDecision');
+
 export interface IncidentWorkflowResult {
   readonly incidentId: string;
   readonly executionId: string;
   readonly organizationId: string;
-  readonly status: 'completed';
+  readonly status: 'completed' | 'rejected' | 'expired';
+  readonly approvalDecision?: ApprovalSignalPayload | undefined;
   readonly stages: {
     readonly triage: ActivityStageResult;
     readonly investigate: ActivityStageResult;
     readonly planRemediation: ActivityStageResult;
-    readonly executeRemediation: ActivityStageResult;
-    readonly verifyRecovery: ActivityStageResult;
+    readonly executeRemediation?: ActivityStageResult | undefined;
+    readonly verifyRecovery?: ActivityStageResult | undefined;
   };
 }
 
@@ -45,11 +55,49 @@ const activities = proxyActivities<{
  * remediation planning, execution, and recovery verification.
  */
 export async function IncidentInvestigationWorkflow(
-  input: IncidentWorkflowInput
+  input: IncidentWorkflowInput & { readonly requireApproval?: boolean | undefined }
 ): Promise<IncidentWorkflowResult> {
+  let decision: ApprovalSignalPayload | undefined;
+  setHandler(approvalDecisionSignal, (payload) => {
+    decision = payload;
+  });
+
   const triage = await activities.triageActivity(input);
   const investigate = await activities.investigateActivity(input);
   const planRemediation = await activities.planRemediationActivity(input);
+
+  if (input.requireApproval === true) {
+    const received = await condition(() => decision !== undefined, '1 hour');
+    if (!received || decision === undefined) {
+      return {
+        incidentId: input.incidentId,
+        executionId: input.executionId,
+        organizationId: input.organizationId,
+        status: 'expired',
+        stages: {
+          triage,
+          investigate,
+          planRemediation,
+        },
+      };
+    }
+
+    if (decision.decision !== 'approve') {
+      return {
+        incidentId: input.incidentId,
+        executionId: input.executionId,
+        organizationId: input.organizationId,
+        status: decision.decision === 'expired' ? 'expired' : 'rejected',
+        approvalDecision: decision,
+        stages: {
+          triage,
+          investigate,
+          planRemediation,
+        },
+      };
+    }
+  }
+
   const executeRemediation = await activities.executeRemediationActivity(input);
   const verifyRecovery = await activities.verifyRecoveryActivity(input);
 
@@ -58,6 +106,7 @@ export async function IncidentInvestigationWorkflow(
     executionId: input.executionId,
     organizationId: input.organizationId,
     status: 'completed',
+    ...(decision !== undefined ? { approvalDecision: decision } : {}),
     stages: {
       triage,
       investigate,

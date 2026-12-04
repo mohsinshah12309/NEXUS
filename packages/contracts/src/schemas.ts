@@ -105,6 +105,7 @@ const APPROVAL_STATUSES = [
   'approved',
   'rejected',
   'expired',
+  'revoked',
 ] as const satisfies readonly ApprovalStatus[];
 const EVALUATION_RUN_STATUSES = [
   'pending',
@@ -902,6 +903,69 @@ export const CreateIncidentResponse = IncidentResponse.extend({
   deduplicated: z.boolean(),
 });
 
+// ── Human Approval Workflow Schemas (Phase 25 & Phase 26) ──
+export const ApprovalContextSchema = z.object({
+  whatAction: NonEmptyString.trim().max(500),
+  why: NonEmptyString.trim().max(2000),
+  system: NonEmptyString.trim().max(200),
+  targetResource: NonEmptyString.trim().max(250).optional(),
+  evidence: z.array(NonEmptyString.trim().max(1000)).max(50).default([]),
+  permissionsRequired: z.array(NonEmptyString.trim().max(120)).max(30).default([]),
+  templateId: z.string().trim().max(120).optional(),
+  remediationPlanId: UUIDSchema.optional(),
+  temporalWorkflowId: z.string().trim().max(256).optional(),
+});
+
+export const CreateApprovalRequest = z.object({
+  executionId: UUIDSchema,
+  incidentId: UUIDSchema.optional(),
+  action: NonEmptyString.trim().max(250),
+  reason: NonEmptyString.trim().max(2000),
+  riskLevel: z.enum(RISK_LEVELS),
+  proposedBy: NonEmptyString.trim().max(256),
+  context: ApprovalContextSchema.optional(),
+  ttlSeconds: z.number().int().min(60).max(86_400).default(3600),
+});
+
+export const DecideApprovalRequest = z.object({
+  decision: z.enum(['approve', 'reject']),
+  comment: z.string().trim().max(1000).optional(),
+});
+
+export const ApprovalDecisionHistoryItemSchema = z.object({
+  action: NonEmptyString,
+  actorUserId: UUIDSchema.nullable(),
+  reason: NonEmptyString,
+  ipAddress: z.string().nullable(),
+  createdAt: z.string().datetime(),
+});
+
+export const ApprovalRequestResponse = z.object({
+  id: UUIDSchema,
+  organizationId: UUIDSchema,
+  executionId: UUIDSchema,
+  incidentId: UUIDSchema.nullable(),
+  action: NonEmptyString,
+  reason: NonEmptyString,
+  riskLevel: z.enum(RISK_LEVELS),
+  proposedBy: NonEmptyString,
+  status: z.enum(APPROVAL_STATUSES),
+  context: ApprovalContextSchema,
+  expiresAt: z.string().datetime(),
+  escalated: z.boolean(),
+  escalatedAt: z.string().datetime().nullable(),
+  escalatedTo: z.string().nullable(),
+  decidedBy: UUIDSchema.nullable(),
+  decidedAt: z.string().datetime().nullable(),
+  comment: z.string().nullable(),
+  revokedBy: UUIDSchema.nullable(),
+  revokedAt: z.string().datetime().nullable(),
+  revokeReason: z.string().nullable(),
+  decisionHistory: z.array(ApprovalDecisionHistoryItemSchema).optional(),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+
 // ── Exported Types ──
 export type ZodValidationIssueDTO = z.infer<typeof ZodValidationIssueSchema>;
 export type ApiErrorResponseDTO = z.infer<typeof ApiErrorResponseSchema>;
@@ -989,3 +1053,8 @@ export type ListIncidentsQueryDTO = z.infer<typeof ListIncidentsQuery>;
 export type IncidentExecutionSummaryDTO = z.infer<typeof IncidentExecutionSummarySchema>;
 export type IncidentResponseDTO = z.infer<typeof IncidentResponse>;
 export type CreateIncidentResponseDTO = z.infer<typeof CreateIncidentResponse>;
+export type ApprovalContextDTO = z.infer<typeof ApprovalContextSchema>;
+export type CreateApprovalRequestDTO = z.infer<typeof CreateApprovalRequest>;
+export type DecideApprovalRequestDTO = z.infer<typeof DecideApprovalRequest>;
+export type ApprovalDecisionHistoryItemDTO = z.infer<typeof ApprovalDecisionHistoryItemSchema>;
+export type ApprovalRequestResponseDTO = z.infer<typeof ApprovalRequestResponse>;

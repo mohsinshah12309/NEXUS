@@ -9,6 +9,7 @@ import { DatabaseModule } from './database/database.module';
 import { HealthController } from './health.controller';
 import { HealthService } from './health.service';
 import { AgentsModule } from './modules/agents/agents.module';
+import { ApprovalsModule } from './modules/approvals/approvals.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { EvaluationsModule } from './modules/evaluations/evaluations.module';
@@ -32,6 +33,7 @@ import { WorkflowsModule } from './modules/workflows/workflows.module';
     TemporalModule,
     ExecutionsModule,
     IncidentsModule,
+    ApprovalsModule,
     EvaluationsModule,
     AuditModule,
   ],

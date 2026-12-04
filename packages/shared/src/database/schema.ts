@@ -22,6 +22,8 @@ import {
 import type {
   AgentEvaluationMetrics,
   AgentStatus,
+  ApprovalContextPayload,
+  ApprovalStatus,
   IncidentSeverity,
   IncidentSource,
   IncidentStatus,
@@ -527,6 +529,47 @@ export const incidents = pgTable(
   })
 );
 
+export const approvalRequests = pgTable(
+  'approval_requests',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    executionId: uuid('execution_id').notNull(),
+    incidentId: uuid('incident_id'),
+    action: text('action').notNull(),
+    reason: text('reason').notNull(),
+    riskLevel: text('risk_level').$type<ToolRiskLevel>().notNull(),
+    proposedBy: text('proposed_by').notNull(),
+    status: text('status').$type<ApprovalStatus>().notNull().default('pending'),
+    context: jsonb('context').$type<ApprovalContextPayload>().notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    escalatedAt: timestamp('escalated_at', { withTimezone: true }),
+    escalatedTo: text('escalated_to'),
+    decidedBy: uuid('decided_by'),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    decisionComment: text('decision_comment'),
+    decisionIp: text('decision_ip'),
+    revokedBy: uuid('revoked_by'),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    revokeReason: text('revoke_reason'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    approvalOrgStatusIdx: index('idx_pg_approval_org_status').on(
+      table.organizationId,
+      table.status
+    ),
+    approvalOrgExpiresIdx: index('idx_pg_approval_org_expires').on(
+      table.organizationId,
+      table.expiresAt
+    ),
+    approvalExecutionIdx: index('idx_pg_approval_execution').on(table.executionId),
+  })
+);
+
 export const relationalSchema = {
   organizations,
   users,
@@ -546,6 +589,7 @@ export const relationalSchema = {
   tools,
   workflows,
   incidents,
+  approvalRequests,
 } as const;
 
 export type OrganizationRow = typeof organizations.$inferSelect;
@@ -601,3 +645,6 @@ export type NewWorkflowRow = typeof workflows.$inferInsert;
 
 export type IncidentRow = typeof incidents.$inferSelect;
 export type NewIncidentRow = typeof incidents.$inferInsert;
+
+export type ApprovalRequestRow = typeof approvalRequests.$inferSelect;
+export type NewApprovalRequestRow = typeof approvalRequests.$inferInsert;
