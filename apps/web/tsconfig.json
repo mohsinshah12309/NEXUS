@@ -7,9 +7,21 @@
     "composite": true,
     "declarationDir": "dist",
     "types": ["node", "react", "react-dom"],
-    "jsx": "react-jsx"
+    "jsx": "preserve",
+    "allowJs": true,
+    "noEmit": true,
+    "isolatedModules": true,
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ]
   },
-  "references": [{ "path": "../../packages/shared" }],
-  "include": ["src/**/*.ts", "src/**/*.tsx"],
+  "references": [
+    {
+      "path": "../../packages/shared"
+    }
+  ],
+  "include": ["src/**/*.ts", "src/**/*.tsx", ".next/types/**/*.ts"],
   "exclude": ["node_modules", "dist", "build", ".next", "**/*.test.ts", "**/*.test.tsx"]
 }

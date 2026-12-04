@@ -1,3 +1,5 @@
+'use client';
+
 /**
  * @nexus/web - Accessible Composable UI Primitives & React Flow-Compatible Workflow DAG Canvas
  * Phase 49: shadcn/ui-inspired cards, badges, buttons, native <dialog> modals & workflow canvas

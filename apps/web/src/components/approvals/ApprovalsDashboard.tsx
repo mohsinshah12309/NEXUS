@@ -1,3 +1,5 @@
+'use client';
+
 /**
  * @nexus/web - Human-in-the-Loop Approvals Dashboard Component
  * Phase 26: Approval Request API & UI

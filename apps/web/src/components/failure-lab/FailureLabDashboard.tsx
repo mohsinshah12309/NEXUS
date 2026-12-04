@@ -14,7 +14,7 @@ import {
   type ChaosScenario,
   calculateChaosResilienceScore,
   runDeterministicChaosExperiment,
-} from '@nexus/shared';
+} from '@nexus/shared/failure-lab';
 
 import { buildPdfDataHref } from '../../lib/pdf-export';
 import { readTargetValue } from '../ui/form-helpers';

@@ -1,10 +1,15 @@
+'use client';
+
 /**
  * @nexus/web - Accessible Responsive Site Header & Navigation Shell
- * Follows modern-web-guidance (single <nav> landmark, popover menu, aria-current="page",
- * :focus-visible outline, Liquid Glass header surface & prefers-reduced-motion compliance).
+ * Implements Modern Web Guidance (navbar, css-layout, accessibility):
+ * - Single <nav aria-label="Primary"> landmark across narrow and wide layouts
+ * - ResizeObserver overflow detection toggles .is-wide without hardcoded breakpoints
+ * - Popover attributes managed via setAttribute/removeAttribute to avoid React unknown-prop warnings
+ * - Identifiable current page via aria-current="page" (underline + border + contrast >= 3:1)
  */
 
-import type { ReactNode } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
 export type NexusNavRoute =
   | 'dashboard'
@@ -32,6 +37,40 @@ interface NavItem {
   readonly href: string;
 }
 
+interface DomElementLike {
+  readonly clientWidth: number;
+  readonly scrollWidth: number;
+  readonly classList: {
+    add(...tokens: string[]): void;
+    remove(...tokens: string[]): void;
+    contains(token: string): boolean;
+  };
+  setAttribute(name: string, value: string): void;
+  removeAttribute(name: string): void;
+  matches?(selector: string): boolean;
+  showPopover?(): void;
+}
+
+interface ResizeObserverInstanceLike {
+  observe(target: unknown): void;
+  disconnect(): void;
+}
+
+interface BrowserGlobalShape {
+  readonly HTMLElement?: { readonly prototype: object } | undefined;
+  readonly ResizeObserver?: (new (cb: () => void) => ResizeObserverInstanceLike) | undefined;
+  readonly requestAnimationFrame?: ((cb: () => void) => number) | undefined;
+}
+
+function getBrowserGlobals(): BrowserGlobalShape {
+  return globalThis as unknown as BrowserGlobalShape;
+}
+
+function supportsNativePopover(): boolean {
+  const { HTMLElement: HtmlEl } = getBrowserGlobals();
+  return HtmlEl !== undefined && Object.hasOwn(HtmlEl.prototype, 'popover');
+}
+
 const NAV_ITEMS: readonly NavItem[] = [
   { key: 'dashboard', label: 'Dashboard', href: '/dashboard' },
   { key: 'agents', label: 'Agents', href: '/agents' },
@@ -47,164 +86,137 @@ const NAV_ITEMS: readonly NavItem[] = [
   { key: 'settings', label: 'Settings', href: '/settings' },
 ];
 
-const SHELL_STYLES = `
-  .nexus-shell {
-    min-block-size: 100dvh;
-    background: #0b1020;
-    color: #e5ecf6;
-    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  }
-  .nexus-skip-link:where(:not(:focus-within, :active)) {
-    position: absolute;
-    clip-path: inset(50%);
-    overflow: hidden;
-    inline-size: 1px;
-    block-size: 1px;
-    margin: -1px;
-    white-space: nowrap;
-  }
-  .nexus-skip-link:focus {
-    position: fixed;
-    inset-block-start: 0.75rem;
-    inset-inline-start: 0.75rem;
-    z-index: 50;
-    padding: 0.625rem 1rem;
-    border-radius: 0.5rem;
-    background: #38bdf8;
-    color: #06101f;
-    font-weight: 700;
-  }
-  .nexus-site-header {
-    position: sticky;
-    inset-block-start: 0;
-    z-index: 30;
-    border-block-end: 1px solid rgba(148, 163, 184, 0.24);
-    background: rgba(15, 23, 42, 0.94);
-    padding: 0.75rem 1.25rem;
-  }
-  @supports (backdrop-filter: blur(12px)) {
-    .nexus-site-header {
-      background: rgba(15, 23, 42, 0.72);
-      backdrop-filter: blur(14px) saturate(140%);
-    }
-  }
-  .nexus-header-inner {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: safe center;
-    justify-content: space-between;
-    gap: 1rem;
-    max-inline-size: 82rem;
-    margin-inline: auto;
-  }
-  .nexus-brand {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.625rem;
-    min-block-size: 44px;
-    font-weight: 700;
-    color: #f8fafc;
-    text-decoration: none;
-  }
-  .nexus-menu-btn {
-    min-block-size: 44px;
-    min-inline-size: 44px;
-    padding: 0.5rem 0.875rem;
-    border-radius: 0.5rem;
-    border: 1px solid rgba(148, 163, 184, 0.35);
-    background: rgba(30, 41, 59, 0.85);
-    color: #f8fafc;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  .nexus-nav-list {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.375rem;
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .nexus-nav-link {
-    display: inline-flex;
-    align-items: center;
-    min-block-size: 44px;
-    padding: 0.5rem 0.75rem;
-    border-radius: 0.5rem;
-    color: #cbd5e1;
-    text-decoration: none;
-    font-size: 0.925rem;
-    border: 1px solid transparent;
-  }
-  .nexus-nav-link[aria-current="page"] {
-    color: #ffffff;
-    background: rgba(56, 189, 248, 0.16);
-    border-color: #38bdf8;
-    font-weight: 600;
-    text-decoration: underline;
-    text-underline-offset: 4px;
-  }
-  .nexus-shell :where(a:any-link, button, summary, input, select):focus-visible {
-    outline: 3px solid #38bdf8;
-    outline-offset: 2px;
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .nexus-nav-link {
-      transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
-    }
-  }
-  @media (forced-colors: active) {
-    .nexus-site-header {
-      background: Canvas;
-      border-block-end: 1px solid CanvasText;
-    }
-    .nexus-nav-link[aria-current="page"] {
-      outline: 2px solid Highlight;
-    }
-  }
-  .nexus-main {
-    max-inline-size: 82rem;
-    margin-inline: auto;
-    padding: 1.5rem 1.25rem 3rem;
-  }
-`;
-
 export function NexusNavShell({
   currentRoute,
   organizationName = 'NEXUS Platform',
   children,
 }: NexusNavShellProps): JSX.Element {
+  const headerRef = useRef<HTMLElement | null>(null);
+  const innerRef = useRef<HTMLDivElement | null>(null);
+  const menuBtnRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLUListElement | null>(null);
+  const lastWideWidthRef = useRef<number>(0);
+
+  const [isWide, setIsWide] = useState<boolean | null>(null);
+  const [fallbackOpen, setFallbackOpen] = useState(false);
+
+  const syncLayout = useCallback((): void => {
+    const headerEl = headerRef.current as unknown as DomElementLike | null;
+    const innerEl = innerRef.current as unknown as DomElementLike | null;
+    const menuEl = menuRef.current as unknown as DomElementLike | null;
+    const btnEl = menuBtnRef.current as unknown as DomElementLike | null;
+    if (headerEl === null || innerEl === null || menuEl === null || btnEl === null) return;
+
+    const currentWidth = headerEl.clientWidth;
+    const currentlyWide = headerEl.classList.contains('is-wide');
+    if (!currentlyWide && lastWideWidthRef.current > 0 && currentWidth < lastWideWidthRef.current) {
+      return;
+    }
+
+    const nativePopover = supportsNativePopover();
+    const wasPopoverOpen =
+      nativePopover && typeof menuEl.matches === 'function' && menuEl.matches(':popover-open');
+
+    headerEl.classList.add('is-measuring', 'is-wide');
+    menuEl.removeAttribute('popover');
+
+    const fitsInline = innerEl.scrollWidth <= innerEl.clientWidth + 2;
+
+    if (fitsInline) {
+      lastWideWidthRef.current = 0;
+      headerEl.classList.add('is-wide');
+      btnEl.removeAttribute('popovertarget');
+      btnEl.removeAttribute('popovertargetaction');
+      setIsWide(true);
+      setFallbackOpen(false);
+    } else {
+      lastWideWidthRef.current = currentWidth;
+      headerEl.classList.remove('is-wide');
+      if (nativePopover) {
+        menuEl.setAttribute('popover', 'auto');
+        btnEl.setAttribute('popovertarget', 'nexus-primary-menu');
+        btnEl.setAttribute('popovertargetaction', 'toggle');
+        if (wasPopoverOpen && typeof menuEl.showPopover === 'function') {
+          menuEl.showPopover();
+        }
+      } else {
+        btnEl.removeAttribute('popovertarget');
+        btnEl.removeAttribute('popovertargetaction');
+      }
+      setIsWide(false);
+    }
+
+    const raf = getBrowserGlobals().requestAnimationFrame;
+    if (typeof raf === 'function') {
+      raf((): void => {
+        headerEl.classList.remove('is-measuring');
+      });
+    } else {
+      headerEl.classList.remove('is-measuring');
+    }
+  }, []);
+
+  useEffect(() => {
+    const globals = getBrowserGlobals();
+    if (typeof globals.ResizeObserver !== 'function') return;
+
+    syncLayout();
+    const headerEl = headerRef.current;
+    if (headerEl === null) return;
+
+    const observer = new globals.ResizeObserver((): void => {
+      lastWideWidthRef.current = 0;
+      syncLayout();
+    });
+    observer.observe(headerEl);
+    return (): void => {
+      observer.disconnect();
+    };
+  }, [syncLayout]);
+
+  const headerClass = [
+    'nexus-site-header',
+    isWide === true ? 'is-wide' : isWide === false ? 'is-narrow' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const menuClass = ['nexus-nav-list', isWide === false && fallbackOpen ? 'is-fallback-open' : '']
+    .filter(Boolean)
+    .join(' ');
+
   return (
     <div className="nexus-shell">
-      <style>{SHELL_STYLES}</style>
       <a href="#main-content" className="nexus-skip-link">
         Skip to main content
       </a>
 
-      <header className="nexus-site-header">
-        <div className="nexus-header-inner">
-          <a className="nexus-brand" href="/">
-            <span aria-hidden="true">◈</span>
-            <span>NEXUS · {organizationName}</span>
+      <header ref={headerRef} className={headerClass}>
+        <div ref={innerRef} className="nexus-header-inner">
+          <a className="nexus-brand" href="/dashboard">
+            <span className="nexus-brand-mark" aria-hidden="true">
+              ◈
+            </span>
+            <span className="nexus-brand-text">NEXUS</span>
+            <span className="nexus-brand-org">{organizationName}</span>
           </a>
 
-          <nav aria-label="Primary">
+          <nav aria-label="Primary" className="nexus-primary-nav">
             <button
+              ref={menuBtnRef}
               className="nexus-menu-btn"
               type="button"
               aria-controls="nexus-primary-menu"
-              {...({
-                popovertarget: 'nexus-primary-menu',
-                popovertargetaction: 'toggle',
-              } as Readonly<Record<string, string>>)}
+              aria-expanded={isWide === false ? fallbackOpen : undefined}
+              onClick={(): void => {
+                if (!supportsNativePopover()) {
+                  setFallbackOpen((prev) => !prev);
+                }
+              }}
             >
               Menu
             </button>
-            <ul
-              id="nexus-primary-menu"
-              className="nexus-nav-list"
-              {...({ popover: 'auto' } as Readonly<Record<string, string>>)}
-            >
+            <ul ref={menuRef} id="nexus-primary-menu" className={menuClass}>
               {NAV_ITEMS.map((item) => {
                 const isCurrent = item.key === currentRoute;
                 return (

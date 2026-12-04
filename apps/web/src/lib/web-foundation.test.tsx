@@ -7,7 +7,7 @@ import SettingsPage from '../app/settings/page';
 import { LoginForm } from '../components/auth/LoginForm';
 import { NexusModalDialog, WorkflowDagCanvas } from '../components/ui/primitives';
 
-import { NexusWebApiClient, NexusWebApiError } from './api-client';
+import { NexusWebApiClient, type NexusWebApiError } from './api-client';
 import {
   NEXUS_ACCESS_COOKIE,
   evaluateAuthMiddleware,
@@ -68,7 +68,7 @@ describe('Phase 49 Next.js Frontend Foundation tests', () => {
 
     const client = new NexusWebApiClient({
       baseUrl: 'http://localhost:3001/api/v1/',
-      getAccessToken: () => 'jwt.token.val',
+      getAccessToken: (): string => 'jwt.token.val',
       fetchImpl: fetchMock,
     });
 

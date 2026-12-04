@@ -1,3 +1,5 @@
+'use client';
+
 /**
  * @nexus/web - Production Readiness Scorecard & Release UI
  * Phase 45: Weighted Score (Tests 30%, Eval 25%, Security 20%, Ops 25%) & Checklist Explanations

@@ -5,6 +5,16 @@
   "description": "NEXUS Shared TypeScript Types",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./failure-lab": {
+      "types": "./dist/types/failure-lab.d.ts",
+      "default": "./dist/types/failure-lab.js"
+    }
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "lint": "eslint src --ext .ts",

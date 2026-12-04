@@ -9,6 +9,7 @@ build/
 *.tsbuildinfo
 .next/
 out/
+next-env.d.ts
 
 # Environment files
 .env

@@ -11,6 +11,7 @@
     "disableSourceOfProjectReferenceRedirect": true,
     "paths": {
       "@nexus/shared": ["./packages/shared/src/index.ts"],
+      "@nexus/shared/failure-lab": ["./packages/shared/src/types/failure-lab.ts"],
       "@nexus/contracts": ["./packages/contracts/src/index.ts"],
       "@nexus/ai-core": ["./packages/ai-core/src/index.ts"],
       "@nexus/agent-runtime": ["./packages/agent-runtime/src/index.ts"],

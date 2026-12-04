@@ -1,7 +1,13 @@
+'use client';
+
 /**
  * @nexus/web - Execution Explorer Component
  * Phase 38: Search, Stats, Trace/Cost/Replay Navigation & Accessible Pagination
  */
+
+import { useState } from 'react';
+
+import { readTargetValue } from '../ui/form-helpers';
 
 import type { ExplorerExecutionItem, ExplorerStatsSummary } from './explorer-types';
 
@@ -28,6 +34,8 @@ export function ExecutionExplorer({
   onSearch,
   onPageChange,
 }: ExecutionExplorerProps): JSX.Element {
+  const [searchValue, setSearchValue] = useState(query);
+
   return (
     <section aria-label="Execution Explorer">
       <header>
@@ -60,18 +68,33 @@ export function ExecutionExplorer({
 
       <section aria-label="Search Executions">
         <h2>Search Inputs &amp; Outputs</h2>
-        <form
-          onSubmit={(event): void => {
-            if (onSearch !== undefined) {
-              event.preventDefault();
-              onSearch(query);
-            }
-          }}
-        >
-          <label htmlFor="explorer-search-input">Search query</label>
-          <input id="explorer-search-input" name="q" type="search" defaultValue={query} />
-          <button type="submit">Search Executions</button>
-        </form>
+        <search>
+          <form
+            action="/executions"
+            method="GET"
+            onSubmit={(event): void => {
+              if (onSearch !== undefined) {
+                event.preventDefault();
+                onSearch(searchValue);
+              }
+            }}
+          >
+            <div>
+              <label htmlFor="explorer-search-input">Search query</label>
+              <input
+                id="explorer-search-input"
+                name="q"
+                type="search"
+                placeholder="Search agent ID, tool, error, or Postgres query..."
+                value={searchValue}
+                onChange={(event): void => {
+                  setSearchValue(readTargetValue(event.target));
+                }}
+              />
+            </div>
+            <button type="submit">Search Executions</button>
+          </form>
+        </search>
       </section>
 
       <section aria-label="Execution Search Results">

@@ -5,6 +5,7 @@
 
 import type { ReplayUiTimeline } from '../../../../components/executions/replay-types';
 import { ReplayTimeline } from '../../../../components/executions/ReplayTimeline';
+import { NexusNavShell } from '../../../../components/layout/NexusNavShell';
 
 export interface ExecutionReplayPageProps {
   readonly params: { readonly id: string };
@@ -30,8 +31,8 @@ export default function ExecutionReplayPage({
   };
 
   return (
-    <main>
+    <NexusNavShell currentRoute="executions">
       <ReplayTimeline replay={effectiveReplay} />
-    </main>
+    </NexusNavShell>
   );
 }

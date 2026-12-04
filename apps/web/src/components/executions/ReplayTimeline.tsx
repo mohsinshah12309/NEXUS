@@ -1,3 +1,5 @@
+'use client';
+
 /**
  * @nexus/web - Workflow Replay & Time-Travel Debugging Timeline Component
  * Phase 33: Expandable Timeline Steps, State Diff Inspection & Checkpoint Restart

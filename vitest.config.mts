@@ -4,8 +4,17 @@ import { defineConfig } from 'vitest/config';
 const rootDir = import.meta.dirname;
 
 export default defineConfig({
+  oxc: {
+    jsx: {
+      runtime: 'automatic',
+    },
+  },
   resolve: {
     alias: {
+      '@nexus/shared/failure-lab': path.resolve(
+        rootDir,
+        'packages/shared/src/types/failure-lab.ts'
+      ),
       '@nexus/shared': path.resolve(rootDir, 'packages/shared/src/index.ts'),
       '@nexus/contracts': path.resolve(rootDir, 'packages/contracts/src/index.ts'),
       '@nexus/ai-core': path.resolve(rootDir, 'packages/ai-core/src/index.ts'),

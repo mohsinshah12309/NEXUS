@@ -1,3 +1,5 @@
+'use client';
+
 /**
  * @nexus/web - Dead Letter Queue Operations UI Component
  * Phase 35: Failed Executions Console, Retry/Abort/Escalate Actions, Metrics & Post-Mortem Export

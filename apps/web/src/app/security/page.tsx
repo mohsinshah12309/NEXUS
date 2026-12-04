@@ -4,7 +4,6 @@
  */
 
 import { NexusNavShell } from '../../components/layout/NexusNavShell';
-import { SecurityCenterDashboard } from '../../components/security/SecurityCenterDashboard';
 import type {
   UiAgentPermissionMatrixRow,
   UiAuditLogEntry,
@@ -13,6 +12,7 @@ import type {
   UiRedTeamScenarioResult,
   UiSecurityPolicy,
 } from '../../components/security/security-types';
+import { SecurityCenterDashboard } from '../../components/security/SecurityCenterDashboard';
 
 const DEFAULT_POLICIES: readonly UiSecurityPolicy[] = [
   {
