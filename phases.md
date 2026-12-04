@@ -1125,8 +1125,8 @@ NEXUS/
 | 56    | Developer SDK                  | Completed                                                      | 55630ec    | 2026-12-04 |
 | 57    | CLI Tool                       | Completed                                                      | 2d91a54    | 2026-12-04 |
 | 58    | OpenAPI Spec                   | Completed                                                      | e1f761a    | 2026-12-04 |
-| 59    | ADRs                           | Completed                                                      | PENDING    | 2026-12-04 |
-| 60    | Threat Model                   | Planned                                                        | -          | -          |
+| 59    | ADRs                           | Completed                                                      | 143017f    | 2026-12-04 |
+| 60    | Threat Model                   | Completed                                                      | PENDING    | 2026-12-04 |
 | 61    | CI/CD Pipeline                 | Planned                                                        | -          | -          |
 | 62    | Render/Vercel Deployment       | Planned                                                        | -          | -          |
 | 63    | Live Deployment & Smoke Test   | Planned                                                        | -          | -          |

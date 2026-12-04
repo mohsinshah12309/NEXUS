@@ -21,4 +21,30 @@ describe('Phase 59 & Phase 60 Architecture Decision Records & Threat Model verif
     const readme = await fs.readFile(path.join(adrDir, 'README.md'), 'utf8');
     expect(readme).toContain('Immutable Records');
   });
+
+  it('verifies Threat Model documents all 6 threats, OWASP Agentic AI Security, quarterly review & red-team links', async () => {
+    const threatPath = path.resolve(
+      __dirname,
+      '..',
+      '..',
+      'docs',
+      'threat-model',
+      'security-threats.md'
+    );
+    const content = await fs.readFile(threatPath, 'utf8');
+    expect(content).toContain('OWASP Agentic AI Security');
+    expect(content).toContain('Quarterly');
+    expect(content).toContain('Likelihood');
+    expect(content).toContain('Impact');
+    expect(content).toContain('Mitigation');
+    expect(content).toContain('Detection');
+    expect(content).toContain('Residual Risk');
+    expect(content).toContain('Prompt Injection');
+    expect(content).toContain('Tool Misuse');
+    expect(content).toContain('Credential & Secret Leakage');
+    expect(content).toContain('Cross-Tenant Data Access');
+    expect(content).toContain('Replay Attacks');
+    expect(content).toContain('Budget Abuse');
+    expect(content).toContain('threat-model-redteam.test.ts');
+  });
 });
