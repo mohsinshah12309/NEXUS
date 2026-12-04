@@ -40,4 +40,10 @@ export abstract class PoliciesStore {
     organizationId: string,
     name: string
   ): Promise<readonly OrganizationPolicyRecord[]>;
+
+  abstract setPolicyActiveScoped(
+    organizationId: string,
+    policyId: string,
+    isActive: boolean
+  ): Promise<OrganizationPolicyRecord | undefined>;
 }

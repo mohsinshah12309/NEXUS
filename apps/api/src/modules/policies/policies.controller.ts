@@ -10,11 +10,13 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  Patch,
   Post,
   Req,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { z } from 'zod';
 
 import {
   CreatePolicyVersionRequest,
@@ -33,6 +35,10 @@ import { RequirePermission } from '../users/decorators/require-permission.decora
 import { PermissionsGuard } from '../users/guards/permissions.guard';
 
 import { PoliciesService } from './policies.service';
+
+const TogglePolicyRequest = z.object({
+  isActive: z.boolean(),
+});
 
 interface RequestWithIp {
   readonly ip?: string | undefined;
@@ -103,6 +109,25 @@ export class PoliciesController {
       policyName: name,
       versions,
     };
+  }
+
+  @Patch(':id/toggle')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('settings:write')
+  @ApiOperation({ summary: 'Enable or disable a policy ruleset by ID' })
+  async togglePolicy(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(TogglePolicyRequest)) body: z.infer<typeof TogglePolicyRequest>,
+    @Req() request: RequestWithIp
+  ): Promise<OrganizationPolicyResponseDTO> {
+    return this.policiesService.togglePolicyActive({
+      user,
+      policyId: id,
+      isActive: body.isActive,
+      ipAddress: request.ip,
+    });
   }
 
   @Post('evaluate')

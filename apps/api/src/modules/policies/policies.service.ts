@@ -3,7 +3,7 @@
  * Phase 28: Policy Engine
  */
 
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 
 import type {
   CreatePolicyVersionRequestDTO,
@@ -99,6 +99,36 @@ export class PoliciesService {
   ): Promise<readonly OrganizationPolicyResponseDTO[]> {
     const versions = await this.policiesStore.listPolicyVersionsScoped(organizationId, name);
     return versions.map(toPolicyResponse);
+  }
+
+  async togglePolicyActive(input: {
+    readonly user: AuthenticatedUser;
+    readonly policyId: string;
+    readonly isActive: boolean;
+    readonly ipAddress?: string | undefined;
+  }): Promise<OrganizationPolicyResponseDTO> {
+    const updated = await this.policiesStore.setPolicyActiveScoped(
+      input.user.organizationId,
+      input.policyId,
+      input.isActive
+    );
+    if (updated === undefined) {
+      throw new NotFoundException(`Policy "${input.policyId}" not found in active organization`);
+    }
+
+    await this.auditService.recordSecurityEvent({
+      organizationId: input.user.organizationId,
+      actorUserId: input.user.userId,
+      actorEmail: input.user.email,
+      action: input.isActive ? 'POLICY_ENABLED' : 'POLICY_DISABLED',
+      resource: `/api/v1/policies/${updated.id}`,
+      requiredPermission: 'settings:write',
+      outcome: 'allowed',
+      reason: `Policy "${updated.name}" set active=${String(input.isActive)}`,
+      ipAddress: input.ipAddress ?? null,
+    });
+
+    return toPolicyResponse(updated);
   }
 
   async evaluateAction(input: {

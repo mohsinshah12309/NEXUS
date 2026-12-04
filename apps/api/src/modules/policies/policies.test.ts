@@ -68,6 +68,21 @@ class InMemoryPoliciesStore extends PoliciesStore {
       .filter((r) => r.organizationId === organizationId && r.name === name)
       .sort((a, b) => b.version - a.version);
   }
+
+  async setPolicyActiveScoped(
+    organizationId: string,
+    policyId: string,
+    isActive: boolean
+  ): Promise<OrganizationPolicyRecord | undefined> {
+    const idx = this.rows.findIndex(
+      (r) => r.organizationId === organizationId && r.id === policyId
+    );
+    const existing = this.rows[idx];
+    if (existing === undefined) return undefined;
+    const updated: OrganizationPolicyRecord = { ...existing, isActive };
+    this.rows[idx] = updated;
+    return updated;
+  }
 }
 
 const ORG_A = '11111111-1111-4111-8111-111111111111';
@@ -185,6 +200,18 @@ describe('Phase 28 PoliciesService unit tests', () => {
       expect.objectContaining({
         action: 'POLICY_EVALUATION_DENIED',
         outcome: 'denied',
+      })
+    );
+
+    const toggled = await service.togglePolicyActive({
+      user: ADMIN_A,
+      policyId: v2.id,
+      isActive: false,
+    });
+    expect(toggled.isActive).toBe(false);
+    expect(recordSecurityEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'POLICY_DISABLED',
       })
     );
   });

@@ -149,4 +149,26 @@ export class PostgresPoliciesStore extends TenantScopedPgRepository implements P
 
     return rows.map(mapPolicyRow);
   }
+
+  async setPolicyActiveScoped(
+    organizationId: string,
+    policyId: string,
+    isActive: boolean
+  ): Promise<OrganizationPolicyRecord | undefined> {
+    const db = this.databaseService.getDb();
+    const scopedOrgId = this.requireOrganizationId(organizationId);
+    const [updated] = await db
+      .update(organizationPolicies)
+      .set({ isActive })
+      .where(
+        this.scopeWhere(
+          organizationPolicies.organizationId,
+          scopedOrgId,
+          eq(organizationPolicies.id, policyId)
+        )
+      )
+      .returning(POLICY_SELECT_COLUMNS);
+
+    return updated !== undefined ? mapPolicyRow(updated) : undefined;
+  }
 }
