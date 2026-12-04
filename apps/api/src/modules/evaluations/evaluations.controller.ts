@@ -1,0 +1,140 @@
+/**
+ * @nexus/api - Offline Evaluations Controller
+ * Phase 41 & 42: Evaluation Cases & Offline Run API
+ */
+
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
+
+import {
+  CreateEvaluationCaseRequest,
+  type CreateEvaluationCaseRequestDTO,
+  type EvaluationCaseResponseDTO,
+  type OfflineEvaluationReportResponseDTO,
+  RunOfflineEvaluationRequest,
+  type RunOfflineEvaluationRequestDTO,
+} from '@nexus/contracts';
+import type { AuthenticatedUser } from '@nexus/shared';
+
+import { ZodValidationPipe } from '../../common/zod-validation.pipe';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RequirePermission } from '../users/decorators/require-permission.decorator';
+import { PermissionsGuard } from '../users/guards/permissions.guard';
+
+import { EvaluationsService } from './evaluations.service';
+
+@ApiTags('evaluations')
+@ApiBearerAuth()
+@ApiHeader({
+  name: 'X-Org-Id',
+  required: false,
+  description: 'Optional active tenant organization ID override',
+})
+@Controller('evaluations')
+export class EvaluationsController {
+  constructor(private readonly evaluationsService: EvaluationsService) {}
+
+  @Post('cases')
+  @HttpCode(HttpStatus.CREATED)
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('agents:write')
+  @ApiOperation({ summary: 'Create or update an evaluation test case in the active organization' })
+  async upsertCase(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe(CreateEvaluationCaseRequest)) body: CreateEvaluationCaseRequestDTO
+  ): Promise<EvaluationCaseResponseDTO> {
+    return this.evaluationsService.upsertEvaluationCase({
+      organizationId: user.organizationId,
+      userId: user.userId,
+      dto: body,
+    });
+  }
+
+  @Get('cases')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('agents:read')
+  @ApiOperation({ summary: 'List evaluation test cases filtered by datasetVersion or category' })
+  async listCases(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query('datasetVersion') datasetVersion?: string,
+    @Query('category') category?: string
+  ): Promise<{
+    readonly organizationId: string;
+    readonly items: readonly EvaluationCaseResponseDTO[];
+  }> {
+    const items = await this.evaluationsService.listEvaluationCases({
+      organizationId: user.organizationId,
+      datasetVersion,
+      category,
+    });
+    return {
+      organizationId: user.organizationId,
+      items,
+    };
+  }
+
+  @Post('runs')
+  @HttpCode(HttpStatus.CREATED)
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('agents:write')
+  @ApiOperation({
+    summary: 'Execute offline evaluation suite (exact/fuzzy/llm_judge) & compute regression report',
+  })
+  async runOfflineEvaluation(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe(RunOfflineEvaluationRequest)) body: RunOfflineEvaluationRequestDTO
+  ): Promise<OfflineEvaluationReportResponseDTO> {
+    return this.evaluationsService.runOfflineEvaluation({
+      organizationId: user.organizationId,
+      userId: user.userId,
+      dto: body,
+    });
+  }
+
+  @Get('runs')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('agents:read')
+  @ApiOperation({ summary: 'List evaluation run reports for the active organization' })
+  async listRuns(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query('agentVersionId') agentVersionId?: string
+  ): Promise<{
+    readonly organizationId: string;
+    readonly items: readonly OfflineEvaluationReportResponseDTO[];
+  }> {
+    const items = await this.evaluationsStoreList(user.organizationId, agentVersionId);
+    return {
+      organizationId: user.organizationId,
+      items,
+    };
+  }
+
+  private async evaluationsStoreList(
+    organizationId: string,
+    agentVersionId?: string
+  ): Promise<readonly OfflineEvaluationReportResponseDTO[]> {
+    return this.evaluationsService.listEvaluationRuns(organizationId, agentVersionId);
+  }
+
+  @Get('runs/:id')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('agents:read')
+  @ApiOperation({ summary: 'Retrieve full offline evaluation run report by ID' })
+  async getRun(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') runId: string
+  ): Promise<OfflineEvaluationReportResponseDTO> {
+    return this.evaluationsService.getEvaluationRun(user.organizationId, runId);
+  }
+}

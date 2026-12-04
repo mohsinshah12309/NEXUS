@@ -26,6 +26,8 @@ import type {
   ApprovalStatus,
   CostModelProvider,
   DlqResolutionStatus,
+  EvaluationResult,
+  EvaluationRunStatus,
   ExecutionStatus,
   IncidentSeverity,
   IncidentSource,
@@ -805,6 +807,76 @@ export const budgetLimits = pgTable(
   })
 );
 
+export const evaluationCases = pgTable(
+  'evaluation_cases',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    caseKey: text('case_key').notNull(),
+    workflowId: text('workflow_id').notNull(),
+    datasetVersion: text('dataset_version').notNull().default('v1.0'),
+    category: text('category').notNull().default('general'),
+    input: jsonb('input').$type<Record<string, unknown>>().notNull(),
+    expectedOutput: jsonb('expected_output').$type<unknown>().notNull(),
+    expectedTools: jsonb('expected_tools').$type<string[]>().notNull().default([]),
+    riskLevel: text('risk_level').$type<ToolRiskLevel>().notNull().default('low'),
+    tags: jsonb('tags').$type<string[]>().notNull().default([]),
+    policyExpectation: jsonb('policy_expectation')
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    createdBy: uuid('created_by'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    evalCaseOrgKeyUniqueIdx: uniqueIndex('idx_pg_eval_cases_org_key_unique').on(
+      table.organizationId,
+      table.caseKey,
+      table.datasetVersion
+    ),
+    evalCaseCategoryIdx: index('idx_pg_eval_cases_org_category').on(
+      table.organizationId,
+      table.category
+    ),
+  })
+);
+
+export const evaluationRuns = pgTable(
+  'evaluation_runs',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    agentVersionId: text('agent_version_id').notNull(),
+    evaluatorMode: text('evaluator_mode').notNull().default('fuzzy_match'),
+    status: text('status').$type<EvaluationRunStatus>().notNull().default('completed'),
+    caseIds: jsonb('case_ids').$type<string[]>().notNull().default([]),
+    results: jsonb('results').$type<EvaluationResult[]>().notNull().default([]),
+    passRate: numeric('pass_rate', { precision: 5, scale: 4 }).notNull().default('0'),
+    previousRunId: uuid('previous_run_id'),
+    regressionDelta: numeric('regression_delta', { precision: 6, scale: 4 }),
+    totalDurationMs: integer('total_duration_ms').notNull().default(0),
+    totalCostUsd: numeric('total_cost_usd', { precision: 12, scale: 4 }).notNull().default('0'),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+    createdBy: uuid('created_by'),
+  },
+  (table) => ({
+    evalRunOrgVersionIdx: index('idx_pg_eval_runs_org_version').on(
+      table.organizationId,
+      table.agentVersionId
+    ),
+    evalRunOrgStartedIdx: index('idx_pg_eval_runs_org_started').on(
+      table.organizationId,
+      table.startedAt
+    ),
+  })
+);
+
 export const relationalSchema = {
   organizations,
   users,
@@ -832,6 +904,8 @@ export const relationalSchema = {
   costModels,
   costRecords,
   budgetLimits,
+  evaluationCases,
+  evaluationRuns,
 } as const;
 
 export type OrganizationRow = typeof organizations.$inferSelect;
@@ -911,3 +985,9 @@ export type NewCostRecordRow = typeof costRecords.$inferInsert;
 
 export type BudgetLimitRow = typeof budgetLimits.$inferSelect;
 export type NewBudgetLimitRow = typeof budgetLimits.$inferInsert;
+
+export type EvaluationCaseRow = typeof evaluationCases.$inferSelect;
+export type NewEvaluationCaseRow = typeof evaluationCases.$inferInsert;
+
+export type EvaluationRunRow = typeof evaluationRuns.$inferSelect;
+export type NewEvaluationRunRow = typeof evaluationRuns.$inferInsert;

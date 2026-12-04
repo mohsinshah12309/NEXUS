@@ -1557,6 +1557,68 @@ export const BudgetCheckResponse = z.object({
   remainingUsd: z.number().nonnegative(),
 });
 
+// ── Phase 41 Offline Evaluation Framework Schemas ──
+export const CreateEvaluationCaseRequest = z.object({
+  caseKey: NonEmptyString.max(120).optional(),
+  workflowId: NonEmptyString.max(120).default('incident-investigation-v1'),
+  datasetVersion: NonEmptyString.max(32).default('v1.0'),
+  category: NonEmptyString.max(80).default('general'),
+  input: z.record(z.string(), z.unknown()),
+  expectedOutput: z.unknown(),
+  expectedTools: z.array(z.string()).default([]),
+  riskLevel: z.enum(RISK_LEVELS).default('low'),
+  tags: z.array(z.string()).default([]),
+  policyExpectation: z.record(z.string(), z.unknown()).default({}),
+});
+
+export const EvaluationCaseResponse = z.object({
+  id: UUIDSchema,
+  organizationId: UUIDSchema,
+  caseKey: NonEmptyString,
+  workflowId: NonEmptyString,
+  datasetVersion: NonEmptyString,
+  category: NonEmptyString,
+  input: z.record(z.string(), z.unknown()),
+  expectedOutput: z.unknown(),
+  expectedTools: z.array(z.string()),
+  riskLevel: z.enum(RISK_LEVELS),
+  tags: z.array(z.string()),
+  policyExpectation: z.record(z.string(), z.unknown()),
+  createdAt: z.string().datetime(),
+});
+
+export const RunOfflineEvaluationRequest = z.object({
+  agentVersionId: NonEmptyString.max(120),
+  evaluatorMode: z.enum(['exact_match', 'fuzzy_match', 'llm_judge']).default('fuzzy_match'),
+  caseIds: z.array(z.string()).optional(),
+  datasetVersion: NonEmptyString.optional(),
+  category: NonEmptyString.optional(),
+  includeBaselineSuite: z.boolean().default(true),
+  previousRunId: UUIDSchema.optional(),
+});
+
+export const OfflineEvaluationReportResponse = z.object({
+  runId: UUIDSchema,
+  organizationId: UUIDSchema,
+  agentVersionId: NonEmptyString,
+  evaluatorMode: z.enum(['exact_match', 'fuzzy_match', 'llm_judge']),
+  status: z.enum(['pending', 'running', 'completed', 'failed']),
+  totalCases: z.number().int().nonnegative(),
+  passedCount: z.number().int().nonnegative(),
+  failedCount: z.number().int().nonnegative(),
+  passRate: z.number().min(0).max(1),
+  averageToolAccuracy: z.number().min(0).max(1),
+  policyComplianceRate: z.number().min(0).max(1),
+  totalDurationMs: z.number().int().nonnegative(),
+  totalCostUsd: z.number().nonnegative(),
+  regressionDelta: z.number().nullable(),
+  previousRunId: UUIDSchema.nullable(),
+  results: z.array(EvaluationResultSchema),
+  failedCases: z.array(EvaluationResultSchema),
+  startedAt: z.string().datetime(),
+  completedAt: z.string().datetime().nullable(),
+});
+
 // ── Exported Types ──
 export type ZodValidationIssueDTO = z.infer<typeof ZodValidationIssueSchema>;
 export type ApiErrorResponseDTO = z.infer<typeof ApiErrorResponseSchema>;
@@ -1707,3 +1769,7 @@ export type UpsertBudgetLimitRequestDTO = z.infer<typeof UpsertBudgetLimitReques
 export type BudgetCheckRequestDTO = z.infer<typeof BudgetCheckRequest>;
 export type BudgetStatusResponseDTO = z.infer<typeof BudgetStatusResponse>;
 export type BudgetCheckResponseDTO = z.infer<typeof BudgetCheckResponse>;
+export type CreateEvaluationCaseRequestDTO = z.infer<typeof CreateEvaluationCaseRequest>;
+export type EvaluationCaseResponseDTO = z.infer<typeof EvaluationCaseResponse>;
+export type RunOfflineEvaluationRequestDTO = z.infer<typeof RunOfflineEvaluationRequest>;
+export type OfflineEvaluationReportResponseDTO = z.infer<typeof OfflineEvaluationReportResponse>;

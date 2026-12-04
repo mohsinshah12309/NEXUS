@@ -1106,8 +1106,8 @@ NEXUS/
 | 37    | Distributed Tracing            | Completed (Live SigNoz/Docker runtime pending offline sandbox) | f70c504    | 2026-12-04 |
 | 38    | Execution Explorer API         | Completed                                                      | ec57876    | 2026-12-04 |
 | 39    | Cost Estimation                | Completed                                                      | 49c2998    | 2026-12-04 |
-| 40    | Budget Enforcement             | Completed                                                      | -          | 2026-12-04 |
-| 41    | Offline Evaluation Framework   | Planned                                                        | -          | -          |
+| 40    | Budget Enforcement             | Completed                                                      | ddda5cf    | 2026-12-04 |
+| 41    | Offline Evaluation Framework   | Completed                                                      | -          | 2026-12-04 |
 | 42    | Evaluation Test Cases          | Planned                                                        | -          | -          |
 | 43    | Evaluation CI Integration      | Planned                                                        | -          | -          |
 | 44    | Online Evaluation              | Planned                                                        | -          | -          |
