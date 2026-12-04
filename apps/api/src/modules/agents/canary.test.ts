@@ -75,9 +75,7 @@ class InMemoryCanaryStore implements CanaryStore {
     organizationId: string,
     agentId: string
   ): Promise<readonly CanaryDeploymentRecord[]> {
-    return this.records.filter(
-      (r) => r.organizationId === organizationId && r.agentId === agentId
-    );
+    return this.records.filter((r) => r.organizationId === organizationId && r.agentId === agentId);
   }
 
   async updateCanaryMetricsScoped(input: {
@@ -158,9 +156,7 @@ describe('Phase 48: Canary Deployment Support', () => {
     }
     expect(canaryCount).toBeGreaterThan(60);
     expect(canaryCount).toBeLessThan(145);
-    expect(selectCanaryCohort('incident-key-1', 20)).toBe(
-      selectCanaryCohort('incident-key-1', 20)
-    );
+    expect(selectCanaryCohort('incident-key-1', 20)).toBe(selectCanaryCohort('incident-key-1', 20));
   });
 
   it('prevents concurrent active canaries and auto-rolls back when error rate threshold is exceeded', async () => {
@@ -289,8 +285,20 @@ describe('Phase 48: Canary Deployment Support', () => {
         maxCostDeltaUsd: 0.05,
         minSamples: 5,
       },
-      baselineMetrics: { sampleCount: 0, errorCount: 0, errorRatePct: 0, avgLatencyMs: 0, avgCostUsd: 0 },
-      canaryMetrics: { sampleCount: 1, errorCount: 0, errorRatePct: 0, avgLatencyMs: 100, avgCostUsd: 0.001 },
+      baselineMetrics: {
+        sampleCount: 0,
+        errorCount: 0,
+        errorRatePct: 0,
+        avgLatencyMs: 0,
+        avgCostUsd: 0,
+      },
+      canaryMetrics: {
+        sampleCount: 1,
+        errorCount: 0,
+        errorRatePct: 0,
+        avgLatencyMs: 100,
+        avgCostUsd: 0.001,
+      },
       status: 'active',
       decisionReason: null,
       startedAt: new Date(),

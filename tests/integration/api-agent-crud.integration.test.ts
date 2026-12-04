@@ -482,14 +482,11 @@ describe.runIf(hasLivePostgres)(
         headers: adminAHeaders,
         body: JSON.stringify({ cohort: 'canary', isError: true, latencyMs: 120, costUsd: 0.002 }),
       });
-      const rollbackEvalRes = await fetch(
-        `${baseUrl}/agents/${relAgent.id}/canary/record-sample`,
-        {
-          method: 'POST',
-          headers: adminAHeaders,
-          body: JSON.stringify({ cohort: 'canary', isError: true, latencyMs: 130, costUsd: 0.002 }),
-        }
-      );
+      const rollbackEvalRes = await fetch(`${baseUrl}/agents/${relAgent.id}/canary/record-sample`, {
+        method: 'POST',
+        headers: adminAHeaders,
+        body: JSON.stringify({ cohort: 'canary', isError: true, latencyMs: 130, costUsd: 0.002 }),
+      });
       expect(rollbackEvalRes.status).toBe(200);
       const rollbackEval = CanaryEvaluationResponse.parse(await rollbackEvalRes.json());
       expect(rollbackEval.action).toBe('auto_rollback');

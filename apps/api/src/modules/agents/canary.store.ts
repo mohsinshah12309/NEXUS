@@ -3,11 +3,7 @@
  * Phase 48: Canary traffic configuration, telemetry aggregation & lifecycle persistence
  */
 
-import type {
-  CanaryCohortMetrics,
-  CanaryStatus,
-  CanarySuccessCriteria,
-} from '@nexus/shared';
+import type { CanaryCohortMetrics, CanaryStatus, CanarySuccessCriteria } from '@nexus/shared';
 
 export interface CanaryDeploymentRecord {
   readonly id: string;

@@ -68,12 +68,15 @@ export function appendCanarySample(
   const nextErrors = current.errorCount + (sample.isError ? 1 : 0);
   const nextErrorRatePct = Number(((nextErrors / nextCount) * 100).toFixed(2));
   const nextAvgLatency = Number(
-    ((current.avgLatencyMs * current.sampleCount + Math.max(0, sample.latencyMs)) / nextCount).toFixed(
-      2
-    )
+    (
+      (current.avgLatencyMs * current.sampleCount + Math.max(0, sample.latencyMs)) /
+      nextCount
+    ).toFixed(2)
   );
   const nextAvgCost = Number(
-    ((current.avgCostUsd * current.sampleCount + Math.max(0, sample.costUsd)) / nextCount).toFixed(4)
+    ((current.avgCostUsd * current.sampleCount + Math.max(0, sample.costUsd)) / nextCount).toFixed(
+      4
+    )
   );
 
   return {
@@ -130,7 +133,8 @@ export function evaluateCanaryHealth(
   const reasons: string[] = [];
   const { successCriteria, canaryMetrics, baselineMetrics } = canary;
 
-  const hasEnoughForErrorCheck = canaryMetrics.sampleCount >= Math.min(3, successCriteria.minSamples);
+  const hasEnoughForErrorCheck =
+    canaryMetrics.sampleCount >= Math.min(3, successCriteria.minSamples);
   const errorRateBreached =
     hasEnoughForErrorCheck && canaryMetrics.errorRatePct > successCriteria.maxErrorRatePct;
   if (errorRateBreached) {
@@ -140,9 +144,7 @@ export function evaluateCanaryHealth(
   }
 
   const latencyDelta =
-    baselineMetrics.sampleCount > 0
-      ? canaryMetrics.avgLatencyMs - baselineMetrics.avgLatencyMs
-      : 0;
+    baselineMetrics.sampleCount > 0 ? canaryMetrics.avgLatencyMs - baselineMetrics.avgLatencyMs : 0;
   const latencyBreached =
     canaryMetrics.sampleCount >= successCriteria.minSamples &&
     baselineMetrics.sampleCount > 0 &&

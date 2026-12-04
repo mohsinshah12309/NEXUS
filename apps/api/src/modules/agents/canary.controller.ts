@@ -3,7 +3,16 @@
  * Phase 48: /agents/:id/canary routes for rollout configuration, traffic routing & evaluation
  */
 
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   type CanaryDeploymentResponseDTO,

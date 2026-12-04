@@ -248,8 +248,7 @@ export class CanaryService {
       organizationId: actor.organizationId,
       actorUserId: actor.userId,
       actorEmail: actor.email,
-      action:
-        finalStatus === 'promoted' ? 'CANARY_AUTO_PROMOTED' : 'CANARY_AUTO_ROLLED_BACK',
+      action: finalStatus === 'promoted' ? 'CANARY_AUTO_PROMOTED' : 'CANARY_AUTO_ROLLED_BACK',
       resource: `agents/${record.agentId}/canary/${record.id}`,
       requiredPermission: 'agents:write',
       outcome: 'allowed',
