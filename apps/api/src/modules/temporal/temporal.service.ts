@@ -6,6 +6,8 @@
 import { Injectable, type OnModuleDestroy, ServiceUnavailableException } from '@nestjs/common';
 import { Client, Connection } from '@temporalio/client';
 
+import { Observability, injectW3CTraceHeaders } from '@nexus/observability';
+
 export const TEMPORAL_DEFAULT_ADDRESS = 'localhost:7233';
 export const TEMPORAL_DEFAULT_NAMESPACE = 'nexus-default';
 export const TEMPORAL_INCIDENT_TASK_QUEUE = 'nexus-incident-queue';
@@ -20,6 +22,7 @@ export interface StartIncidentWorkflowPayload {
   readonly severity: 'critical' | 'high' | 'medium' | 'low';
   readonly affectedServices: readonly string[];
   readonly workflowVersionId?: string | undefined;
+  readonly traceHeaders?: Readonly<Record<string, string>> | undefined;
 }
 
 export interface StartedTemporalWorkflowHandle {
@@ -68,6 +71,7 @@ function nonEmptyOrFallback(value: string | undefined, fallback: string): string
 
 @Injectable()
 export class TemporalService implements OnModuleDestroy {
+  private readonly observability = new Observability();
   private connection: Connection | undefined;
   private client: Client | undefined;
   private namespaceVerified = false;
@@ -136,25 +140,46 @@ export class TemporalService implements OnModuleDestroy {
     const { client, namespace } = await this.ensureClient();
     const workflowId = `incident-${payload.organizationId.slice(0, 8)}-${payload.executionId}`;
 
-    try {
-      const handle = await client.workflow.start(TEMPORAL_INCIDENT_WORKFLOW, {
-        taskQueue: TEMPORAL_INCIDENT_TASK_QUEUE,
-        workflowId,
-        args: [payload],
-      });
+    const { result } = await this.observability.withExecutionSpan(
+      'workflow.start',
+      {
+        executionId: payload.executionId,
+        organizationId: payload.organizationId,
+        riskLevel: payload.severity,
+        actorType: 'user',
+      },
+      async () => {
+        const propagatedHeaders = injectW3CTraceHeaders(
+          payload.traceHeaders !== undefined ? { ...payload.traceHeaders } : {}
+        );
+        const enrichedPayload: StartIncidentWorkflowPayload = {
+          ...payload,
+          traceHeaders: propagatedHeaders,
+        };
 
-      return {
-        workflowId: handle.workflowId,
-        runId: handle.firstExecutionRunId,
-        namespace,
-        taskQueue: TEMPORAL_INCIDENT_TASK_QUEUE,
-      };
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error);
-      throw new ServiceUnavailableException(
-        `Failed to start Temporal workflow "${TEMPORAL_INCIDENT_WORKFLOW}": ${message}`
-      );
-    }
+        try {
+          const handle = await client.workflow.start(TEMPORAL_INCIDENT_WORKFLOW, {
+            taskQueue: TEMPORAL_INCIDENT_TASK_QUEUE,
+            workflowId,
+            args: [enrichedPayload],
+          });
+
+          return {
+            workflowId: handle.workflowId,
+            runId: handle.firstExecutionRunId,
+            namespace,
+            taskQueue: TEMPORAL_INCIDENT_TASK_QUEUE,
+          };
+        } catch (error: unknown) {
+          const message = error instanceof Error ? error.message : String(error);
+          throw new ServiceUnavailableException(
+            `Failed to start Temporal workflow "${TEMPORAL_INCIDENT_WORKFLOW}": ${message}`
+          );
+        }
+      }
+    );
+
+    return result;
   }
 
   async getWorkflowResult<TResult = unknown>(workflowId: string): Promise<TResult> {
@@ -173,15 +198,27 @@ export class TemporalService implements OnModuleDestroy {
     }
   ): Promise<void> {
     const { client } = await this.ensureClient();
-    try {
-      const handle = client.workflow.getHandle(workflowId);
-      await handle.signal('approvalDecision', payload);
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error);
-      throw new ServiceUnavailableException(
-        `Failed to signal Temporal workflow "${workflowId}": ${message}`
-      );
-    }
+    await this.observability.withExecutionSpan(
+      'approval.wait',
+      {
+        actorType: 'user',
+      },
+      async (span) => {
+        span.addEvent(payload.decision === 'approve' ? 'approve' : 'reject', {
+          approvalId: payload.approvalId,
+          decidedBy: payload.decidedBy,
+        });
+        try {
+          const handle = client.workflow.getHandle(workflowId);
+          await handle.signal('approvalDecision', payload);
+        } catch (error: unknown) {
+          const message = error instanceof Error ? error.message : String(error);
+          throw new ServiceUnavailableException(
+            `Failed to signal Temporal workflow "${workflowId}": ${message}`
+          );
+        }
+      }
+    );
   }
 
   async onModuleDestroy(): Promise<void> {

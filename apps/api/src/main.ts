@@ -9,6 +9,8 @@ import path from 'node:path';
 import { Logger } from '@nestjs/common';
 import { config as loadEnv } from 'dotenv';
 
+import { initializeNexusOpenTelemetry } from '@nexus/observability';
+
 import { createApiApp, registerApiShutdownHandlers } from './app';
 import { validateEnv } from './config/env';
 
@@ -19,6 +21,14 @@ async function bootstrap(): Promise<void> {
   loadEnv({ path: path.resolve(process.cwd(), '../../.env') });
 
   const env = validateEnv(process.env, logger);
+  const telemetry = initializeNexusOpenTelemetry({
+    serviceName: env.OTEL_SERVICE_NAME ?? 'nexus-api',
+    otlpEndpoint: env.OTEL_EXPORTER_OTLP_ENDPOINT,
+  });
+  logger.log(
+    `OpenTelemetry initialized (service=${telemetry.serviceName}, tracer=${telemetry.tracerName}, mode=${telemetry.mode})`
+  );
+
   const app = await createApiApp(env);
 
   registerApiShutdownHandlers(app, logger, true);

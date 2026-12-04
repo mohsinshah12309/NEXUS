@@ -12,6 +12,7 @@ import { registerApiShutdownHandlers } from './app';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { requestIdMiddleware, resolveRequestId } from './common/middleware/request-id.middleware';
+import { traceContextMiddleware } from './common/middleware/trace-context.middleware';
 import { REQUIRED_ENV_VARS, getAllowedCorsOrigins, validateEnv } from './config/env';
 
 const BASE_REQUIRED_ENV: Readonly<Record<string, string>> = {
@@ -211,6 +212,32 @@ describe('@nexus/api core & Phase 9 env validation', () => {
 
       expect(close).toHaveBeenCalledTimes(1);
       cleanup();
+    });
+  });
+
+  describe('traceContextMiddleware', () => {
+    it('propagates incoming W3C traceparent and emits traceparent header when absent', () => {
+      const headersSent: Record<string, string> = {};
+      const next = vi.fn();
+      const incoming = '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01';
+      const req: { headers: Record<string, string>; traceparent?: string; traceId?: string } = {
+        headers: { traceparent: incoming },
+      };
+
+      traceContextMiddleware(
+        req,
+        {
+          setHeader: (name, value): void => {
+            headersSent[name] = value;
+          },
+        },
+        next
+      );
+
+      expect(req.traceparent).toBe(incoming);
+      expect(req.traceId).toBe('4bf92f3577b34da6a3ce929d0e0e4736');
+      expect(headersSent['traceparent']).toBe(incoming);
+      expect(next).toHaveBeenCalledTimes(1);
     });
   });
 });

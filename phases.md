@@ -1101,8 +1101,8 @@ NEXUS/
 | 32    | Execution History              | Completed   | 71f0b5f    | 2026-12-04 |
 | 33    | Workflow Replay                | Completed   | c945912    | 2026-12-04 |
 | 34    | Checkpoint Resume              | In Progress | 6736b7e    | 2026-12-04 |
-| 35    | Dead Letter Queue              | Completed   | -          | 2026-12-04 |
-| 36    | OpenTelemetry Integration      | Planned     | -          | -          |
+| 35    | Dead Letter Queue              | Completed   | e236077    | 2026-12-04 |
+| 36    | OpenTelemetry Integration      | Completed   | -          | 2026-12-04 |
 | 37    | Distributed Tracing            | Planned     | -          | -          |
 | 38    | Execution Explorer API         | Planned     | -          | -          |
 | 39    | Cost Estimation                | Planned     | -          | -          |

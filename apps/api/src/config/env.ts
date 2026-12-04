@@ -49,6 +49,8 @@ export const ApiEnvSchema = z.object({
   OLLAMA_BASE_URL: optionalNonEmpty,
   GROQ_API_KEY: optionalNonEmpty,
   OPENAI_API_KEY: optionalNonEmpty,
+  OTEL_EXPORTER_OTLP_ENDPOINT: optionalNonEmpty,
+  OTEL_SERVICE_NAME: optionalNonEmpty,
 });
 
 export type ApiEnv = z.infer<typeof ApiEnvSchema>;

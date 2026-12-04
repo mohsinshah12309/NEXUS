@@ -10,6 +10,7 @@
   "references": [
     { "path": "../../packages/shared" },
     { "path": "../../packages/ai-core" },
+    { "path": "../../packages/observability" },
     { "path": "../../packages/agent-runtime" }
   ],
   "include": ["src/**/*.ts"],

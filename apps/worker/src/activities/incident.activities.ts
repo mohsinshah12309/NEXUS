@@ -25,6 +25,7 @@ import {
   completeWithTokenTracking,
   createLLMProviderFromEnv,
 } from '@nexus/ai-core';
+import { Observability, extractW3CTraceparentFromHeaders } from '@nexus/observability';
 import type { ModelConfig } from '@nexus/shared';
 
 import {
@@ -50,6 +51,7 @@ export interface IncidentWorkflowInput {
   readonly approvalStatus?: 'approved' | 'rejected' | 'pending' | 'expired' | 'revoked' | undefined;
   readonly incidentStatus?: string | undefined;
   readonly incidentUpdatedAt?: string | undefined;
+  readonly traceHeaders?: Readonly<Record<string, string>> | undefined;
 }
 
 export interface ActivityStageResult {
@@ -120,6 +122,7 @@ export function createIncidentActivities(
   deps: IncidentActivitiesDependencies = {}
 ): IncidentActivitiesRegistry {
   const historyStore = deps.historyStore ?? new InMemoryExecutionHistoryStore();
+  const observability = new Observability();
 
   async function runStageActivity(
     stage: string,
@@ -137,47 +140,83 @@ export function createIncidentActivities(
     }>
   ): Promise<ActivityStageResult> {
     const idempotencyKey = `${input.executionId}:${stage}`;
-    const outcome = await executeIdempotentActivity<
-      Omit<ActivityStageResult, 'reusedCachedResult'>
-    >({
-      executionId: input.executionId,
-      organizationId: input.organizationId,
-      stepName: stage,
-      idempotencyKey,
-      historyStore,
-      heartbeatIntervalMs: deps.heartbeatIntervalMs,
-      heartbeatFn: deps.heartbeatFn,
-      execute: async (emitHeartbeat) => {
-        emitHeartbeat({ stage, incidentId: input.incidentId });
-        const stageOutcome = await executeStage(idempotencyKey);
-        return {
-          ...(stageOutcome.tokenUsage !== undefined ? { tokenUsage: stageOutcome.tokenUsage } : {}),
-          result: {
-            stage,
-            status: 'completed',
-            summary: stageOutcome.summary,
-            idempotencyKey,
-            completedAt: stageOutcome.completedAt ?? new Date().toISOString(),
-            ...(stageOutcome.triageResult !== undefined
-              ? { triageResult: stageOutcome.triageResult }
-              : {}),
-            ...(stageOutcome.investigationResult !== undefined
-              ? { investigationResult: stageOutcome.investigationResult }
-              : {}),
-            ...(stageOutcome.rcaResult !== undefined ? { rcaResult: stageOutcome.rcaResult } : {}),
-            ...(stageOutcome.remediationPlan !== undefined
-              ? { remediationPlan: stageOutcome.remediationPlan }
-              : {}),
-            ...(stageOutcome.executionResult !== undefined
-              ? { executionResult: stageOutcome.executionResult }
-              : {}),
-            ...(stageOutcome.compensationReport !== undefined
-              ? { compensationReport: stageOutcome.compensationReport }
-              : {}),
-          },
-        };
+    const spanName =
+      stage === 'executeRemediation'
+        ? 'tool.call'
+        : stage === 'verifyRecovery'
+          ? 'execution.complete'
+          : 'agent.invoke';
+    const incomingTraceparent =
+      input.traceHeaders !== undefined
+        ? extractW3CTraceparentFromHeaders(input.traceHeaders)
+        : undefined;
+
+    const { result: outcome } = await observability.withExecutionSpan(
+      spanName,
+      {
+        executionId: input.executionId,
+        organizationId: input.organizationId,
+        agentId: input.agentId,
+        riskLevel: input.severity,
+        actorType: 'agent',
+        ...(incomingTraceparent !== undefined ? { traceparent: incomingTraceparent } : {}),
       },
-    });
+      async (span) =>
+        executeIdempotentActivity<Omit<ActivityStageResult, 'reusedCachedResult'>>({
+          executionId: input.executionId,
+          organizationId: input.organizationId,
+          stepName: stage,
+          idempotencyKey,
+          historyStore,
+          heartbeatIntervalMs: deps.heartbeatIntervalMs,
+          heartbeatFn: deps.heartbeatFn,
+          execute: async (emitHeartbeat) => {
+            emitHeartbeat({ stage, incidentId: input.incidentId });
+            const stageOutcome = await executeStage(idempotencyKey);
+            if (stageOutcome.tokenUsage !== undefined) {
+              span.setAttributes({
+                'tokens.input': stageOutcome.tokenUsage.inputTokens,
+                'tokens.output': stageOutcome.tokenUsage.outputTokens,
+              });
+            }
+            if (stageOutcome.compensationReport !== undefined) {
+              span.addEvent('compensate', {
+                compensatedCount: stageOutcome.compensationReport.compensatedStepIds.length,
+              });
+            }
+            return {
+              ...(stageOutcome.tokenUsage !== undefined
+                ? { tokenUsage: stageOutcome.tokenUsage }
+                : {}),
+              result: {
+                stage,
+                status: 'completed',
+                summary: stageOutcome.summary,
+                idempotencyKey,
+                completedAt: stageOutcome.completedAt ?? new Date().toISOString(),
+                ...(stageOutcome.triageResult !== undefined
+                  ? { triageResult: stageOutcome.triageResult }
+                  : {}),
+                ...(stageOutcome.investigationResult !== undefined
+                  ? { investigationResult: stageOutcome.investigationResult }
+                  : {}),
+                ...(stageOutcome.rcaResult !== undefined
+                  ? { rcaResult: stageOutcome.rcaResult }
+                  : {}),
+                ...(stageOutcome.remediationPlan !== undefined
+                  ? { remediationPlan: stageOutcome.remediationPlan }
+                  : {}),
+                ...(stageOutcome.executionResult !== undefined
+                  ? { executionResult: stageOutcome.executionResult }
+                  : {}),
+                ...(stageOutcome.compensationReport !== undefined
+                  ? { compensationReport: stageOutcome.compensationReport }
+                  : {}),
+              },
+            };
+          },
+        })
+    );
 
     return {
       ...outcome.result,
@@ -409,43 +448,54 @@ export function createIncidentActivities(
         trimmedKey.length > 0 ? trimmedKey : `${input.executionId}:${stepName}`;
       const provider = deps.llmProvider ?? createLLMProviderFromEnv();
 
-      const outcome = await executeIdempotentActivity<
-        Omit<LLMCompletionActivityOutput, 'reusedCachedResult'>
-      >({
-        executionId: input.executionId,
-        organizationId: input.organizationId,
-        stepName,
-        idempotencyKey,
-        historyStore,
-        heartbeatIntervalMs: deps.heartbeatIntervalMs,
-        heartbeatFn: deps.heartbeatFn,
-        execute: async (emitHeartbeat) => {
-          emitHeartbeat({ stepName, provider: provider.name, phase: 'calling_llm' });
-          const response = await completeWithTokenTracking(provider, {
-            systemPrompt: input.systemPrompt,
-            prompt: input.prompt,
-            config: input.modelConfig,
-            responseFormat: input.responseFormat,
-          });
-          emitHeartbeat({
-            stepName,
-            phase: 'llm_completed',
-            totalTokens: response.usage.totalTokens,
-          });
-
-          return {
-            tokenUsage: response.usage,
-            result: {
-              content: response.content,
-              provider: response.provider,
-              model: response.model,
-              usage: response.usage,
-              durationMs: response.durationMs,
-              idempotencyKey,
-            },
-          };
+      const { result: outcome } = await observability.withExecutionSpan(
+        'llm.call',
+        {
+          executionId: input.executionId,
+          organizationId: input.organizationId,
+          actorType: 'agent',
         },
-      });
+        async (span) =>
+          executeIdempotentActivity<Omit<LLMCompletionActivityOutput, 'reusedCachedResult'>>({
+            executionId: input.executionId,
+            organizationId: input.organizationId,
+            stepName,
+            idempotencyKey,
+            historyStore,
+            heartbeatIntervalMs: deps.heartbeatIntervalMs,
+            heartbeatFn: deps.heartbeatFn,
+            execute: async (emitHeartbeat) => {
+              emitHeartbeat({ stepName, provider: provider.name, phase: 'calling_llm' });
+              const response = await completeWithTokenTracking(provider, {
+                systemPrompt: input.systemPrompt,
+                prompt: input.prompt,
+                config: input.modelConfig,
+                responseFormat: input.responseFormat,
+              });
+              span.setAttributes({
+                'tokens.input': response.usage.inputTokens,
+                'tokens.output': response.usage.outputTokens,
+              });
+              emitHeartbeat({
+                stepName,
+                phase: 'llm_completed',
+                totalTokens: response.usage.totalTokens,
+              });
+
+              return {
+                tokenUsage: response.usage,
+                result: {
+                  content: response.content,
+                  provider: response.provider,
+                  model: response.model,
+                  usage: response.usage,
+                  durationMs: response.durationMs,
+                  idempotencyKey,
+                },
+              };
+            },
+          })
+      );
 
       return {
         ...outcome.result,
