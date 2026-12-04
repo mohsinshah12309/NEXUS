@@ -31,7 +31,7 @@ describe('Cross-package @nexus/shared integration', () => {
     expect(parsedAgent.success).toBe(true);
 
     const llm = new MockLLMProvider();
-    expect(await llm.generate('ping')).toContain('default');
+    expect(await llm.generate('ping')).toContain('mock');
 
     const runtime = new BaseAgentRuntime();
     expect(
