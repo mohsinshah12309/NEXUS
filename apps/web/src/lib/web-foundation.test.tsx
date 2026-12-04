@@ -1,0 +1,124 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+
+import AgentsPage from '../app/agents/page';
+import NotFound from '../app/not-found';
+import SettingsPage from '../app/settings/page';
+import { LoginForm } from '../components/auth/LoginForm';
+import { NexusModalDialog, WorkflowDagCanvas } from '../components/ui/primitives';
+
+import { NexusWebApiClient, NexusWebApiError } from './api-client';
+import {
+  NEXUS_ACCESS_COOKIE,
+  evaluateAuthMiddleware,
+  isProtectedWebRoute,
+  serializeHttpOnlySessionCookies,
+} from './auth-session';
+
+describe('Phase 49 Next.js Frontend Foundation tests', () => {
+  it('protects app routes with httpOnly JWT cookie evaluation and login redirects', () => {
+    expect(isProtectedWebRoute('/dashboard')).toBe(true);
+    expect(isProtectedWebRoute('/failure-lab')).toBe(true);
+    expect(isProtectedWebRoute('/login')).toBe(false);
+
+    const denied = evaluateAuthMiddleware({
+      pathname: '/dashboard',
+      cookieHeader: '',
+      enforceAuth: true,
+    });
+    expect(denied).toEqual({
+      allow: false,
+      redirectTo: '/login?redirect=%2Fdashboard',
+    });
+
+    const allowed = evaluateAuthMiddleware({
+      pathname: '/dashboard',
+      cookieHeader: `${NEXUS_ACCESS_COOKIE}=header.payload.signature`,
+      enforceAuth: true,
+    });
+    expect(allowed).toEqual({ allow: true });
+
+    const cookies = serializeHttpOnlySessionCookies({
+      accessToken: 'a.b.c',
+      refreshToken: 'd.e.f',
+      secure: true,
+    });
+    expect(cookies[0]).toContain('HttpOnly; Path=/; SameSite=Lax');
+    expect(cookies[0]).toContain('; Secure');
+  });
+
+  it('sends Bearer auth, credentials include, and normalizes API errors in NexusWebApiClient', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ totalExecutions: 12 }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ message: 'Monthly budget exceeded', code: 'BUDGET_EXCEEDED' }),
+          {
+            status: 402,
+            headers: { 'content-type': 'application/json' },
+          }
+        )
+      );
+
+    const client = new NexusWebApiClient({
+      baseUrl: 'http://localhost:3001/api/v1/',
+      getAccessToken: () => 'jwt.token.val',
+      fetchImpl: fetchMock,
+    });
+
+    const ok = await client.getExecutionStats(24);
+    expect(ok['totalExecutions']).toBe(12);
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:3001/api/v1/executions/stats?hours=24',
+      expect.objectContaining({
+        method: 'GET',
+        credentials: 'include',
+        headers: expect.objectContaining({ Authorization: 'Bearer jwt.token.val' }),
+      })
+    );
+
+    await expect(client.listAgents()).rejects.toMatchObject({
+      status: 402,
+      code: 'BUDGET_EXCEEDED',
+    } satisfies Partial<NexusWebApiError>);
+  });
+
+  it('renders /agents workflow DAG, /settings, /login, native <dialog>, and /not-found', () => {
+    const agentsHtml = renderToStaticMarkup(<AgentsPage />);
+    expect(agentsHtml).toContain('Incident Resolution Workflow Topology');
+    expect(agentsHtml).toContain('Triage Agent');
+
+    const settingsHtml = renderToStaticMarkup(<SettingsPage />);
+    expect(settingsHtml).toContain('httpOnly + SameSite=Lax Enforced');
+    expect(settingsHtml).toContain('n8n Incident Webhook URL');
+
+    const loginHtml = renderToStaticMarkup(<LoginForm />);
+    expect(loginHtml).toContain('autoComplete="username"');
+    expect(loginHtml).toContain('autoComplete="current-password"');
+
+    const dagHtml = renderToStaticMarkup(
+      <WorkflowDagCanvas
+        title="Custom Flow"
+        nodes={[{ id: 'n1', label: 'Start', role: 'trigger', x: 10, y: 10 }]}
+        edges={[]}
+      />
+    );
+    expect(dagHtml).toContain('Custom Flow');
+
+    const modalHtml = renderToStaticMarkup(
+      <NexusModalDialog id="test-dlg" title="Confirm" open>
+        <p>Body</p>
+      </NexusModalDialog>
+    );
+    expect(modalHtml).toContain('<dialog id="test-dlg"');
+
+    const notFoundHtml = renderToStaticMarkup(<NotFound />);
+    expect(notFoundHtml).toContain('404 — NEXUS Route Not Found');
+  });
+});

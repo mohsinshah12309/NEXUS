@@ -8,13 +8,17 @@ import type { ReactNode } from 'react';
 
 export type NexusNavRoute =
   | 'dashboard'
+  | 'agents'
   | 'executions'
   | 'traces'
   | 'costs'
   | 'approvals'
   | 'evaluations'
+  | 'security'
+  | 'failure-lab'
   | 'releases'
-  | 'dlq';
+  | 'dlq'
+  | 'settings';
 
 export interface NexusNavShellProps {
   readonly currentRoute: NexusNavRoute;
@@ -29,14 +33,18 @@ interface NavItem {
 }
 
 const NAV_ITEMS: readonly NavItem[] = [
-  { key: 'dashboard', label: 'Overview', href: '/' },
+  { key: 'dashboard', label: 'Dashboard', href: '/dashboard' },
+  { key: 'agents', label: 'Agents', href: '/agents' },
   { key: 'executions', label: 'Executions', href: '/executions' },
   { key: 'traces', label: 'Traces', href: '/traces/latest' },
-  { key: 'costs', label: 'Costs & Budgets', href: '/costs' },
   { key: 'approvals', label: 'Approvals', href: '/approvals' },
   { key: 'evaluations', label: 'Evaluations', href: '/evaluations' },
+  { key: 'security', label: 'Security', href: '/security' },
+  { key: 'failure-lab', label: 'Failure Lab', href: '/failure-lab' },
   { key: 'releases', label: 'Releases', href: '/releases' },
+  { key: 'costs', label: 'Costs', href: '/costs' },
   { key: 'dlq', label: 'DLQ', href: '/dlq' },
+  { key: 'settings', label: 'Settings', href: '/settings' },
 ];
 
 const SHELL_STYLES = `

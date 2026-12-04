@@ -5,6 +5,7 @@
 
 import type { DlqUiEntry, DlqUiMetrics } from '../../components/dlq/dlq-types';
 import { DlqDashboard } from '../../components/dlq/DlqDashboard';
+import { NexusNavShell } from '../../components/layout/NexusNavShell';
 
 export interface DlqPageProps {
   readonly organizationName?: string | undefined;
@@ -27,8 +28,8 @@ export default function DlqPage({
   },
 }: DlqPageProps): JSX.Element {
   return (
-    <main>
+    <NexusNavShell currentRoute="dlq" organizationName={organizationName}>
       <DlqDashboard organizationName={organizationName} entries={entries} metrics={metrics} />
-    </main>
+    </NexusNavShell>
   );
 }
