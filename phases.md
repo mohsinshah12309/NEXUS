@@ -1118,8 +1118,8 @@ NEXUS/
 | 49    | Frontend Next.js Init          | Completed                                                      | 8294300    | 2026-12-04 |
 | 50    | Operations Dashboard UI        | Completed                                                      | 8294300    | 2026-12-04 |
 | 51    | Execution Trace Visualization  | Completed                                                      | eb901c1    | 2026-12-04 |
-| 52    | Security Center UI             | Completed                                                      | PENDING    | 2026-12-04 |
-| 53    | Evaluation Center UI           | Planned                                                        | -          | -          |
+| 52    | Security Center UI             | Completed                                                      | 58038d1    | 2026-12-04 |
+| 53    | Evaluation Center UI           | Completed                                                      | PENDING    | 2026-12-04 |
 | 54    | Failure Lab UI                 | Planned                                                        | -          | -          |
 | 55    | MCP Server                     | Planned                                                        | -          | -          |
 | 56    | Developer SDK                  | Planned                                                        | -          | -          |
