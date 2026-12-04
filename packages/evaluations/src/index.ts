@@ -25,6 +25,7 @@ import {
 
 export type { EvaluationCase, EvaluationResult, EvaluationRun };
 export * from './baseline-cases';
+export * from './dataset-loader';
 export * from './evaluator';
 
 export interface EvaluationRegressionDelta {

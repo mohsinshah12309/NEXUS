@@ -18,6 +18,7 @@ import {
   EvaluationRunner,
   type OfflineEvaluationReport,
   getBaselineIncidentEvaluationCases,
+  loadEvaluationDatasetVersion,
 } from '@nexus/evaluations';
 import type { EvaluationCase } from '@nexus/shared';
 
@@ -121,6 +122,34 @@ export class EvaluationsService {
   }): Promise<readonly EvaluationCaseResponseDTO[]> {
     const rows = await this.evaluationsStore.listEvaluationCasesScoped(params);
     return rows.map(toCaseResponse);
+  }
+
+  async seedDatasetVersion(params: {
+    readonly organizationId: string;
+    readonly userId: string;
+    readonly version?: string | undefined;
+  }): Promise<{ readonly datasetVersion: string; readonly importedCount: number }> {
+    const loaded = loadEvaluationDatasetVersion(params.version);
+    for (const c of loaded.cases) {
+      await this.evaluationsStore.upsertEvaluationCaseScoped({
+        organizationId: params.organizationId,
+        caseKey: c.id,
+        workflowId: c.workflowId,
+        datasetVersion: loaded.version,
+        category: c.category,
+        input: c.input,
+        expectedOutput: c.expectedOutput,
+        expectedTools: c.expectedTools,
+        riskLevel: c.riskLevel,
+        tags: c.tags,
+        policyExpectation: c.policyCompliance,
+        createdBy: params.userId,
+      });
+    }
+    return {
+      datasetVersion: loaded.version,
+      importedCount: loaded.cases.length,
+    };
   }
 
   async runOfflineEvaluation(params: {

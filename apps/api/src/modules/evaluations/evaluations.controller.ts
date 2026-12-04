@@ -45,6 +45,25 @@ import { EvaluationsService } from './evaluations.service';
 export class EvaluationsController {
   constructor(private readonly evaluationsService: EvaluationsService) {}
 
+  @Post('datasets/seed')
+  @HttpCode(HttpStatus.CREATED)
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('agents:write')
+  @ApiOperation({
+    summary:
+      'Seed persisted evaluation cases from docs/evaluations/test-datasets.json (v1.0 or v1.1)',
+  })
+  async seedDataset(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query('version') version?: string
+  ): Promise<{ readonly datasetVersion: string; readonly importedCount: number }> {
+    return this.evaluationsService.seedDatasetVersion({
+      organizationId: user.organizationId,
+      userId: user.userId,
+      version,
+    });
+  }
+
   @Post('cases')
   @HttpCode(HttpStatus.CREATED)
   @UseGuards(JwtAuthGuard, PermissionsGuard)

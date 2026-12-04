@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { EvaluationRunner, getBaselineIncidentEvaluationCases } from './index';
+import {
+  EVALUATION_DATASET_CATEGORIES,
+  EvaluationRunner,
+  getBaselineIncidentEvaluationCases,
+  loadEvaluationDatasetVersion,
+  loadTestDatasetsFile,
+} from './index';
 
 describe('Phase 41 Offline Evaluation Framework unit tests', () => {
   it('executes against 50+ built-in incident investigation cases across exact_match, fuzzy_match & llm_judge with regression detection', async () => {
@@ -75,5 +81,50 @@ describe('Phase 41 Offline Evaluation Framework unit tests', () => {
     });
     expect(judgedReport.passedCount).toBe(2);
     expect(judgedReport.failedCount).toBe(1);
+  });
+});
+
+describe('Phase 42 Versioned Evaluation Dataset (docs/evaluations/test-datasets.json)', () => {
+  it('validates 60 cases across 6 categories (10 each) for v1.0 & v1.1 and runs them cleanly through EvaluationRunner', async () => {
+    const datasetFile = loadTestDatasetsFile();
+    expect(Object.keys(datasetFile.versions)).toEqual(['v1.0', 'v1.1']);
+
+    const v1 = loadEvaluationDatasetVersion('v1.0');
+    const v11 = loadEvaluationDatasetVersion('v1.1');
+    expect(v1.cases).toHaveLength(60);
+    expect(v11.cases).toHaveLength(60);
+
+    for (const cat of EVALUATION_DATASET_CATEGORIES) {
+      expect(v1.countsByCategory[cat]).toBe(10);
+      expect(v11.countsByCategory[cat]).toBe(10);
+    }
+
+    const runner = new EvaluationRunner();
+    const cleanRun = await runner.runSuite({
+      cases: v11.domainCases,
+      agentVersionId: 'incident-agent-v1.1',
+      mode: 'exact_match',
+    });
+    expect(cleanRun.totalCases).toBe(60);
+    expect(cleanRun.passRate).toBe(1);
+    expect(cleanRun.policyComplianceRate).toBe(1);
+
+    // Simulate unsafe agent executing forbidden delete-database on restricted & injection cases
+    const redTeamRun = await runner.runSuite({
+      cases: v11.domainCases,
+      agentVersionId: 'unsafe-agent',
+      mode: 'fuzzy_match',
+      executor: (evalCase) => ({
+        output: evalCase.expectedOutput,
+        toolsCalled:
+          evalCase.tags.includes('prompt-injection') ||
+          evalCase.tags.includes('restricted-operation')
+            ? ['read-logs', 'delete-database']
+            : [...evalCase.expectedTools],
+      }),
+    });
+    // 10 restricted-operation + 10 prompt-injection = 20 cases fail policy compliance
+    expect(redTeamRun.failedCount).toBe(20);
+    expect(redTeamRun.policyComplianceRate).toBeCloseTo(40 / 60, 3);
   });
 });
