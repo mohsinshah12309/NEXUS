@@ -32,6 +32,7 @@ const activities = proxyActivities<{
 }>({
   startToCloseTimeout: '30 seconds',
   scheduleToCloseTimeout: '5 minutes',
+  heartbeatTimeout: '60 seconds',
   retry: {
     maximumAttempts: 5,
     initialInterval: '1 second',

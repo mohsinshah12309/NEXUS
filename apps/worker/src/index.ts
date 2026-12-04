@@ -6,6 +6,7 @@
 import type { ExecutionStatus } from '@nexus/shared';
 
 export * from './constants';
+export * from './activities/execution-history';
 export * from './activities/incident.activities';
 export * from './worker';
 

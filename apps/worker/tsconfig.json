@@ -7,7 +7,7 @@
     "declarationDir": "dist",
     "types": ["node"]
   },
-  "references": [{ "path": "../../packages/shared" }],
+  "references": [{ "path": "../../packages/shared" }, { "path": "../../packages/ai-core" }],
   "include": ["src/**/*.ts"],
   "exclude": ["node_modules", "dist", "build", "**/*.test.ts", "**/*.spec.ts"]
 }

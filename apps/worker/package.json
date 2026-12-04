@@ -12,6 +12,7 @@
     "type-check": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@nexus/ai-core": "*",
     "@nexus/shared": "*",
     "@temporalio/activity": "^1.8.0",
     "@temporalio/client": "^1.8.0",

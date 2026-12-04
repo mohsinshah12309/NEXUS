@@ -1,6 +1,21 @@
 /**
- * @nexus/worker - Incident Investigation Temporal Activities (Phase 18 Stubs -> Expanded in Phase 19+)
+ * @nexus/worker - Durable Temporal Activities with Idempotency, Heartbeats, History & LLM Token Counting
+ * Phase 18 & Phase 19: Temporal Activity Registration
  */
+
+import {
+  type LLMProvider,
+  type TokenUsage,
+  completeWithTokenTracking,
+  createLLMProviderFromEnv,
+} from '@nexus/ai-core';
+import type { ModelConfig } from '@nexus/shared';
+
+import {
+  type ExecutionHistoryStore,
+  InMemoryExecutionHistoryStore,
+  executeIdempotentActivity,
+} from './execution-history';
 
 export interface IncidentWorkflowInput {
   readonly executionId: string;
@@ -17,66 +32,193 @@ export interface ActivityStageResult {
   readonly stage: string;
   readonly status: 'completed';
   readonly summary: string;
+  readonly idempotencyKey: string;
+  readonly reusedCachedResult: boolean;
   readonly completedAt: string;
 }
 
-export async function triageActivity(input: IncidentWorkflowInput): Promise<ActivityStageResult> {
+export interface LLMCompletionActivityInput {
+  readonly executionId: string;
+  readonly organizationId: string;
+  readonly stepName?: string | undefined;
+  readonly idempotencyKey?: string | undefined;
+  readonly systemPrompt?: string | undefined;
+  readonly prompt: string;
+  readonly modelConfig?: Partial<ModelConfig> | undefined;
+  readonly responseFormat?: 'text' | 'json' | undefined;
+}
+
+export interface LLMCompletionActivityOutput {
+  readonly content: string;
+  readonly provider: string;
+  readonly model: string;
+  readonly usage: TokenUsage;
+  readonly durationMs: number;
+  readonly idempotencyKey: string;
+  readonly reusedCachedResult: boolean;
+}
+
+export interface IncidentActivitiesDependencies {
+  readonly historyStore?: ExecutionHistoryStore | undefined;
+  readonly llmProvider?: LLMProvider | undefined;
+  readonly heartbeatIntervalMs?: number | undefined;
+  readonly heartbeatFn?: ((detail: unknown) => void) | undefined;
+}
+
+export type IncidentActivitiesRegistry = {
+  readonly [key: string]: (...args: never[]) => Promise<unknown>;
+  triageActivity(input: IncidentWorkflowInput): Promise<ActivityStageResult>;
+  investigateActivity(input: IncidentWorkflowInput): Promise<ActivityStageResult>;
+  planRemediationActivity(input: IncidentWorkflowInput): Promise<ActivityStageResult>;
+  executeRemediationActivity(input: IncidentWorkflowInput): Promise<ActivityStageResult>;
+  verifyRecoveryActivity(input: IncidentWorkflowInput): Promise<ActivityStageResult>;
+  llmCompletionActivity(input: LLMCompletionActivityInput): Promise<LLMCompletionActivityOutput>;
+};
+
+/**
+ * Create durable, idempotent Temporal activities wired to execution history persistence and LLM token tracking.
+ */
+export function createIncidentActivities(
+  deps: IncidentActivitiesDependencies = {}
+): IncidentActivitiesRegistry {
+  const historyStore = deps.historyStore ?? new InMemoryExecutionHistoryStore();
+
+  async function runStageActivity(
+    stage: string,
+    input: IncidentWorkflowInput,
+    buildSummary: () => string
+  ): Promise<ActivityStageResult> {
+    const idempotencyKey = `${input.executionId}:${stage}`;
+    const outcome = await executeIdempotentActivity<
+      Omit<ActivityStageResult, 'reusedCachedResult'>
+    >({
+      executionId: input.executionId,
+      organizationId: input.organizationId,
+      stepName: stage,
+      idempotencyKey,
+      historyStore,
+      heartbeatIntervalMs: deps.heartbeatIntervalMs,
+      heartbeatFn: deps.heartbeatFn,
+      execute: async (emitHeartbeat) => {
+        emitHeartbeat({ stage, incidentId: input.incidentId });
+        return {
+          result: {
+            stage,
+            status: 'completed',
+            summary: buildSummary(),
+            idempotencyKey,
+            completedAt: new Date().toISOString(),
+          },
+        };
+      },
+    });
+
+    return {
+      ...outcome.result,
+      reusedCachedResult: outcome.reusedCachedResult,
+    };
+  }
+
   return {
-    stage: 'triage',
-    status: 'completed',
-    summary: `Triaged incident "${input.title}" at severity ${input.severity}`,
-    completedAt: new Date().toISOString(),
+    triageActivity: (input) =>
+      runStageActivity(
+        'triage',
+        input,
+        () => `Triaged incident "${input.title}" at severity ${input.severity}`
+      ),
+
+    investigateActivity: (input) =>
+      runStageActivity(
+        'investigate',
+        input,
+        () =>
+          `Collected diagnostic signals for services: ${input.affectedServices.join(', ') || 'unspecified'}`
+      ),
+
+    planRemediationActivity: (input) =>
+      runStageActivity(
+        'planRemediation',
+        input,
+        () => `Prepared remediation options for incident "${input.incidentId}"`
+      ),
+
+    executeRemediationActivity: (input) =>
+      runStageActivity(
+        'executeRemediation',
+        input,
+        () => `Evaluated approved remediation step for incident "${input.incidentId}"`
+      ),
+
+    verifyRecoveryActivity: (input) =>
+      runStageActivity(
+        'verifyRecovery',
+        input,
+        () => `Verified service health recovery for incident "${input.incidentId}"`
+      ),
+
+    llmCompletionActivity: async (
+      input: LLMCompletionActivityInput
+    ): Promise<LLMCompletionActivityOutput> => {
+      const trimmedStep = input.stepName?.trim() ?? '';
+      const stepName = trimmedStep.length > 0 ? trimmedStep : 'llmCompletion';
+      const trimmedKey = input.idempotencyKey?.trim() ?? '';
+      const idempotencyKey =
+        trimmedKey.length > 0 ? trimmedKey : `${input.executionId}:${stepName}`;
+      const provider = deps.llmProvider ?? createLLMProviderFromEnv();
+
+      const outcome = await executeIdempotentActivity<
+        Omit<LLMCompletionActivityOutput, 'reusedCachedResult'>
+      >({
+        executionId: input.executionId,
+        organizationId: input.organizationId,
+        stepName,
+        idempotencyKey,
+        historyStore,
+        heartbeatIntervalMs: deps.heartbeatIntervalMs,
+        heartbeatFn: deps.heartbeatFn,
+        execute: async (emitHeartbeat) => {
+          emitHeartbeat({ stepName, provider: provider.name, phase: 'calling_llm' });
+          const response = await completeWithTokenTracking(provider, {
+            systemPrompt: input.systemPrompt,
+            prompt: input.prompt,
+            config: input.modelConfig,
+            responseFormat: input.responseFormat,
+          });
+          emitHeartbeat({
+            stepName,
+            phase: 'llm_completed',
+            totalTokens: response.usage.totalTokens,
+          });
+
+          return {
+            tokenUsage: response.usage,
+            result: {
+              content: response.content,
+              provider: response.provider,
+              model: response.model,
+              usage: response.usage,
+              durationMs: response.durationMs,
+              idempotencyKey,
+            },
+          };
+        },
+      });
+
+      return {
+        ...outcome.result,
+        reusedCachedResult: outcome.reusedCachedResult,
+      };
+    },
   };
 }
 
-export async function investigateActivity(
-  input: IncidentWorkflowInput
-): Promise<ActivityStageResult> {
-  return {
-    stage: 'investigate',
-    status: 'completed',
-    summary: `Collected diagnostic signals for services: ${input.affectedServices.join(', ') || 'unspecified'}`,
-    completedAt: new Date().toISOString(),
-  };
-}
+export const incidentActivities: IncidentActivitiesRegistry = createIncidentActivities();
 
-export async function planRemediationActivity(
-  input: IncidentWorkflowInput
-): Promise<ActivityStageResult> {
-  return {
-    stage: 'planRemediation',
-    status: 'completed',
-    summary: `Prepared remediation options for incident "${input.incidentId}"`,
-    completedAt: new Date().toISOString(),
-  };
-}
-
-export async function executeRemediationActivity(
-  input: IncidentWorkflowInput
-): Promise<ActivityStageResult> {
-  return {
-    stage: 'executeRemediation',
-    status: 'completed',
-    summary: `Evaluated approved remediation step for incident "${input.incidentId}"`,
-    completedAt: new Date().toISOString(),
-  };
-}
-
-export async function verifyRecoveryActivity(
-  input: IncidentWorkflowInput
-): Promise<ActivityStageResult> {
-  return {
-    stage: 'verifyRecovery',
-    status: 'completed',
-    summary: `Verified service health recovery for incident "${input.incidentId}"`,
-    completedAt: new Date().toISOString(),
-  };
-}
-
-export const incidentActivities = {
+export const {
   triageActivity,
   investigateActivity,
   planRemediationActivity,
   executeRemediationActivity,
   verifyRecoveryActivity,
-} as const;
+  llmCompletionActivity,
+} = incidentActivities;

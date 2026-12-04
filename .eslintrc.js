@@ -132,7 +132,22 @@ module.exports = {
         '@typescript-eslint/no-floating-promises': 'off',
         'import/no-extraneous-dependencies': [
           'error',
-          { devDependencies: true, packageDir: [__dirname, path.join(__dirname, 'apps/api')] },
+          {
+            devDependencies: true,
+            packageDir: [
+              __dirname,
+              path.join(__dirname, 'apps/api'),
+              path.join(__dirname, 'apps/worker'),
+              path.join(__dirname, 'packages/shared'),
+              path.join(__dirname, 'packages/contracts'),
+              path.join(__dirname, 'packages/ai-core'),
+              path.join(__dirname, 'packages/agent-runtime'),
+              path.join(__dirname, 'packages/tool-registry'),
+              path.join(__dirname, 'packages/policy-engine'),
+              path.join(__dirname, 'packages/observability'),
+              path.join(__dirname, 'packages/evaluations'),
+            ],
+          },
         ],
       },
     },

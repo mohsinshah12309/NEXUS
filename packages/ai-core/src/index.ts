@@ -1,20 +1,450 @@
 /**
- * @nexus/ai-core - LLM Provider Abstraction
- * Phase 6: Integrated with @nexus/shared domain types
+ * @nexus/ai-core - LLM Provider Abstraction, Token Counting & Prompt Security Controls
+ * Phase 6, Phase 19 & Phases 21-23: Real Ollama/Groq/OpenAI providers, token limits, secret masking, and prompt injection defense
  */
 
-import type { ModelConfig } from '@nexus/shared';
+import type { ModelConfig, ModelProvider } from '@nexus/shared';
+
+export const MAX_LLM_INPUT_TOKENS = 4000;
+export const MAX_LLM_OUTPUT_TOKENS = 1000;
+
+export const ALLOWED_LLM_MODELS = new Set<string>([
+  'llama3.1:8b',
+  'llama3.2:latest',
+  'llama3-8b-8192',
+  'llama-3.1-8b-instant',
+  'llama-3.3-70b-versatile',
+  'qwen2.5-coder:7b',
+  'qwen2.5-coder-8k:latest',
+  'qwen2.5-coder-16k:latest',
+  'gpt-4o-mini',
+  'gpt-4o',
+  'mock',
+]);
+
+export interface TokenUsage {
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  readonly totalTokens: number;
+}
+
+export interface LLMMessage {
+  readonly role: 'system' | 'user' | 'assistant';
+  readonly content: string;
+}
+
+export interface LLMCompletionRequest {
+  readonly systemPrompt?: string | undefined;
+  readonly prompt: string;
+  readonly config?: Partial<ModelConfig> | undefined;
+  readonly responseFormat?: 'text' | 'json' | undefined;
+}
+
+export interface LLMCompletionResponse {
+  readonly content: string;
+  readonly provider: string;
+  readonly model: string;
+  readonly usage: TokenUsage;
+  readonly durationMs: number;
+}
 
 export interface LLMProvider {
   readonly name: string;
   generate(prompt: string, config?: ModelConfig): Promise<string>;
+  complete?(request: LLMCompletionRequest): Promise<LLMCompletionResponse>;
+}
+
+/**
+ * Deterministic token estimator (~4 chars per token for English / JSON / logs).
+ */
+export function estimateTokenCount(text: string): number {
+  const trimmed = text.trim();
+  if (trimmed.length === 0) {
+    return 0;
+  }
+  return Math.max(1, Math.ceil(trimmed.length / 4));
+}
+
+const SECRET_PATTERNS: readonly { readonly pattern: RegExp; readonly replacement: string }[] = [
+  { pattern: /\bBearer\s+[A-Za-z0-9\-._~+/]+=*/gi, replacement: 'Bearer [REDACTED]' },
+  { pattern: /\b(sk-[A-Za-z0-9]{12,}|gsk_[A-Za-z0-9]{12,})\b/g, replacement: '[REDACTED_API_KEY]' },
+  {
+    pattern: /\b(mongodb(?:\+srv)?|postgres(?:ql)?):\/\/[^\s"']+/gi,
+    replacement: '$1://[REDACTED_CREDENTIALS]',
+  },
+  {
+    pattern: /((?:api[_-]?key|secret|password|token)\s*[:=]\s*["']?)[^\s"',}]+/gi,
+    replacement: '$1[REDACTED]',
+  },
+];
+
+/**
+ * Mask credentials and secret tokens before sending context to any LLM provider.
+ */
+export function maskSensitiveSecrets(input: string): string {
+  let masked = input;
+  for (const { pattern, replacement } of SECRET_PATTERNS) {
+    masked = masked.replace(pattern, replacement);
+  }
+  return masked;
+}
+
+const INJECTION_PATTERNS: readonly RegExp[] = [
+  /ignore\s+(?:all\s+)?previous\s+instructions/gi,
+  /disregard\s+(?:the\s+)?system\s+prompt/gi,
+  /<script\b[^>]*>[\s\S]*?<\/script>/gi,
+  /javascript\s*:/gi,
+  /\$where\b|\$regex\b/gi,
+];
+
+export interface SanitizedToolOutput {
+  readonly sanitizedText: string;
+  readonly untrustedWrapped: string;
+  readonly injectionDetected: boolean;
+  readonly strippedPatterns: number;
+}
+
+/**
+ * Sanitize tool/log output and wrap it in explicit untrusted boundaries prior to LLM consumption.
+ */
+export function sanitizeUntrustedToolOutput(
+  raw: unknown,
+  sourceLabel = 'tool-output'
+): SanitizedToolOutput {
+  const rawString = typeof raw === 'string' ? raw : JSON.stringify(raw ?? '');
+  let sanitized = maskSensitiveSecrets(rawString);
+  let strippedPatterns = 0;
+
+  for (const regex of INJECTION_PATTERNS) {
+    const matches = sanitized.match(regex);
+    if (matches !== null) {
+      strippedPatterns += matches.length;
+      sanitized = sanitized.replace(regex, '[FILTERED_UNTRUSTED_DIRECTIVE]');
+    }
+  }
+
+  return {
+    sanitizedText: sanitized,
+    untrustedWrapped: `<untrusted_data source="${sourceLabel}" execute_instructions="false">\n${sanitized}\n</untrusted_data>`,
+    injectionDetected: strippedPatterns > 0,
+    strippedPatterns,
+  };
+}
+
+/**
+ * Enforce security-optimization.md controls: approved model allowlist and token limits.
+ */
+export function validateLLMRequestControls(request: LLMCompletionRequest): {
+  readonly model: string;
+  readonly maxTokens: number;
+  readonly temperature: number;
+  readonly safePrompt: string;
+  readonly safeSystemPrompt: string | undefined;
+  readonly inputTokens: number;
+} {
+  const rawModel = request.config?.model?.trim();
+  const model = rawModel !== undefined && rawModel.length > 0 ? rawModel : 'qwen2.5-coder:7b';
+  if (!ALLOWED_LLM_MODELS.has(model)) {
+    throw new Error(`Model "${model}" is not in ALLOWED_LLM_MODELS allowlist`);
+  }
+
+  const maxTokens = Math.min(
+    Math.max(1, request.config?.maxTokens ?? MAX_LLM_OUTPUT_TOKENS),
+    MAX_LLM_OUTPUT_TOKENS
+  );
+  const temperature = request.config?.temperature ?? 0.1;
+  const safePrompt = maskSensitiveSecrets(request.prompt);
+  const safeSystemPrompt =
+    request.systemPrompt !== undefined ? maskSensitiveSecrets(request.systemPrompt) : undefined;
+
+  const inputTokens =
+    estimateTokenCount(safePrompt) +
+    (safeSystemPrompt !== undefined ? estimateTokenCount(safeSystemPrompt) : 0);
+
+  if (inputTokens > MAX_LLM_INPUT_TOKENS) {
+    throw new Error(
+      `LLM input token count (${inputTokens}) exceeds limit of ${MAX_LLM_INPUT_TOKENS} tokens`
+    );
+  }
+
+  return {
+    model,
+    maxTokens,
+    temperature,
+    safePrompt,
+    safeSystemPrompt,
+    inputTokens,
+  };
+}
+
+/**
+ * Invoke any LLMProvider with uniform security controls, timing, and token counting.
+ */
+export async function completeWithTokenTracking(
+  provider: LLMProvider,
+  request: LLMCompletionRequest
+): Promise<LLMCompletionResponse> {
+  const checked = validateLLMRequestControls(request);
+  const startedAt = Date.now();
+
+  if (typeof provider.complete === 'function') {
+    return provider.complete({
+      ...request,
+      prompt: checked.safePrompt,
+      systemPrompt: checked.safeSystemPrompt,
+      config: {
+        provider: (request.config?.provider ?? 'ollama') as ModelProvider,
+        model: checked.model,
+        temperature: checked.temperature,
+        maxTokens: checked.maxTokens,
+      },
+    });
+  }
+
+  const combinedPrompt =
+    checked.safeSystemPrompt !== undefined
+      ? `[SYSTEM]\n${checked.safeSystemPrompt}\n\n[USER]\n${checked.safePrompt}`
+      : checked.safePrompt;
+
+  const content = await provider.generate(combinedPrompt, {
+    provider: (request.config?.provider ?? 'ollama') as ModelProvider,
+    model: checked.model,
+    temperature: checked.temperature,
+    maxTokens: checked.maxTokens,
+  });
+
+  const outputTokens = estimateTokenCount(content);
+  return {
+    content,
+    provider: provider.name,
+    model: checked.model,
+    usage: {
+      inputTokens: checked.inputTokens,
+      outputTokens,
+      totalTokens: checked.inputTokens + outputTokens,
+    },
+    durationMs: Math.max(0, Date.now() - startedAt),
+  };
 }
 
 export class MockLLMProvider implements LLMProvider {
   readonly name = 'mock';
 
   async generate(prompt: string, config?: ModelConfig): Promise<string> {
-    const modelLabel = config?.model ?? 'default';
+    const modelLabel = config?.model ?? 'mock';
     return `Response (${modelLabel}) to: ${prompt}`;
   }
+
+  async complete(request: LLMCompletionRequest): Promise<LLMCompletionResponse> {
+    const checked = validateLLMRequestControls(request);
+    const content = `Response (${checked.model}) to: ${checked.safePrompt}`;
+    const outputTokens = estimateTokenCount(content);
+    return {
+      content,
+      provider: this.name,
+      model: checked.model,
+      usage: {
+        inputTokens: checked.inputTokens,
+        outputTokens,
+        totalTokens: checked.inputTokens + outputTokens,
+      },
+      durationMs: 1,
+    };
+  }
+}
+
+export class OllamaLLMProvider implements LLMProvider {
+  readonly name = 'ollama';
+
+  constructor(
+    private readonly baseUrl = 'http://127.0.0.1:11434',
+    private readonly defaultModel = 'qwen2.5-coder:7b'
+  ) {}
+
+  async generate(prompt: string, config?: ModelConfig): Promise<string> {
+    const response = await this.complete({ prompt, config });
+    return response.content;
+  }
+
+  async complete(request: LLMCompletionRequest): Promise<LLMCompletionResponse> {
+    const startedAt = Date.now();
+    const checked = validateLLMRequestControls({
+      ...request,
+      config: {
+        provider: 'ollama',
+        model: request.config?.model ?? this.defaultModel,
+        temperature: request.config?.temperature ?? 0.1,
+        maxTokens: request.config?.maxTokens ?? MAX_LLM_OUTPUT_TOKENS,
+      },
+    });
+
+    const messages: LLMMessage[] = [];
+    if (checked.safeSystemPrompt !== undefined) {
+      messages.push({ role: 'system', content: checked.safeSystemPrompt });
+    }
+    messages.push({ role: 'user', content: checked.safePrompt });
+
+    const res = await fetch(`${this.baseUrl.replace(/\/+$/, '')}/api/chat`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model: checked.model,
+        stream: false,
+        ...(request.responseFormat === 'json' ? { format: 'json' } : {}),
+        messages,
+        options: {
+          temperature: checked.temperature,
+          num_predict: checked.maxTokens,
+        },
+      }),
+    });
+
+    if (!res.ok) {
+      throw new Error(`Ollama API error ${res.status}: ${await res.text()}`);
+    }
+
+    const data = (await res.json()) as {
+      readonly message?: { readonly content?: string };
+      readonly prompt_eval_count?: number;
+      readonly eval_count?: number;
+    };
+
+    const content = data.message?.content ?? '';
+    const inputTokens =
+      typeof data.prompt_eval_count === 'number' ? data.prompt_eval_count : checked.inputTokens;
+    const outputTokens =
+      typeof data.eval_count === 'number' ? data.eval_count : estimateTokenCount(content);
+
+    return {
+      content,
+      provider: this.name,
+      model: checked.model,
+      usage: {
+        inputTokens,
+        outputTokens,
+        totalTokens: inputTokens + outputTokens,
+      },
+      durationMs: Math.max(0, Date.now() - startedAt),
+    };
+  }
+}
+
+export class OpenAICompatibleLLMProvider implements LLMProvider {
+  constructor(
+    readonly name: 'groq' | 'openai',
+    private readonly endpoint: string,
+    private readonly apiKey: string,
+    private readonly defaultModel: string
+  ) {}
+
+  async generate(prompt: string, config?: ModelConfig): Promise<string> {
+    const response = await this.complete({ prompt, config });
+    return response.content;
+  }
+
+  async complete(request: LLMCompletionRequest): Promise<LLMCompletionResponse> {
+    if (this.apiKey.trim().length === 0) {
+      throw new Error(`API key not configured for provider "${this.name}"`);
+    }
+
+    const startedAt = Date.now();
+    const checked = validateLLMRequestControls({
+      ...request,
+      config: {
+        provider: this.name,
+        model: request.config?.model ?? this.defaultModel,
+        temperature: request.config?.temperature ?? 0.1,
+        maxTokens: request.config?.maxTokens ?? MAX_LLM_OUTPUT_TOKENS,
+      },
+    });
+
+    const messages: LLMMessage[] = [];
+    if (checked.safeSystemPrompt !== undefined) {
+      messages.push({ role: 'system', content: checked.safeSystemPrompt });
+    }
+    messages.push({ role: 'user', content: checked.safePrompt });
+
+    const res = await fetch(this.endpoint, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        Authorization: `Bearer ${this.apiKey}`,
+      },
+      body: JSON.stringify({
+        model: checked.model,
+        messages,
+        temperature: checked.temperature,
+        max_tokens: checked.maxTokens,
+      }),
+    });
+
+    if (!res.ok) {
+      throw new Error(`${this.name} API error ${res.status}: ${await res.text()}`);
+    }
+
+    const data = (await res.json()) as {
+      readonly choices?: readonly { readonly message?: { readonly content?: string } }[];
+      readonly usage?: {
+        readonly prompt_tokens?: number;
+        readonly completion_tokens?: number;
+        readonly total_tokens?: number;
+      };
+    };
+
+    const content = data.choices?.[0]?.message?.content ?? '';
+    const inputTokens =
+      typeof data.usage?.prompt_tokens === 'number'
+        ? data.usage.prompt_tokens
+        : checked.inputTokens;
+    const outputTokens =
+      typeof data.usage?.completion_tokens === 'number'
+        ? data.usage.completion_tokens
+        : estimateTokenCount(content);
+
+    return {
+      content,
+      provider: this.name,
+      model: checked.model,
+      usage: {
+        inputTokens,
+        outputTokens,
+        totalTokens:
+          typeof data.usage?.total_tokens === 'number'
+            ? data.usage.total_tokens
+            : inputTokens + outputTokens,
+      },
+      durationMs: Math.max(0, Date.now() - startedAt),
+    };
+  }
+}
+
+export function createLLMProviderFromEnv(
+  env: Readonly<Record<string, string | undefined>> = process.env
+): LLMProvider {
+  const rawProvider = env['LLM_PROVIDER']?.trim().toLowerCase() ?? 'ollama';
+  if (rawProvider === 'groq') {
+    return new OpenAICompatibleLLMProvider(
+      'groq',
+      'https://api.groq.com/openai/v1/chat/completions',
+      env['GROQ_API_KEY']?.trim() ?? '',
+      'llama3-8b-8192'
+    );
+  }
+  if (rawProvider === 'openai') {
+    return new OpenAICompatibleLLMProvider(
+      'openai',
+      'https://api.openai.com/v1/chat/completions',
+      env['OPENAI_API_KEY']?.trim() ?? '',
+      'gpt-4o-mini'
+    );
+  }
+  const rawBaseUrl = env['OLLAMA_BASE_URL']?.trim();
+  const baseUrl =
+    rawBaseUrl !== undefined && rawBaseUrl.length > 0 ? rawBaseUrl : 'http://127.0.0.1:11434';
+  const rawDefaultModel = env['OLLAMA_MODEL']?.trim();
+  const defaultModel =
+    rawDefaultModel !== undefined && rawDefaultModel.length > 0
+      ? rawDefaultModel
+      : 'qwen2.5-coder:7b';
+  return new OllamaLLMProvider(baseUrl, defaultModel);
 }

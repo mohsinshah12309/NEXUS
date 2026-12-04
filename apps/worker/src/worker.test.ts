@@ -1,13 +1,21 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { MockLLMProvider } from '@nexus/ai-core';
+
 import {
   DEFAULT_TEMPORAL_ADDRESS,
+  INCIDENT_ACTIVITY_RETRY_POLICY,
+  INCIDENT_ACTIVITY_TIMEOUTS,
+  InMemoryExecutionHistoryStore,
   TEMPORAL_NAMESPACE,
   TEMPORAL_TASK_QUEUE,
   computeReconnectDelayMs,
+  createIncidentActivities,
+  executeIdempotentActivity,
   incidentActivities,
   initializeWorker,
   resolveTemporalConfig,
+  runWithHeartbeats,
   runWorkerWithReconnect,
 } from './index';
 
@@ -54,6 +62,7 @@ describe('Phase 18 Temporal Worker Initialization unit tests', () => {
       'planRemediationActivity',
       'executeRemediationActivity',
       'verifyRecoveryActivity',
+      'llmCompletionActivity',
     ]);
 
     const results = await Promise.all([
@@ -111,5 +120,118 @@ describe('Phase 18 Temporal Worker Initialization unit tests', () => {
 
     expect(calls).toBe(3);
     expect(delays).toEqual([500, 1000]);
+  });
+
+  it('Phase 19: configures retry policy (5 attempts, 1s, backoff 2) & timeouts (30s / 5m), emits heartbeats, enforces idempotency, and tracks LLM tokens', async () => {
+    expect(INCIDENT_ACTIVITY_RETRY_POLICY).toEqual({
+      maximumAttempts: 5,
+      initialInterval: '1s',
+      backoffCoefficient: 2,
+    });
+    expect(INCIDENT_ACTIVITY_TIMEOUTS).toEqual({
+      startToCloseTimeout: '30s',
+      scheduleToCloseTimeout: '5m',
+      heartbeatTimeout: '60s',
+    });
+
+    // Heartbeats emitted continuously during long-running operations
+    const heartbeats: unknown[] = [];
+    const hbOutcome = await runWithHeartbeats({
+      stepName: 'long-diagnostic',
+      heartbeatIntervalMs: 15,
+      heartbeatFn: (detail) => {
+        heartbeats.push(detail);
+      },
+      work: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        return 'ok';
+      },
+    });
+    expect(hbOutcome).toBe('ok');
+    expect(heartbeats.length).toBeGreaterThanOrEqual(2);
+
+    // Idempotent activity retry/re-invocation executes side effects only once and persists history
+    const historyStore = new InMemoryExecutionHistoryStore();
+    let sideEffectCount = 0;
+
+    await expect(
+      executeIdempotentActivity({
+        executionId: 'exec-retry-1',
+        organizationId: 'org-1',
+        stepName: 'restart-service',
+        idempotencyKey: 'exec-retry-1:restart-service',
+        historyStore,
+        execute: async () => {
+          sideEffectCount += 1;
+          throw new Error('Transient network error');
+        },
+      })
+    ).rejects.toThrow('Transient network error');
+
+    const firstSuccess = await executeIdempotentActivity({
+      executionId: 'exec-retry-1',
+      organizationId: 'org-1',
+      stepName: 'restart-service',
+      idempotencyKey: 'exec-retry-1:restart-service',
+      historyStore,
+      execute: async () => {
+        sideEffectCount += 1;
+        return { result: { restarted: true } };
+      },
+    });
+    expect(firstSuccess.reusedCachedResult).toBe(false);
+    expect(sideEffectCount).toBe(2);
+
+    const replay = await executeIdempotentActivity({
+      executionId: 'exec-retry-1',
+      organizationId: 'org-1',
+      stepName: 'restart-service',
+      idempotencyKey: 'exec-retry-1:restart-service',
+      historyStore,
+      execute: async () => {
+        sideEffectCount += 1;
+        return { result: { restarted: true } };
+      },
+    });
+    expect(replay.reusedCachedResult).toBe(true);
+    expect(replay.result).toEqual({ restarted: true });
+    expect(sideEffectCount).toBe(2);
+
+    // Custom LLM completion activity counts tokens, masks secrets, and persists to execution history
+    const activityBeats: unknown[] = [];
+    const customActivities = createIncidentActivities({
+      historyStore,
+      llmProvider: new MockLLMProvider(),
+      heartbeatIntervalMs: 20,
+      heartbeatFn: (d) => activityBeats.push(d),
+    });
+
+    const llmFirst = await customActivities.llmCompletionActivity({
+      executionId: 'exec-llm-1',
+      organizationId: 'org-1',
+      stepName: 'triage-llm',
+      prompt: 'Analyze outage with token Bearer super-secret-jwt-value',
+      modelConfig: { provider: 'ollama', model: 'mock', temperature: 0.1, maxTokens: 200 },
+    });
+    expect(llmFirst.reusedCachedResult).toBe(false);
+    expect(llmFirst.content).not.toContain('super-secret-jwt-value');
+    expect(llmFirst.usage.inputTokens).toBeGreaterThan(0);
+    expect(llmFirst.usage.outputTokens).toBeGreaterThan(0);
+    expect(llmFirst.usage.totalTokens).toBe(
+      llmFirst.usage.inputTokens + llmFirst.usage.outputTokens
+    );
+    expect(activityBeats.length).toBeGreaterThanOrEqual(2);
+
+    const llmRepeat = await customActivities.llmCompletionActivity({
+      executionId: 'exec-llm-1',
+      organizationId: 'org-1',
+      stepName: 'triage-llm',
+      prompt: 'Analyze outage with token Bearer super-secret-jwt-value',
+    });
+    expect(llmRepeat.reusedCachedResult).toBe(true);
+    expect(llmRepeat.usage).toEqual(llmFirst.usage);
+
+    const persisted = await historyStore.findCompletedStep('exec-llm-1', 'exec-llm-1:triage-llm');
+    expect(persisted?.tokenUsage).toEqual(llmFirst.usage);
   });
 });

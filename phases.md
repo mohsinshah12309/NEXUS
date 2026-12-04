@@ -1084,8 +1084,8 @@ NEXUS/
 | 15    | Tool Registry                  | Completed   | 9d79957    | 2026-12-04 |
 | 16    | Workflow Definition Model      | Completed   | 0d5fc69    | 2026-12-04 |
 | 17    | Workflow Versioning            | Completed   | 4482107    | 2026-12-04 |
-| 18    | Temporal Worker Init           | In Progress | -          | 2026-12-04 |
-| 19    | Temporal Activity Registration | Planned     | -          | -          |
+| 18    | Temporal Worker Init           | In Progress | fce0b09    | 2026-12-04 |
+| 19    | Temporal Activity Registration | In Progress | -          | 2026-12-04 |
 | 20    | Incident Intake API            | Planned     | -          | -          |
 | 21    | Triage Agent                   | Planned     | -          | -          |
 | 22    | Investigation Agent            | Planned     | -          | -          |
