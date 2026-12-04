@@ -5,8 +5,8 @@
   "description": "NEXUS NestJS Backend API",
   "main": "dist/main.js",
   "scripts": {
-    "dev": "tsx watch src/main.ts",
-    "start:dev": "tsx watch src/main.ts",
+    "dev": "npm run build && concurrently --raw \"tsc -b tsconfig.json --watch --preserveWatchOutput\" \"node --watch dist/main.js\"",
+    "start:dev": "npm run build && concurrently --raw \"tsc -b tsconfig.json --watch --preserveWatchOutput\" \"node --watch dist/main.js\"",
     "build": "tsc -b tsconfig.json",
     "start": "node dist/main.js",
     "lint": "eslint src --ext .ts",
