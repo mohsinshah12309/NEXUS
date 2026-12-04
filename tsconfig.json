@@ -17,7 +17,8 @@
       "@nexus/tool-registry": ["./packages/tool-registry/src/index.ts"],
       "@nexus/policy-engine": ["./packages/policy-engine/src/index.ts"],
       "@nexus/observability": ["./packages/observability/src/index.ts"],
-      "@nexus/evaluations": ["./packages/evaluations/src/index.ts"]
+      "@nexus/evaluations": ["./packages/evaluations/src/index.ts"],
+      "@nexus/sdk": ["./packages/sdk/src/index.ts"]
     }
   },
   "exclude": ["node_modules", "dist", "build", ".next", "coverage", "**/*.test.ts", "**/*.spec.ts"],

@@ -9,6 +9,7 @@
     { "path": "packages/policy-engine" },
     { "path": "packages/observability" },
     { "path": "packages/evaluations" },
+    { "path": "packages/sdk" },
     { "path": "apps/api" },
     { "path": "apps/web" },
     { "path": "apps/worker" },

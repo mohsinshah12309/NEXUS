@@ -1,0 +1,24 @@
+{
+  "name": "@nexus/sdk",
+  "version": "1.0.0",
+  "private": false,
+  "description": "Typed TypeScript Developer SDK for NEXUS AI Agent Reliability & Operations Platform",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "lint": "eslint src --ext .ts",
+    "type-check": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@nexus/contracts": "1.0.0",
+    "zod": "^3.22.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.4.0"
+  }
+}

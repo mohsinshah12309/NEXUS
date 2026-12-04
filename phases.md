@@ -1121,8 +1121,8 @@ NEXUS/
 | 52    | Security Center UI             | Completed                                                      | 58038d1    | 2026-12-04 |
 | 53    | Evaluation Center UI           | Completed                                                      | 5880dcb    | 2026-12-04 |
 | 54    | Failure Lab UI                 | Completed                                                      | 0acc7f3    | 2026-12-04 |
-| 55    | MCP Server                     | Completed                                                      | PENDING    | 2026-12-04 |
-| 56    | Developer SDK                  | Planned                                                        | -          | -          |
+| 55    | MCP Server                     | Completed                                                      | 807e1e1    | 2026-12-04 |
+| 56    | Developer SDK                  | Completed                                                      | PENDING    | 2026-12-04 |
 | 57    | CLI Tool                       | Planned                                                        | -          | -          |
 | 58    | OpenAPI Spec                   | Planned                                                        | -          | -          |
 | 59    | ADRs                           | Planned                                                        | -          | -          |
