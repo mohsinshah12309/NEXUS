@@ -43,6 +43,17 @@ export interface CreateWorkflowRecordInput {
   readonly createdBy: string;
 }
 
+export interface CreateWorkflowVersionInput {
+  readonly organizationId: string;
+  readonly workflowId: string;
+  readonly name: string;
+  readonly description: string;
+  readonly steps: readonly WorkflowStepDefinition[];
+  readonly triggers: readonly WorkflowTrigger[];
+  readonly createdBy: string;
+  readonly nextStatus?: WorkflowStatus | undefined;
+}
+
 export interface ListWorkflowsFilter {
   readonly status?: WorkflowStatus | undefined;
   readonly search?: string | undefined;
@@ -60,4 +71,24 @@ export abstract class WorkflowsStore {
     organizationId: string,
     workflowId: string
   ): Promise<WorkflowRecord | undefined>;
+
+  abstract createWorkflowVersionScoped(
+    input: CreateWorkflowVersionInput
+  ): Promise<WorkflowRecord | undefined>;
+
+  abstract listWorkflowVersionsScoped(
+    organizationId: string,
+    workflowId: string
+  ): Promise<readonly WorkflowVersionRecord[]>;
+
+  abstract findWorkflowVersionByIdOrNumberScoped(
+    organizationId: string,
+    workflowId: string,
+    idOrNumber: string
+  ): Promise<WorkflowVersionRecord | undefined>;
+
+  abstract findWorkflowVersionGlobalScoped(
+    organizationId: string,
+    workflowVersionId: string
+  ): Promise<WorkflowVersionRecord | undefined>;
 }

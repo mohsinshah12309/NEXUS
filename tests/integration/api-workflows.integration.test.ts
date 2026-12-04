@@ -12,6 +12,8 @@ import {
   AuthTokenResponse,
   OrganizationInviteCreatedResponse,
   WorkflowResponse,
+  WorkflowVersionDiffResponse,
+  WorkflowVersionResponse,
 } from '@nexus/contracts';
 import {
   BUILTIN_TOOL_IDS,
@@ -296,6 +298,137 @@ describe.runIf(hasLivePostgres)(
         expect(vRows).toHaveLength(1);
         expect(vRows[0]?.versionNumber).toBe(1);
       }
+
+      // 6. Phase 17: Edit creates immutable v2 without mutating v1
+      const v1Id = created.activeVersionId;
+      if (v1Id === undefined) {
+        throw new Error('Expected initial activeVersionId');
+      }
+
+      const patchRes = await fetch(`${baseUrl}/workflows/${created.id}`, {
+        method: 'PATCH',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          description: 'Updated investigation workflow with Slack alert',
+          triggers: [
+            { type: 'webhook', config: { source: 'alertmanager' } },
+            { type: 'schedule', config: { cron: '*/15 * * * *' } },
+          ],
+          steps: [
+            {
+              stepId: 'triage',
+              agentId: agent.id,
+              toolId: BUILTIN_TOOL_IDS['read-deployments'],
+              dependsOn: [],
+              timeout: '20s',
+            },
+            {
+              stepId: 'logs',
+              agentId: agent.id,
+              toolId: BUILTIN_TOOL_IDS['read-logs'],
+              dependsOn: ['triage'],
+              timeout: '45s',
+            },
+            {
+              stepId: 'remediate',
+              agentId: agent.id,
+              toolId: BUILTIN_TOOL_IDS['restart-service'],
+              dependsOn: ['logs'],
+              timeout: '60s',
+              compensationAction: 'rollback-deployment',
+            },
+            {
+              stepId: 'notify',
+              agentId: agent.id,
+              toolId: BUILTIN_TOOL_IDS['send-notification'],
+              dependsOn: ['remediate'],
+              timeout: '15s',
+            },
+          ],
+        }),
+      });
+      expect(patchRes.status).toBe(200);
+      const edited = WorkflowResponse.parse(await patchRes.json());
+      expect(edited.version).toBe(2);
+      const v2Id = edited.activeVersionId;
+      if (v2Id === undefined) {
+        throw new Error('Expected v2 activeVersionId');
+      }
+      expect(v2Id).not.toBe(v1Id);
+
+      // v1 snapshot remains completely unchanged
+      const v1GetRes = await fetch(`${baseUrl}/workflows/${created.id}/versions/${v1Id}`, {
+        headers: viewerHeaders,
+      });
+      expect(v1GetRes.status).toBe(200);
+      const v1Snap = WorkflowVersionResponse.parse(await v1GetRes.json());
+      expect(v1Snap.versionNumber).toBe(1);
+      expect(v1Snap.steps).toHaveLength(3);
+      expect(v1Snap.description).toBe('Triage then parallel diagnostics and recovery');
+      expect(v1Snap.isActive).toBe(false);
+
+      // 7. Version comparison diff between v1 and v2
+      const diffRes = await fetch(`${baseUrl}/workflows/${created.id}/versions/diff?from=1&to=2`, {
+        headers: viewerHeaders,
+      });
+      expect(diffRes.status).toBe(200);
+      const diff = WorkflowVersionDiffResponse.parse(await diffRes.json());
+      expect(diff.changed).toBe(true);
+      expect(diff.metadata.descriptionChanged).toBe(true);
+      expect(diff.steps.added.map((s) => s.stepId)).toEqual(['notify']);
+      expect(diff.steps.modified.some((m) => m.stepId === 'triage')).toBe(true);
+      expect(diff.triggers.added).toHaveLength(1);
+
+      // 8. Promote v2 creates immutable v3 snapshot and marks workflow active
+      const promoteRes = await fetch(
+        `${baseUrl}/workflows/${created.id}/versions/${v2Id}/promote`,
+        {
+          method: 'POST',
+          headers: adminHeaders,
+        }
+      );
+      expect(promoteRes.status).toBe(200);
+      const promoted = WorkflowResponse.parse(await promoteRes.json());
+      expect(promoted.version).toBe(3);
+      expect(promoted.status).toBe('active');
+      expect(promoted.activeVersionId).not.toBe(v2Id);
+
+      // 9. Rollback to v1 creates immutable v4 restoring v1 steps without mutating v1..v3
+      const rollbackRes = await fetch(`${baseUrl}/workflows/${created.id}/rollback`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({ targetVersionId: v1Id }),
+      });
+      expect(rollbackRes.status).toBe(200);
+      const rolledBack = WorkflowResponse.parse(await rollbackRes.json());
+      expect(rolledBack.version).toBe(4);
+      expect(rolledBack.steps).toHaveLength(3);
+      expect(rolledBack.description).toBe('Triage then parallel diagnostics and recovery');
+
+      const versionsListRes = await fetch(`${baseUrl}/workflows/${created.id}/versions`, {
+        headers: viewerHeaders,
+      });
+      expect(versionsListRes.status).toBe(200);
+      const allVersions = WorkflowVersionResponse.array().parse(await versionsListRes.json());
+      expect(allVersions.map((v) => v.versionNumber)).toEqual([4, 3, 2, 1]);
+
+      // 10. Executions reference immutable workflowVersionId (even historical v1 works; cross-org/unknown rejected)
+      const execV1Res = await fetch(`${baseUrl}/executions`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({ workflowVersionId: v1Id, input: { source: 'replay-test' } }),
+      });
+      expect(execV1Res.status).toBe(201);
+
+      const badExecRes = await fetch(`${baseUrl}/executions`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          Authorization: `Bearer ${adminB.accessToken}`,
+        },
+        body: JSON.stringify({ workflowVersionId: v1Id }),
+      });
+      expect(badExecRes.status).toBe(404);
     }, 60_000);
   }
 );

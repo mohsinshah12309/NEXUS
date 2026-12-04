@@ -1082,8 +1082,8 @@ NEXUS/
 | 13    | Agent Identity & Permissions   | Completed | c2bca91    | 2026-12-03 |
 | 14    | Agent CRUD API                 | Completed | e6643e0    | 2026-12-03 |
 | 15    | Tool Registry                  | Completed | 9d79957    | 2026-12-04 |
-| 16    | Workflow Definition Model      | Completed | -          | 2026-12-04 |
-| 17    | Workflow Versioning            | Planned   | -          | -          |
+| 16    | Workflow Definition Model      | Completed | 0d5fc69    | 2026-12-04 |
+| 17    | Workflow Versioning            | Completed | -          | 2026-12-04 |
 | 18    | Temporal Worker Init           | Planned   | -          | -          |
 | 19    | Temporal Activity Registration | Planned   | -          | -          |
 | 20    | Incident Intake API            | Planned   | -          | -          |

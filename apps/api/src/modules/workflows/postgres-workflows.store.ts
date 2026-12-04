@@ -1,22 +1,31 @@
 /**
  * @nexus/api - PostgreSQL Workflows Store (Drizzle ORM)
- * Phase 16: Transactional workflow definition creation with initial v1 snapshot
+ * Phase 16 & Phase 17: Transactional workflow definitions and immutable version snapshots
  */
 
 import { ConflictException, Injectable } from '@nestjs/common';
-import { type SQL, desc, eq, ilike, isNull, or } from 'drizzle-orm';
+import { type SQL, desc, eq, ilike, isNull, or, sql } from 'drizzle-orm';
 
-import { type WorkflowRow, workflowVersions, workflows } from '@nexus/shared';
+import {
+  type WorkflowRow,
+  type WorkflowVersionRow,
+  workflowVersions,
+  workflows,
+} from '@nexus/shared';
 
 import { DatabaseService } from '../../database/database.service';
 import { TenantScopedPgRepository } from '../../database/tenant-scoped.repository';
 
 import {
   type CreateWorkflowRecordInput,
+  type CreateWorkflowVersionInput,
   type ListWorkflowsFilter,
   type WorkflowRecord,
+  type WorkflowVersionRecord,
   WorkflowsStore,
 } from './workflows.store';
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const WORKFLOW_SELECT_COLUMNS = {
   id: workflows.id,
@@ -34,6 +43,16 @@ const WORKFLOW_SELECT_COLUMNS = {
   deletedAt: workflows.deletedAt,
 } as const;
 
+const WORKFLOW_VERSION_SELECT_COLUMNS = {
+  id: workflowVersions.id,
+  organizationId: workflowVersions.organizationId,
+  workflowId: workflowVersions.workflowId,
+  versionNumber: workflowVersions.versionNumber,
+  definition: workflowVersions.definition,
+  createdBy: workflowVersions.createdBy,
+  createdAt: workflowVersions.createdAt,
+} as const;
+
 function mapWorkflowRow(row: WorkflowRow): WorkflowRecord {
   return {
     id: row.id,
@@ -49,6 +68,21 @@ function mapWorkflowRow(row: WorkflowRow): WorkflowRecord {
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     deletedAt: row.deletedAt,
+  };
+}
+
+function mapWorkflowVersionRow(row: WorkflowVersionRow): WorkflowVersionRecord {
+  return {
+    id: row.id,
+    organizationId: row.organizationId,
+    workflowId: row.workflowId,
+    versionNumber: row.versionNumber,
+    name: row.definition.name,
+    description: row.definition.description,
+    steps: row.definition.steps,
+    triggers: row.definition.triggers,
+    createdBy: row.createdBy,
+    createdAt: row.createdAt,
   };
 }
 
@@ -182,5 +216,173 @@ export class PostgresWorkflowsStore extends TenantScopedPgRepository implements 
 
     const row = rows[0];
     return row !== undefined ? mapWorkflowRow(row) : undefined;
+  }
+
+  async createWorkflowVersionScoped(
+    input: CreateWorkflowVersionInput
+  ): Promise<WorkflowRecord | undefined> {
+    const db = this.databaseService.getDb();
+    const scopedOrgId = this.requireOrganizationId(input.organizationId);
+
+    try {
+      return await db.transaction(async (tx) => {
+        const existingRows = await tx
+          .select(WORKFLOW_SELECT_COLUMNS)
+          .from(workflows)
+          .where(
+            this.scopeWhere(
+              workflows.organizationId,
+              scopedOrgId,
+              eq(workflows.id, input.workflowId),
+              isNull(workflows.deletedAt)
+            )
+          );
+        const existing = existingRows[0];
+        if (existing === undefined) {
+          return undefined;
+        }
+
+        const maxRows = await tx
+          .select({ maxVer: sql<number>`coalesce(max(${workflowVersions.versionNumber}), 0)::int` })
+          .from(workflowVersions)
+          .where(
+            this.scopeWhere(
+              workflowVersions.organizationId,
+              scopedOrgId,
+              eq(workflowVersions.workflowId, input.workflowId)
+            )
+          );
+
+        const nextVersionNumber = (maxRows[0]?.maxVer ?? existing.version) + 1;
+
+        const insertedVersions = await tx
+          .insert(workflowVersions)
+          .values({
+            organizationId: scopedOrgId,
+            workflowId: input.workflowId,
+            versionNumber: nextVersionNumber,
+            definition: {
+              name: input.name,
+              description: input.description,
+              steps: [...input.steps],
+              triggers: [...input.triggers],
+            },
+            createdBy: input.createdBy,
+          })
+          .returning({ id: workflowVersions.id });
+
+        const inserted = insertedVersions[0];
+        if (inserted === undefined) {
+          throw new Error('Failed to create immutable workflow version snapshot');
+        }
+
+        const updatedRows = await tx
+          .update(workflows)
+          .set({
+            name: input.name,
+            description: input.description,
+            ...(input.nextStatus !== undefined ? { status: input.nextStatus } : {}),
+            version: nextVersionNumber,
+            activeVersionId: inserted.id,
+            steps: [...input.steps],
+            triggers: [...input.triggers],
+            updatedAt: new Date(),
+          })
+          .where(
+            this.scopeWhere(
+              workflows.organizationId,
+              scopedOrgId,
+              eq(workflows.id, input.workflowId)
+            )
+          )
+          .returning(WORKFLOW_SELECT_COLUMNS);
+
+        const updated = updatedRows[0];
+        return updated !== undefined ? mapWorkflowRow(updated) : undefined;
+      });
+    } catch (error: unknown) {
+      if (isUniqueViolation(error)) {
+        throw new ConflictException(`Workflow "${input.name}" already exists in this organization`);
+      }
+      throw error;
+    }
+  }
+
+  async listWorkflowVersionsScoped(
+    organizationId: string,
+    workflowId: string
+  ): Promise<readonly WorkflowVersionRecord[]> {
+    const db = this.databaseService.getDb();
+    const scopedOrgId = this.requireOrganizationId(organizationId);
+
+    const rows = await db
+      .select(WORKFLOW_VERSION_SELECT_COLUMNS)
+      .from(workflowVersions)
+      .where(
+        this.scopeWhere(
+          workflowVersions.organizationId,
+          scopedOrgId,
+          eq(workflowVersions.workflowId, workflowId)
+        )
+      )
+      .orderBy(desc(workflowVersions.versionNumber));
+
+    return rows.map(mapWorkflowVersionRow);
+  }
+
+  async findWorkflowVersionByIdOrNumberScoped(
+    organizationId: string,
+    workflowId: string,
+    idOrNumber: string
+  ): Promise<WorkflowVersionRecord | undefined> {
+    const db = this.databaseService.getDb();
+    const scopedOrgId = this.requireOrganizationId(organizationId);
+    const trimmed = idOrNumber.trim();
+
+    let predicate: SQL;
+    if (UUID_REGEX.test(trimmed)) {
+      predicate = eq(workflowVersions.id, trimmed);
+    } else if (/^\d+$/.test(trimmed)) {
+      predicate = eq(workflowVersions.versionNumber, Number.parseInt(trimmed, 10));
+    } else {
+      return undefined;
+    }
+
+    const rows = await db
+      .select(WORKFLOW_VERSION_SELECT_COLUMNS)
+      .from(workflowVersions)
+      .where(
+        this.scopeWhere(
+          workflowVersions.organizationId,
+          scopedOrgId,
+          eq(workflowVersions.workflowId, workflowId),
+          predicate
+        )
+      );
+
+    const row = rows[0];
+    return row !== undefined ? mapWorkflowVersionRow(row) : undefined;
+  }
+
+  async findWorkflowVersionGlobalScoped(
+    organizationId: string,
+    workflowVersionId: string
+  ): Promise<WorkflowVersionRecord | undefined> {
+    const db = this.databaseService.getDb();
+    const scopedOrgId = this.requireOrganizationId(organizationId);
+
+    const rows = await db
+      .select(WORKFLOW_VERSION_SELECT_COLUMNS)
+      .from(workflowVersions)
+      .where(
+        this.scopeWhere(
+          workflowVersions.organizationId,
+          scopedOrgId,
+          eq(workflowVersions.id, workflowVersionId)
+        )
+      );
+
+    const row = rows[0];
+    return row !== undefined ? mapWorkflowVersionRow(row) : undefined;
   }
 }

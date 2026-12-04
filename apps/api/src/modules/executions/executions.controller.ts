@@ -30,6 +30,7 @@ import {
   type AuthenticatedUser,
   asExecutionId,
   asOrganizationId,
+  asWorkflowVersionId,
 } from '@nexus/shared';
 
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
@@ -40,6 +41,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RequirePermission } from '../users/decorators/require-permission.decorator';
 import { PermissionsGuard } from '../users/guards/permissions.guard';
+import { WorkflowsService } from '../workflows/workflows.service';
 
 export interface ExecutionCreatedWithTraceResponse extends ExecutionResponseDTO {
   readonly agentId?: string | undefined;
@@ -57,7 +59,10 @@ export interface ExecutionCreatedWithTraceResponse extends ExecutionResponseDTO 
 export class ExecutionsController {
   private readonly observability = new Observability();
 
-  constructor(private readonly auditService: AuditService) {}
+  constructor(
+    private readonly auditService: AuditService,
+    private readonly workflowsService: WorkflowsService
+  ) {}
 
   @Get()
   @UseGuards(JwtAuthGuard, PermissionsGuard)
@@ -102,12 +107,19 @@ export class ExecutionsController {
       throw new ForbiddenException(reason);
     }
 
+    const workflowVersion = await this.workflowsService.assertWorkflowVersionExists(
+      organizationId,
+      body.workflowVersionId
+    );
+
     const effectiveAgentId = agent?.agentId ?? body.agentId;
     const executionId = crypto.randomUUID();
     const { result, span } = await this.observability.withAgentSpan(
       'execution.create',
       {
         executionId: asExecutionId(executionId),
+        workflowId: workflowVersion.workflowId,
+        workflowVersionId: asWorkflowVersionId(workflowVersion.id),
         organizationId: asOrganizationId(organizationId),
         agentId: effectiveAgentId,
         credentialId: agent?.credentialId,
@@ -115,7 +127,7 @@ export class ExecutionsController {
       },
       () => ({
         id: executionId,
-        workflowVersionId: body.workflowVersionId,
+        workflowVersionId: workflowVersion.id,
         organizationId,
         status: 'pending' as const,
         startedAt: new Date().toISOString(),

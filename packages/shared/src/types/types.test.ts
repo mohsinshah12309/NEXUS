@@ -25,6 +25,7 @@ import {
   canTransitionExecutionStatus,
   canTransitionWorkflowStatus,
   computeAgentReadinessScorecard,
+  diffWorkflowDefinitions,
   resolvePermissionsForRoles,
   transitionAgentStatus,
   transitionApprovalStatus,
@@ -276,6 +277,76 @@ describe('@nexus/shared domain types & transitions', () => {
         },
       ]);
       expect(missingDep.valid).toBe(false);
+    });
+
+    it('should compute structural diffs across workflow versions', () => {
+      const a = asAgentId('11111111-1111-4111-8111-111111111111');
+      const org = asOrganizationId('22222222-2222-4222-8222-222222222222');
+      const wfId = asWorkflowId('33333333-3333-4333-8333-333333333333');
+      const userId = asUserId('44444444-4444-4444-8444-444444444444');
+      const retry = { maximumAttempts: 5, initialInterval: '1s', backoffCoefficient: 2 };
+      const nowTs = new Date('2026-12-04T00:00:00.000Z');
+
+      const v1 = {
+        id: asWorkflowVersionId('55555555-5555-4555-8555-555555555551'),
+        workflowId: wfId,
+        organizationId: org,
+        versionNumber: 1,
+        name: 'Triage Flow',
+        description: 'v1 description',
+        steps: [
+          {
+            stepId: 'triage',
+            agentId: a,
+            inputMapping: {},
+            outputMapping: {},
+            dependsOn: [],
+            retryPolicy: retry,
+            timeout: '30s',
+          },
+        ],
+        triggers: [{ type: 'manual' as const, config: {} }],
+        createdBy: userId,
+        createdAt: nowTs,
+      };
+
+      const firstStep = v1.steps[0];
+      if (firstStep === undefined) {
+        throw new Error('Expected initial step');
+      }
+
+      const v2 = {
+        ...v1,
+        id: asWorkflowVersionId('55555555-5555-4555-8555-555555555552'),
+        versionNumber: 2,
+        description: 'v2 description',
+        steps: [
+          {
+            ...firstStep,
+            timeout: '45s',
+          },
+          {
+            stepId: 'notify',
+            agentId: a,
+            inputMapping: {},
+            outputMapping: {},
+            dependsOn: ['triage'],
+            retryPolicy: retry,
+            timeout: '15s',
+          },
+        ],
+        triggers: [
+          { type: 'manual' as const, config: {} },
+          { type: 'webhook' as const, config: { source: 'pagerduty' } },
+        ],
+      };
+
+      const diff = diffWorkflowDefinitions(v1, v2);
+      expect(diff.changed).toBe(true);
+      expect(diff.metadata.descriptionChanged).toBe(true);
+      expect(diff.steps.added.map((s) => s.stepId)).toEqual(['notify']);
+      expect(diff.steps.modified[0]?.changedFields).toEqual(['timeout']);
+      expect(diff.triggers.added).toHaveLength(1);
     });
   });
 

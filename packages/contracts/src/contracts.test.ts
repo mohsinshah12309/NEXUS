@@ -23,6 +23,7 @@ import {
   CreateOrganizationRequest,
   CreateToolRequest,
   CreateWorkflowRequest,
+  DiffWorkflowVersionsQuery,
   EvaluateAgentRequest,
   EvaluationCaseSchema,
   EvaluationResultSchema,
@@ -44,8 +45,10 @@ import {
   PaginatedAgentsResponse,
   PermissionSchema,
   PromoteAgentRequest,
+  PromoteWorkflowVersionRequest,
   RefreshTokenRequest,
   RegisterRequest,
+  RollbackWorkflowRequest,
   TestToolRequest,
   ToolResponse,
   ToolTestResponse,
@@ -55,6 +58,8 @@ import {
   UserPermissionsResponse,
   UserRolesResponse,
   WorkflowResponse,
+  WorkflowVersionDiffResponse,
+  WorkflowVersionResponse,
   createToolValidator,
   safeParseContract,
   validateRequest,
@@ -813,6 +818,58 @@ describe('@nexus/contracts Zod validation', () => {
         updatedAt: NOW_ISO,
       });
       expect(res.success).toBe(true);
+    });
+  });
+
+  describe('Phase 17 Workflow Versioning, Rollback & Diff schemas', () => {
+    it('validates WorkflowVersionResponse, RollbackWorkflowRequest, DiffWorkflowVersionsQuery, and WorkflowVersionDiffResponse', () => {
+      expect(PromoteWorkflowVersionRequest.safeParse({ comment: 'Ready for prod' }).success).toBe(
+        true
+      );
+      expect(RollbackWorkflowRequest.safeParse({ targetVersionNumber: 1 }).success).toBe(true);
+      expect(RollbackWorkflowRequest.safeParse({}).success).toBe(false);
+      expect(DiffWorkflowVersionsQuery.safeParse({ from: '1', to: '2' }).success).toBe(true);
+
+      expect(
+        WorkflowVersionResponse.safeParse({
+          id: APPROVAL_ID,
+          workflowId: WORKFLOW_ID,
+          organizationId: ORG_ID,
+          versionNumber: 1,
+          isActive: true,
+          name: 'Incident Flow',
+          description: 'Initial snapshot',
+          steps: [{ stepId: 'triage', agentId: AGENT_ID, timeout: '30s' }],
+          triggers: [{ type: 'manual', config: {} }],
+          createdBy: USER_ID,
+          createdAt: NOW_ISO,
+        }).success
+      ).toBe(true);
+
+      expect(
+        WorkflowVersionDiffResponse.safeParse({
+          workflowId: WORKFLOW_ID,
+          fromVersionId: APPROVAL_ID,
+          toVersionId: EXEC_ID,
+          fromVersionNumber: 1,
+          toVersionNumber: 2,
+          changed: true,
+          metadata: {
+            nameChanged: false,
+            fromName: 'Incident Flow',
+            toName: 'Incident Flow',
+            descriptionChanged: true,
+            fromDescription: 'Initial',
+            toDescription: 'Updated',
+          },
+          triggers: { added: [], removed: [] },
+          steps: {
+            added: [],
+            removed: [],
+            modified: [],
+          },
+        }).success
+      ).toBe(true);
     });
   });
 });

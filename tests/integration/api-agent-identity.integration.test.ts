@@ -1,5 +1,4 @@
 import 'reflect-metadata';
-import crypto from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -15,6 +14,7 @@ import {
   AgentToolPermissionResponse,
   AuditLogResponse,
   AuthTokenResponse,
+  WorkflowResponse,
 } from '@nexus/contracts';
 import {
   type PostgresClientHandle,
@@ -186,7 +186,31 @@ describe.runIf(hasLivePostgres)(
       const readOnlyCred = AgentCredentialCreatedResponse.parse(await readOnlyCredRes.json());
       expect(readOnlyCred.expiresIn).toBe(3600);
 
-      const workflowVersionId = crypto.randomUUID();
+      const workflowRes = await fetch(`${baseUrl}/workflows`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          Authorization: `Bearer ${adminA.accessToken}`,
+        },
+        body: JSON.stringify({
+          name: `Identity Test Flow ${suffix}`,
+          description: 'Valid workflow version for execution identity checks',
+          triggers: [{ type: 'manual', config: {} }],
+          steps: [
+            {
+              stepId: 'triage',
+              agentId: agentA.id,
+              timeout: '30s',
+            },
+          ],
+        }),
+      });
+      expect(workflowRes.status).toBe(201);
+      const workflow = WorkflowResponse.parse(await workflowRes.json());
+      const workflowVersionId = workflow.activeVersionId;
+      if (workflowVersionId === undefined) {
+        throw new Error('Expected activeVersionId on created workflow');
+      }
       // Acceptance Criterion: Agent without executions:write cannot create executions
       const deniedExecRes = await fetch(`${baseUrl}/executions`, {
         method: 'POST',

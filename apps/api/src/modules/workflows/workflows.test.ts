@@ -28,13 +28,16 @@ import { type CreateToolRecordInput, type ToolRecord, ToolsStore } from '../tool
 import { WorkflowsService } from './workflows.service';
 import {
   type CreateWorkflowRecordInput,
+  type CreateWorkflowVersionInput,
   type ListWorkflowsFilter,
   type WorkflowRecord,
+  type WorkflowVersionRecord,
   WorkflowsStore,
 } from './workflows.store';
 
 class InMemoryWorkflowsStore extends WorkflowsStore {
   readonly workflows = new Map<string, WorkflowRecord>();
+  readonly versions = new Map<string, WorkflowVersionRecord[]>();
 
   async createWorkflowScoped(input: CreateWorkflowRecordInput): Promise<WorkflowRecord> {
     const duplicate = Array.from(this.workflows.values()).some(
@@ -46,14 +49,16 @@ class InMemoryWorkflowsStore extends WorkflowsStore {
     }
 
     const now = new Date();
+    const workflowId = crypto.randomUUID();
+    const versionId = crypto.randomUUID();
     const record: WorkflowRecord = {
-      id: crypto.randomUUID(),
+      id: workflowId,
       organizationId: input.organizationId,
       name: input.name,
       description: input.description,
       status: 'draft',
       version: 1,
-      activeVersionId: crypto.randomUUID(),
+      activeVersionId: versionId,
       steps: input.steps,
       triggers: input.triggers,
       createdBy: input.createdBy,
@@ -61,7 +66,21 @@ class InMemoryWorkflowsStore extends WorkflowsStore {
       updatedAt: now,
       deletedAt: null,
     };
-    this.workflows.set(record.id, record);
+    this.workflows.set(workflowId, record);
+    this.versions.set(workflowId, [
+      {
+        id: versionId,
+        organizationId: input.organizationId,
+        workflowId,
+        versionNumber: 1,
+        name: input.name,
+        description: input.description,
+        steps: input.steps,
+        triggers: input.triggers,
+        createdBy: input.createdBy,
+        createdAt: now,
+      },
+    ]);
     return record;
   }
 
@@ -101,6 +120,95 @@ class InMemoryWorkflowsStore extends WorkflowsStore {
       return undefined;
     }
     return record;
+  }
+
+  async createWorkflowVersionScoped(
+    input: CreateWorkflowVersionInput
+  ): Promise<WorkflowRecord | undefined> {
+    const existing = await this.findWorkflowByIdScoped(input.organizationId, input.workflowId);
+    if (existing === undefined) {
+      return undefined;
+    }
+
+    const duplicate = Array.from(this.workflows.values()).some(
+      (w) =>
+        w.organizationId === input.organizationId &&
+        w.name === input.name &&
+        w.id !== input.workflowId &&
+        w.deletedAt === null
+    );
+    if (duplicate) {
+      throw new ConflictException(`Workflow "${input.name}" already exists in this organization`);
+    }
+
+    const list = this.versions.get(input.workflowId) ?? [];
+    const maxVer = list.reduce((acc, v) => Math.max(acc, v.versionNumber), 0);
+    const nextVersionNumber = maxVer + 1;
+    const now = new Date();
+    const nextVersionId = crypto.randomUUID();
+
+    const snapshot: WorkflowVersionRecord = {
+      id: nextVersionId,
+      organizationId: input.organizationId,
+      workflowId: input.workflowId,
+      versionNumber: nextVersionNumber,
+      name: input.name,
+      description: input.description,
+      steps: input.steps,
+      triggers: input.triggers,
+      createdBy: input.createdBy,
+      createdAt: now,
+    };
+    this.versions.set(input.workflowId, [snapshot, ...list]);
+
+    const updated: WorkflowRecord = {
+      ...existing,
+      name: input.name,
+      description: input.description,
+      status: input.nextStatus ?? existing.status,
+      version: nextVersionNumber,
+      activeVersionId: nextVersionId,
+      steps: input.steps,
+      triggers: input.triggers,
+      updatedAt: now,
+    };
+    this.workflows.set(input.workflowId, updated);
+    return updated;
+  }
+
+  async listWorkflowVersionsScoped(
+    organizationId: string,
+    workflowId: string
+  ): Promise<readonly WorkflowVersionRecord[]> {
+    return (this.versions.get(workflowId) ?? [])
+      .filter((v) => v.organizationId === organizationId)
+      .sort((a, b) => b.versionNumber - a.versionNumber);
+  }
+
+  async findWorkflowVersionByIdOrNumberScoped(
+    organizationId: string,
+    workflowId: string,
+    idOrNumber: string
+  ): Promise<WorkflowVersionRecord | undefined> {
+    const list = (this.versions.get(workflowId) ?? []).filter(
+      (v) => v.organizationId === organizationId
+    );
+    return list.find((v) => v.id === idOrNumber || String(v.versionNumber) === idOrNumber);
+  }
+
+  async findWorkflowVersionGlobalScoped(
+    organizationId: string,
+    workflowVersionId: string
+  ): Promise<WorkflowVersionRecord | undefined> {
+    for (const list of this.versions.values()) {
+      const match = list.find(
+        (v) => v.organizationId === organizationId && v.id === workflowVersionId
+      );
+      if (match !== undefined) {
+        return match;
+      }
+    }
+    return undefined;
   }
 }
 
@@ -366,5 +474,105 @@ describe('Phase 16 Workflows DAG, Visualization & Binding unit tests', () => {
         ],
       })
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('Phase 17: creates immutable versions on edit, lists history, computes diffs, promotes to active, rolls back safely, and validates immutable execution references', async () => {
+    const { service } = createFixture();
+
+    const v1Workflow = await service.createWorkflow(creator, {
+      name: 'Versioned Incident Flow',
+      description: 'Initial triage workflow',
+      triggers: [{ type: 'manual', config: {} }],
+      steps: [
+        {
+          stepId: 'triage',
+          agentId: agentAId,
+          toolId: BUILTIN_TOOL_IDS['read-logs'],
+          inputMapping: {},
+          outputMapping: {},
+          dependsOn: [],
+          retryPolicy: defaultRetry,
+          timeout: '30s',
+        },
+      ],
+    });
+    const v1Id = v1Workflow.activeVersionId;
+    if (v1Id === undefined) throw new Error('Expected activeVersionId');
+
+    // Editing creates v2 without mutating v1
+    const v2Workflow = await service.updateWorkflow(creator, v1Workflow.id, {
+      description: 'Updated with notification step',
+      triggers: [
+        { type: 'manual', config: {} },
+        { type: 'webhook', config: { source: 'pagerduty' } },
+      ],
+      steps: [
+        {
+          stepId: 'triage',
+          agentId: agentAId,
+          toolId: BUILTIN_TOOL_IDS['read-logs'],
+          inputMapping: {},
+          outputMapping: {},
+          dependsOn: [],
+          retryPolicy: defaultRetry,
+          timeout: '45s',
+        },
+        {
+          stepId: 'notify',
+          agentId: agentAId,
+          toolId: BUILTIN_TOOL_IDS['send-notification'],
+          inputMapping: {},
+          outputMapping: {},
+          dependsOn: ['triage'],
+          retryPolicy: defaultRetry,
+          timeout: '15s',
+        },
+      ],
+    });
+    expect(v2Workflow.version).toBe(2);
+    const v2Id = v2Workflow.activeVersionId;
+    if (v2Id === undefined) throw new Error('Expected v2 activeVersionId');
+    expect(v2Id).not.toBe(v1Id);
+
+    const v1Snapshot = await service.getWorkflowVersion(orgA, v1Workflow.id, v1Id);
+    expect(v1Snapshot.description).toBe('Initial triage workflow');
+    expect(v1Snapshot.steps).toHaveLength(1);
+    expect(v1Snapshot.isActive).toBe(false);
+
+    // Version comparison diff
+    const diff = await service.diffWorkflowVersions(orgA, v1Workflow.id, {
+      from: '1',
+      to: '2',
+    });
+    expect(diff.changed).toBe(true);
+    expect(diff.metadata.descriptionChanged).toBe(true);
+    expect(diff.steps.added.map((s) => s.stepId)).toEqual(['notify']);
+    expect(diff.steps.modified[0]?.changedFields).toEqual(['timeout']);
+    expect(diff.triggers.added).toHaveLength(1);
+
+    // Promote v2 creates immutable v3 active snapshot
+    const v3Promoted = await service.promoteWorkflowVersion(creator, v1Workflow.id, v2Id);
+    expect(v3Promoted.version).toBe(3);
+    expect(v3Promoted.status).toBe('active');
+    expect(v3Promoted.activeVersionId).not.toBe(v2Id);
+
+    // Rollback to v1 creates immutable v4 restoring v1's steps & description
+    const v4Rollback = await service.rollbackWorkflow(creator, v1Workflow.id, {
+      targetVersionNumber: 1,
+    });
+    expect(v4Rollback.version).toBe(4);
+    expect(v4Rollback.description).toBe('Initial triage workflow');
+    expect(v4Rollback.steps.map((s) => s.stepId)).toEqual(['triage']);
+
+    const versions = await service.listWorkflowVersions(orgA, v1Workflow.id);
+    expect(versions.map((v) => v.versionNumber)).toEqual([4, 3, 2, 1]);
+    expect(versions.find((v) => v.versionNumber === 4)?.isActive).toBe(true);
+
+    // Executions verify immutable workflowVersionId scoped to active org
+    const verifiedV1 = await service.assertWorkflowVersionExists(orgA, v1Id);
+    expect(verifiedV1.versionNumber).toBe(1);
+    await expect(service.assertWorkflowVersionExists(orgB, v1Id)).rejects.toBeInstanceOf(
+      NotFoundException
+    );
   });
 });

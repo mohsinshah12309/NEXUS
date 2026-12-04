@@ -273,6 +273,72 @@ export const WorkflowResponse = z.object({
   updatedAt: z.string().datetime(),
 });
 
+export const WorkflowVersionResponse = z.object({
+  id: UUIDSchema,
+  workflowId: UUIDSchema,
+  organizationId: UUIDSchema,
+  versionNumber: z.number().int().positive(),
+  isActive: z.boolean(),
+  name: NonEmptyString,
+  description: z.string(),
+  steps: z.array(WorkflowStepSchema),
+  triggers: z.array(WorkflowTriggerSchema),
+  createdBy: UUIDSchema,
+  createdAt: z.string().datetime(),
+});
+
+export const PromoteWorkflowVersionRequest = z.object({
+  comment: z.string().max(500).optional(),
+});
+
+export const RollbackWorkflowRequest = z
+  .object({
+    targetVersionId: UUIDSchema.optional(),
+    targetVersionNumber: z.number().int().positive().optional(),
+  })
+  .refine(
+    (value) => value.targetVersionId !== undefined || value.targetVersionNumber !== undefined,
+    { message: 'Either targetVersionId or targetVersionNumber must be specified' }
+  );
+
+export const DiffWorkflowVersionsQuery = z.object({
+  from: NonEmptyString,
+  to: NonEmptyString,
+});
+
+export const WorkflowStepDiffItemSchema = z.object({
+  stepId: NonEmptyString,
+  changedFields: z.array(NonEmptyString),
+  before: WorkflowStepSchema,
+  after: WorkflowStepSchema,
+});
+
+export const WorkflowVersionDiffResponse = z.object({
+  workflowId: UUIDSchema,
+  fromVersionId: UUIDSchema,
+  toVersionId: UUIDSchema,
+  fromVersionNumber: z.number().int().positive(),
+  toVersionNumber: z.number().int().positive(),
+  changed: z.boolean(),
+  metadata: z.object({
+    nameChanged: z.boolean(),
+    fromName: z.string(),
+    toName: z.string(),
+    descriptionChanged: z.boolean(),
+    fromDescription: z.string(),
+    toDescription: z.string(),
+  }),
+  triggers: z.object({
+    added: z.array(WorkflowTriggerSchema),
+    removed: z.array(WorkflowTriggerSchema),
+  }),
+  steps: z.object({
+    added: z.array(WorkflowStepSchema),
+    removed: z.array(WorkflowStepSchema),
+    modified: z.array(WorkflowStepDiffItemSchema),
+  }),
+});
+
 // ── Execution Schemas ──
 export const CreateExecutionRequest = z.object({
   workflowVersionId: UUIDSchema,
@@ -732,6 +798,11 @@ export type UpdateWorkflowRequestDTO = z.infer<typeof UpdateWorkflowRequest>;
 export type ListWorkflowsQueryDTO = z.infer<typeof ListWorkflowsQuery>;
 export type WorkflowVisualizationDTO = z.infer<typeof WorkflowVisualizationSchema>;
 export type WorkflowResponseDTO = z.infer<typeof WorkflowResponse>;
+export type WorkflowVersionResponseDTO = z.infer<typeof WorkflowVersionResponse>;
+export type PromoteWorkflowVersionRequestDTO = z.infer<typeof PromoteWorkflowVersionRequest>;
+export type RollbackWorkflowRequestDTO = z.infer<typeof RollbackWorkflowRequest>;
+export type DiffWorkflowVersionsQueryDTO = z.infer<typeof DiffWorkflowVersionsQuery>;
+export type WorkflowVersionDiffResponseDTO = z.infer<typeof WorkflowVersionDiffResponse>;
 export type CreateExecutionRequestDTO = z.infer<typeof CreateExecutionRequest>;
 export type ExecutionResponseDTO = z.infer<typeof ExecutionResponse>;
 export type ApprovalDecisionDTO = z.infer<typeof ApprovalDecisionSchema>;

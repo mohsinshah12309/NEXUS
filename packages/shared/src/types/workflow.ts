@@ -257,6 +257,157 @@ export function buildWorkflowVisualization(
   };
 }
 
+export interface WorkflowStepDiffItem {
+  readonly stepId: string;
+  readonly changedFields: readonly string[];
+  readonly before: WorkflowStepDefinition;
+  readonly after: WorkflowStepDefinition;
+}
+
+export interface WorkflowVersionDiff {
+  readonly workflowId: WorkflowId;
+  readonly fromVersionId: WorkflowVersionId;
+  readonly toVersionId: WorkflowVersionId;
+  readonly fromVersionNumber: number;
+  readonly toVersionNumber: number;
+  readonly changed: boolean;
+  readonly metadata: {
+    readonly nameChanged: boolean;
+    readonly fromName: string;
+    readonly toName: string;
+    readonly descriptionChanged: boolean;
+    readonly fromDescription: string;
+    readonly toDescription: string;
+  };
+  readonly triggers: {
+    readonly added: readonly WorkflowTrigger[];
+    readonly removed: readonly WorkflowTrigger[];
+  };
+  readonly steps: {
+    readonly added: readonly WorkflowStepDefinition[];
+    readonly removed: readonly WorkflowStepDefinition[];
+    readonly modified: readonly WorkflowStepDiffItem[];
+  };
+}
+
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map(stableJson).join(',')}]`;
+  }
+  if (typeof value === 'object' && value !== null) {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => a.localeCompare(b));
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableJson(v)}`).join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
+/**
+ * Compute deterministic structural diff between two immutable WorkflowVersion snapshots.
+ */
+export function diffWorkflowDefinitions(
+  fromVersion: WorkflowVersion,
+  toVersion: WorkflowVersion
+): WorkflowVersionDiff {
+  const fromSteps = new Map<string, WorkflowStepDefinition>(
+    fromVersion.steps.map((s) => [s.stepId, s])
+  );
+  const toSteps = new Map<string, WorkflowStepDefinition>(
+    toVersion.steps.map((s) => [s.stepId, s])
+  );
+
+  const addedSteps: WorkflowStepDefinition[] = [];
+  const removedSteps: WorkflowStepDefinition[] = [];
+  const modifiedSteps: WorkflowStepDiffItem[] = [];
+
+  for (const [stepId, afterStep] of toSteps.entries()) {
+    const beforeStep = fromSteps.get(stepId);
+    if (beforeStep === undefined) {
+      addedSteps.push(afterStep);
+      continue;
+    }
+
+    const changedFields: string[] = [];
+    if (beforeStep.agentId !== afterStep.agentId) changedFields.push('agentId');
+    if (beforeStep.toolId !== afterStep.toolId) changedFields.push('toolId');
+    if (stableJson(beforeStep.inputMapping) !== stableJson(afterStep.inputMapping)) {
+      changedFields.push('inputMapping');
+    }
+    if (stableJson(beforeStep.outputMapping) !== stableJson(afterStep.outputMapping)) {
+      changedFields.push('outputMapping');
+    }
+    if (stableJson(beforeStep.dependsOn) !== stableJson(afterStep.dependsOn)) {
+      changedFields.push('dependsOn');
+    }
+    if (stableJson(beforeStep.retryPolicy) !== stableJson(afterStep.retryPolicy)) {
+      changedFields.push('retryPolicy');
+    }
+    if (beforeStep.timeout !== afterStep.timeout) changedFields.push('timeout');
+    if (beforeStep.compensationAction !== afterStep.compensationAction) {
+      changedFields.push('compensationAction');
+    }
+
+    if (changedFields.length > 0) {
+      modifiedSteps.push({
+        stepId,
+        changedFields,
+        before: beforeStep,
+        after: afterStep,
+      });
+    }
+  }
+
+  for (const [stepId, beforeStep] of fromSteps.entries()) {
+    if (!toSteps.has(stepId)) {
+      removedSteps.push(beforeStep);
+    }
+  }
+
+  const fromTriggerSet = new Set(fromVersion.triggers.map(stableJson));
+  const toTriggerSet = new Set(toVersion.triggers.map(stableJson));
+  const addedTriggers = toVersion.triggers.filter((t) => !fromTriggerSet.has(stableJson(t)));
+  const removedTriggers = fromVersion.triggers.filter((t) => !toTriggerSet.has(stableJson(t)));
+
+  const nameChanged = fromVersion.name !== toVersion.name;
+  const descriptionChanged = fromVersion.description !== toVersion.description;
+
+  const changed =
+    nameChanged ||
+    descriptionChanged ||
+    addedTriggers.length > 0 ||
+    removedTriggers.length > 0 ||
+    addedSteps.length > 0 ||
+    removedSteps.length > 0 ||
+    modifiedSteps.length > 0;
+
+  return {
+    workflowId: toVersion.workflowId,
+    fromVersionId: fromVersion.id,
+    toVersionId: toVersion.id,
+    fromVersionNumber: fromVersion.versionNumber,
+    toVersionNumber: toVersion.versionNumber,
+    changed,
+    metadata: {
+      nameChanged,
+      fromName: fromVersion.name,
+      toName: toVersion.name,
+      descriptionChanged,
+      fromDescription: fromVersion.description,
+      toDescription: toVersion.description,
+    },
+    triggers: {
+      added: addedTriggers,
+      removed: removedTriggers,
+    },
+    steps: {
+      added: addedSteps,
+      removed: removedSteps,
+      modified: modifiedSteps,
+    },
+  };
+}
+
 export interface WorkflowTrigger {
   readonly type: 'webhook' | 'schedule' | 'manual';
   readonly config: Readonly<Record<string, string>>;
