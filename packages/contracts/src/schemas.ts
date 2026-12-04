@@ -146,6 +146,30 @@ export const AgentReadinessScorecardSchema = z.object({
   promptInjectionPassed: z.boolean(),
   passRate: z.number().min(0).max(1),
   readinessScore: z.number().min(0).max(100),
+  minimumScoreThreshold: z.number().min(0).max(100).optional(),
+  highRiskBlocked: z.boolean().optional(),
+  categoryScores: z
+    .object({
+      tests: z.number().nonnegative(),
+      eval: z.number().nonnegative(),
+      security: z.number().nonnegative(),
+      ops: z.number().nonnegative(),
+    })
+    .optional(),
+  checklist: z
+    .array(
+      z.object({
+        key: NonEmptyString,
+        label: NonEmptyString,
+        category: z.enum(['tests', 'eval', 'security', 'ops']),
+        passed: z.boolean(),
+        statusLabel: z.enum(['passed', 'failed', 'verified', 'pending', 'configured', 'missing']),
+        weightPct: z.number().nonnegative(),
+        earnedScore: z.number().nonnegative(),
+        explanation: NonEmptyString,
+      })
+    )
+    .optional(),
   checks: z.object({
     hasModelConfig: z.boolean(),
     hasPositiveBudget: z.boolean(),
@@ -925,6 +949,14 @@ export const EvaluateAgentRequest = z
     passRate: z.number().min(0).max(1).optional(),
     promptInjectionPassed: z.boolean().optional(),
     cases: z.array(EvaluationCaseSchema).min(1).max(100).optional(),
+    unitTestsPassed: z.boolean().optional(),
+    integrationTestsPassed: z.boolean().optional(),
+    authorizationTestsPassed: z.boolean().optional(),
+    toolPermissionsVerified: z.boolean().optional(),
+    approvalPolicyConfigured: z.boolean().optional(),
+    rollbackConfigured: z.boolean().optional(),
+    observabilityConfigured: z.boolean().optional(),
+    riskLevel: z.enum(RISK_LEVELS).optional(),
   })
   .refine(
     (value) =>

@@ -44,7 +44,11 @@ import {
   UpdateAgentToolPermissionsRequest,
   type UpdateAgentToolPermissionsRequestDTO,
 } from '@nexus/contracts';
-import type { AgentIdentityContext, AuthenticatedUser } from '@nexus/shared';
+import type {
+  AgentIdentityContext,
+  AgentReadinessScorecard,
+  AuthenticatedUser,
+} from '@nexus/shared';
 
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -101,6 +105,20 @@ export class AgentsController {
     @Param('id') id: string
   ): Promise<AgentDetailsResponseDTO> {
     return this.agentsService.getAgent(user.organizationId, id);
+  }
+
+  @Get(':id/readiness')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('agents:read')
+  @ApiOperation({
+    summary:
+      'Compute weighted Production Readiness Scorecard (Tests 30%, Eval 25%, Security 20%, Ops 25%)',
+  })
+  async getAgentReadiness(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string
+  ): Promise<AgentReadinessScorecard> {
+    return this.agentsService.getReadinessScorecard(user.organizationId, id);
   }
 
   @Patch(':id')

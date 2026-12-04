@@ -777,4 +777,75 @@ describe('Phase 13 Agent Identity, Credentials & Least-Privilege unit tests', ()
     const afterDelete = await agentsService.listAgents(orgA, { page: 1, limit: 20 });
     expect(afterDelete.items.map((i) => i.id)).toEqual([a1.id]);
   });
+
+  it('Phase 45: computes weighted readiness scorecard (30/25/20/25) and blocks high-risk agent promotion when authorization tests fail even with high score', async () => {
+    const { agentsService } = createFixture();
+    const devCreator = {
+      userId: developerUser,
+      organizationId: orgA,
+      email: 'dev@nexus.dev',
+      role: 'developer' as const,
+    };
+
+    const created = await agentsService.createAgent(devCreator, {
+      name: 'High Risk Remediation Agent',
+      description: 'Restarts degraded DB pods',
+      prompt: 'Safely restart degraded workloads after approval',
+      modelConfig: {
+        provider: 'openai',
+        model: 'gpt-4o',
+        temperature: 0.1,
+        maxTokens: 2048,
+      },
+      toolPermissions: ['restart-service'],
+      budgetLimit: 50,
+    });
+
+    // High score (100% eval, tests, ops, promptInjection) EXCEPT authorizationTestsPassed=false for riskLevel=high!
+    const failedAuthEval = await agentsService.evaluateAgent(devCreator, created.id, {
+      passRate: 1,
+      promptInjectionPassed: true,
+      unitTestsPassed: true,
+      integrationTestsPassed: true,
+      authorizationTestsPassed: false,
+      toolPermissionsVerified: true,
+      approvalPolicyConfigured: true,
+      rollbackConfigured: true,
+      observabilityConfigured: true,
+      riskLevel: 'high',
+    });
+
+    expect(failedAuthEval.readinessScorecard?.highRiskBlocked).toBe(true);
+    expect(failedAuthEval.readinessScorecard?.readinessScore).toBe(90);
+    expect(failedAuthEval.readinessScorecard?.categoryScores).toEqual({
+      tests: 30,
+      eval: 25,
+      security: 10,
+      ops: 25,
+    });
+    expect(failedAuthEval.readinessScorecard?.checklist).toHaveLength(8);
+
+    const fetchedReadiness = await agentsService.getReadinessScorecard(orgA, created.id);
+    expect(fetchedReadiness.highRiskBlocked).toBe(true);
+
+    // Must block promotion despite weighted numeric score = 90 >= 80!
+    await expect(
+      agentsService.promoteAgent(devCreator, created.id, { targetStatus: 'staging' })
+    ).rejects.toThrow('High-risk agent cannot deploy: authorization tests failed');
+
+    // Fixing authorization tests unlocks 100/100 score & promotion
+    const passedEval = await agentsService.evaluateAgent(devCreator, created.id, {
+      passRate: 1,
+      promptInjectionPassed: true,
+      authorizationTestsPassed: true,
+      riskLevel: 'high',
+    });
+    expect(passedEval.readinessScorecard?.readinessScore).toBe(100);
+    expect(passedEval.readinessScorecard?.highRiskBlocked).toBe(false);
+
+    const promoted = await agentsService.promoteAgent(devCreator, created.id, {
+      targetStatus: 'staging',
+    });
+    expect(promoted.status).toBe('staging');
+  });
 });

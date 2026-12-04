@@ -39,6 +39,7 @@ import {
   type AgentEvaluationMetrics,
   type AgentIdentityContext,
   type AgentLifecycleState,
+  type AgentReadinessScorecard,
   type AuthenticatedUser,
   DEFAULT_AGENT_CREDENTIAL_TTL_SECONDS,
   type EvaluationCase,
@@ -103,6 +104,7 @@ function toAgentResponse(record: AgentRecord): AgentResponseDTO {
     createdBy: record.createdBy,
     readinessScorecard: {
       ...scorecard,
+      checklist: [...scorecard.checklist],
       blockers: [...scorecard.blockers],
     },
     createdAt: record.createdAt.toISOString(),
@@ -313,17 +315,33 @@ export class AgentsService {
     const passRate = computedPassRate ?? existing.evaluationSummary.passRate ?? 0;
     const promptInjectionPassed =
       input.promptInjectionPassed ?? existing.evaluationSummary.promptInjectionPassed ?? false;
+    const nextSummaryInput: AgentEvaluationMetrics = {
+      passRate,
+      promptInjectionPassed,
+      unitTestsPassed: input.unitTestsPassed ?? existing.evaluationSummary.unitTestsPassed,
+      integrationTestsPassed:
+        input.integrationTestsPassed ?? existing.evaluationSummary.integrationTestsPassed,
+      authorizationTestsPassed:
+        input.authorizationTestsPassed ?? existing.evaluationSummary.authorizationTestsPassed,
+      toolPermissionsVerified:
+        input.toolPermissionsVerified ?? existing.evaluationSummary.toolPermissionsVerified,
+      approvalPolicyConfigured:
+        input.approvalPolicyConfigured ?? existing.evaluationSummary.approvalPolicyConfigured,
+      rollbackConfigured: input.rollbackConfigured ?? existing.evaluationSummary.rollbackConfigured,
+      observabilityConfigured:
+        input.observabilityConfigured ?? existing.evaluationSummary.observabilityConfigured,
+      riskLevel: input.riskLevel ?? existing.evaluationSummary.riskLevel,
+    };
 
     const previewScorecard = computeAgentReadinessScorecard({
       status: existing.status,
       budgetLimit: existing.budgetLimit,
       modelConfig: existing.modelConfig,
-      evaluationSummary: { passRate, promptInjectionPassed },
+      evaluationSummary: nextSummaryInput,
     });
 
     const summary: AgentEvaluationMetrics = {
-      passRate,
-      promptInjectionPassed,
+      ...nextSummaryInput,
       readinessScore: previewScorecard.readinessScore,
     };
 
@@ -372,9 +390,9 @@ export class AgentsService {
         modelConfig: existing.modelConfig,
         evaluationSummary: existing.evaluationSummary,
       });
-      if (!scorecard.evaluationPassed) {
+      if (!scorecard.evaluationPassed || scorecard.blockers.length > 0) {
         throw new BadRequestException(
-          `Promotion to "${input.targetStatus}" blocked until evaluation passes: ${scorecard.blockers.join('; ')}`
+          `Promotion to "${input.targetStatus}" blocked until readiness scorecard passes (${scorecard.readinessScore}/100): ${scorecard.blockers.join('; ')}`
         );
       }
     }
@@ -410,6 +428,24 @@ export class AgentsService {
     });
 
     return toAgentResponse(promoted);
+  }
+
+  async getReadinessScorecard(
+    organizationId: string,
+    agentId: string
+  ): Promise<AgentReadinessScorecard> {
+    const validId = validateUuidOrThrow(agentId, 'Agent identifier');
+    const existing = await this.agentsStore.findAgentByIdScoped(organizationId, validId);
+    if (existing === undefined) {
+      throw new NotFoundException(`Agent "${validId}" not found in active organization`);
+    }
+
+    return computeAgentReadinessScorecard({
+      status: existing.status,
+      budgetLimit: existing.budgetLimit,
+      modelConfig: existing.modelConfig,
+      evaluationSummary: existing.evaluationSummary,
+    });
   }
 
   async deleteAgent(

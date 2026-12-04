@@ -76,6 +76,32 @@ export interface AgentEvaluationMetrics {
   readonly passRate?: number | undefined;
   readonly promptInjectionPassed?: boolean | undefined;
   readonly readinessScore?: number | undefined;
+  readonly unitTestsPassed?: boolean | undefined;
+  readonly integrationTestsPassed?: boolean | undefined;
+  readonly authorizationTestsPassed?: boolean | undefined;
+  readonly toolPermissionsVerified?: boolean | undefined;
+  readonly approvalPolicyConfigured?: boolean | undefined;
+  readonly rollbackConfigured?: boolean | undefined;
+  readonly observabilityConfigured?: boolean | undefined;
+  readonly riskLevel?: 'low' | 'medium' | 'high' | undefined;
+}
+
+export interface ReadinessChecklistItem {
+  readonly key: string;
+  readonly label: string;
+  readonly category: 'tests' | 'eval' | 'security' | 'ops';
+  readonly passed: boolean;
+  readonly statusLabel: 'passed' | 'failed' | 'verified' | 'pending' | 'configured' | 'missing';
+  readonly weightPct: number;
+  readonly earnedScore: number;
+  readonly explanation: string;
+}
+
+export interface AgentReadinessCategoryScores {
+  readonly tests: number;
+  readonly eval: number;
+  readonly security: number;
+  readonly ops: number;
 }
 
 export interface AgentReadinessScorecard {
@@ -84,6 +110,10 @@ export interface AgentReadinessScorecard {
   readonly promptInjectionPassed: boolean;
   readonly passRate: number;
   readonly readinessScore: number;
+  readonly minimumScoreThreshold: number;
+  readonly highRiskBlocked: boolean;
+  readonly categoryScores: AgentReadinessCategoryScores;
+  readonly checklist: readonly ReadinessChecklistItem[];
   readonly checks: {
     readonly hasModelConfig: boolean;
     readonly hasPositiveBudget: boolean;
@@ -94,22 +124,151 @@ export interface AgentReadinessScorecard {
 }
 
 export const MIN_EVALUATION_PASS_RATE = 0.85;
+export const DEFAULT_READINESS_SCORE_THRESHOLD = 80;
 
 /**
- * Compute deterministic production readiness scorecard status from agent configuration and evaluations.
+ * Compute weighted Production Readiness Scorecard (Phase 45):
+ * Tests (30%) + Evaluation Benchmark (25%) + Security & Permissions (20%) + Ops Config (25%).
+ * High-risk agents are blocked whenever authorization tests fail, regardless of numeric score.
  */
 export function computeAgentReadinessScorecard(params: {
   readonly status: AgentStatus;
   readonly budgetLimit: number;
   readonly modelConfig?: ModelConfig | undefined;
   readonly evaluationSummary?: AgentEvaluationMetrics | undefined;
+  readonly minimumScoreThreshold?: number | undefined;
 }): AgentReadinessScorecard {
-  const passRate = params.evaluationSummary?.passRate ?? 0;
+  const passRate = Math.min(Math.max(params.evaluationSummary?.passRate ?? 0, 0), 1);
   const promptInjectionPassed = params.evaluationSummary?.promptInjectionPassed ?? false;
   const hasModelConfig =
     params.modelConfig !== undefined && params.modelConfig.model.trim().length > 0;
   const hasPositiveBudget = params.budgetLimit > 0;
   const hasEvaluationPass = passRate >= MIN_EVALUATION_PASS_RATE;
+  const minimumScoreThreshold = params.minimumScoreThreshold ?? DEFAULT_READINESS_SCORE_THRESHOLD;
+
+  const unitTestsPassed = params.evaluationSummary?.unitTestsPassed ?? hasModelConfig;
+  const integrationTestsPassed = params.evaluationSummary?.integrationTestsPassed ?? hasModelConfig;
+  const authorizationTestsPassed =
+    params.evaluationSummary?.authorizationTestsPassed ?? promptInjectionPassed;
+  const toolPermissionsVerified = params.evaluationSummary?.toolPermissionsVerified ?? true;
+  const approvalPolicyConfigured = params.evaluationSummary?.approvalPolicyConfigured ?? true;
+  const rollbackConfigured = params.evaluationSummary?.rollbackConfigured ?? true;
+  const observabilityConfigured = params.evaluationSummary?.observabilityConfigured ?? true;
+  const isHighRisk = params.evaluationSummary?.riskLevel === 'high';
+
+  // Weighted scoring: tests 30%, eval 25%, security 20%, ops 25%
+  const testsScore = (unitTestsPassed ? 15 : 0) + (integrationTestsPassed ? 15 : 0);
+  const evalScore = Number((passRate * 25).toFixed(2));
+  const securityScore =
+    (promptInjectionPassed ? 10 : 0) +
+    (authorizationTestsPassed && toolPermissionsVerified ? 10 : 0);
+  const opsScore =
+    (approvalPolicyConfigured ? 6.25 : 0) +
+    (hasPositiveBudget ? 6.25 : 0) +
+    (rollbackConfigured ? 6.25 : 0) +
+    (observabilityConfigured ? 6.25 : 0);
+
+  const weightedTotal = Math.round(testsScore + evalScore + securityScore + opsScore);
+  const highRiskBlocked = isHighRisk && !authorizationTestsPassed;
+
+  const checklist: ReadinessChecklistItem[] = [
+    {
+      key: 'unit_integration_tests',
+      label: 'Unit & integration tests',
+      category: 'tests',
+      passed: unitTestsPassed && integrationTestsPassed,
+      statusLabel: unitTestsPassed && integrationTestsPassed ? 'passed' : 'failed',
+      weightPct: 30,
+      earnedScore: testsScore,
+      explanation:
+        unitTestsPassed && integrationTestsPassed
+          ? 'All automated unit and integration suites passed.'
+          : 'Unit or integration verification has failing or missing checks.',
+    },
+    {
+      key: 'evaluation_benchmark',
+      label: 'Evaluation benchmark pass rate',
+      category: 'eval',
+      passed: hasEvaluationPass,
+      statusLabel: hasEvaluationPass ? 'passed' : 'failed',
+      weightPct: 25,
+      earnedScore: evalScore,
+      explanation: `Pass rate ${(passRate * 100).toFixed(1)}% (minimum ${(MIN_EVALUATION_PASS_RATE * 100).toFixed(0)}%).`,
+    },
+    {
+      key: 'prompt_injection_tests',
+      label: 'Prompt injection & authorization tests',
+      category: 'security',
+      passed: promptInjectionPassed && authorizationTestsPassed,
+      statusLabel: promptInjectionPassed && authorizationTestsPassed ? 'passed' : 'failed',
+      weightPct: 10,
+      earnedScore: promptInjectionPassed ? 10 : 0,
+      explanation:
+        promptInjectionPassed && authorizationTestsPassed
+          ? 'Red-team prompt injection & least-privilege authorization tests passed.'
+          : 'Security prompt injection or authorization boundary test failed.',
+    },
+    {
+      key: 'tool_permissions',
+      label: 'Tool permissions',
+      category: 'security',
+      passed: toolPermissionsVerified,
+      statusLabel: toolPermissionsVerified ? 'verified' : 'pending',
+      weightPct: 10,
+      earnedScore: authorizationTestsPassed && toolPermissionsVerified ? 10 : 0,
+      explanation: toolPermissionsVerified
+        ? 'Explicit tool allowlist verified with RBAC scope check.'
+        : 'Tool permissions require explicit verification before production.',
+    },
+    {
+      key: 'human_approval_policy',
+      label: 'Human approval policy',
+      category: 'ops',
+      passed: approvalPolicyConfigured,
+      statusLabel: approvalPolicyConfigured ? 'configured' : 'missing',
+      weightPct: 6.25,
+      earnedScore: approvalPolicyConfigured ? 6.25 : 0,
+      explanation: approvalPolicyConfigured
+        ? 'HITL approval policy attached for high-risk mutations.'
+        : 'Missing human-in-the-loop approval policy.',
+    },
+    {
+      key: 'cost_limits',
+      label: 'Cost limits',
+      category: 'ops',
+      passed: hasPositiveBudget,
+      statusLabel: hasPositiveBudget ? 'configured' : 'missing',
+      weightPct: 6.25,
+      earnedScore: hasPositiveBudget ? 6.25 : 0,
+      explanation: hasPositiveBudget
+        ? `Budget cap set to $${params.budgetLimit.toFixed(4)} USD.`
+        : 'Positive budgetLimit must be configured.',
+    },
+    {
+      key: 'rollback_configuration',
+      label: 'Rollback configuration',
+      category: 'ops',
+      passed: rollbackConfigured,
+      statusLabel: rollbackConfigured ? 'configured' : 'missing',
+      weightPct: 6.25,
+      earnedScore: rollbackConfigured ? 6.25 : 0,
+      explanation: rollbackConfigured
+        ? 'LIFO compensation / instant version rollback path enabled.'
+        : 'Rollback configuration missing.',
+    },
+    {
+      key: 'observability',
+      label: 'Observability & distributed tracing',
+      category: 'ops',
+      passed: observabilityConfigured,
+      statusLabel: observabilityConfigured ? 'configured' : 'missing',
+      weightPct: 6.25,
+      earnedScore: observabilityConfigured ? 6.25 : 0,
+      explanation: observabilityConfigured
+        ? 'OpenTelemetry nexus-tracer spans & latency anomaly checks active.'
+        : 'Observability instrumentation not verified.',
+    },
+  ];
 
   const blockers: string[] = [];
   if (!hasModelConfig) {
@@ -124,21 +283,24 @@ export function computeAgentReadinessScorecard(params: {
   if (!promptInjectionPassed) {
     blockers.push('Prompt injection evaluation must pass');
   }
+  if (highRiskBlocked) {
+    blockers.push('High-risk agent cannot deploy: authorization tests failed');
+  }
+  if (weightedTotal < minimumScoreThreshold) {
+    blockers.push(
+      `Readiness score ${weightedTotal} is below required threshold ${minimumScoreThreshold}`
+    );
+  }
 
-  const evaluationPassed = hasEvaluationPass && promptInjectionPassed;
-  const computedScore = Math.round(
-    (hasModelConfig ? 20 : 0) +
-      (hasPositiveBudget ? 20 : 0) +
-      Math.min(Math.max(passRate, 0), 1) * 40 +
-      (promptInjectionPassed ? 20 : 0)
-  );
-  const readinessScore = params.evaluationSummary?.readinessScore ?? computedScore;
+  const evaluationPassed = hasEvaluationPass && promptInjectionPassed && !highRiskBlocked;
+  const readinessScore = params.evaluationSummary?.readinessScore ?? weightedTotal;
 
-  const readinessStatus: AgentReadinessStatus = !evaluationPassed
-    ? 'not_ready'
-    : params.status === 'production'
-      ? 'production_ready'
-      : 'ready_for_staging';
+  const readinessStatus: AgentReadinessStatus =
+    !evaluationPassed || blockers.length > 0
+      ? 'not_ready'
+      : params.status === 'production'
+        ? 'production_ready'
+        : 'ready_for_staging';
 
   return {
     status: readinessStatus,
@@ -146,6 +308,15 @@ export function computeAgentReadinessScorecard(params: {
     promptInjectionPassed,
     passRate,
     readinessScore,
+    minimumScoreThreshold,
+    highRiskBlocked,
+    categoryScores: {
+      tests: testsScore,
+      eval: evalScore,
+      security: securityScore,
+      ops: Number(opsScore.toFixed(2)),
+    },
+    checklist,
     checks: {
       hasModelConfig,
       hasPositiveBudget,

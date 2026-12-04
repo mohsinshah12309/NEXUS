@@ -1110,8 +1110,8 @@ NEXUS/
 | 41    | Offline Evaluation Framework   | Completed                                                      | 2581ee4    | 2026-12-04 |
 | 42    | Evaluation Test Cases          | Completed                                                      | b3e6ea4    | 2026-12-04 |
 | 43    | Evaluation CI Integration      | Completed                                                      | a0d9812    | 2026-12-04 |
-| 44    | Online Evaluation              | Completed                                                      | -          | 2026-12-04 |
-| 45    | Production Readiness Scorecard | Planned                                                        | -          | -          |
+| 44    | Online Evaluation              | Completed                                                      | a2b497a    | 2026-12-04 |
+| 45    | Production Readiness Scorecard | Completed                                                      | -          | 2026-12-04 |
 | 46    | Release Management             | Planned                                                        | -          | -          |
 | 47    | Agent Versioning & Rollback    | Planned                                                        | -          | -          |
 | 48    | Canary Deployment              | Planned                                                        | -          | -          |
