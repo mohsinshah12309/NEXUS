@@ -23,6 +23,9 @@ import {
   CreateExecutionRequest,
   type CreateExecutionRequestDTO,
   type ExecutionResponseDTO,
+  StartIncidentWorkflowRequest,
+  type StartIncidentWorkflowRequestDTO,
+  type StartIncidentWorkflowResponseDTO,
 } from '@nexus/contracts';
 import { Observability } from '@nexus/observability';
 import {
@@ -39,6 +42,7 @@ import { ActorAuthGuard } from '../agents/guards/actor-auth.guard';
 import { AuditService } from '../audit/audit.service';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { TemporalService } from '../temporal/temporal.service';
 import { RequirePermission } from '../users/decorators/require-permission.decorator';
 import { PermissionsGuard } from '../users/guards/permissions.guard';
 import { WorkflowsService } from '../workflows/workflows.service';
@@ -61,7 +65,8 @@ export class ExecutionsController {
 
   constructor(
     private readonly auditService: AuditService,
-    private readonly workflowsService: WorkflowsService
+    private readonly workflowsService: WorkflowsService,
+    private readonly temporalService: TemporalService
   ) {}
 
   @Get()
@@ -140,6 +145,59 @@ export class ExecutionsController {
     return {
       ...result,
       traceSpanId: span.id,
+    };
+  }
+
+  @Post('workflows/incident')
+  @HttpCode(HttpStatus.CREATED)
+  @UseGuards(ActorAuthGuard, PermissionsGuard)
+  @RequirePermission('executions:write')
+  @ApiOperation({
+    summary:
+      'Start durable IncidentInvestigationWorkflow execution on Temporal task queue nexus-incident-queue',
+  })
+  async startIncidentWorkflow(
+    @CurrentUser() user: AuthenticatedUser | undefined,
+    @CurrentAgent() agent: AgentIdentityContext | undefined,
+    @Body(new ZodValidationPipe(StartIncidentWorkflowRequest)) body: StartIncidentWorkflowRequestDTO
+  ): Promise<StartIncidentWorkflowResponseDTO> {
+    const organizationId = agent?.organizationId ?? user?.organizationId ?? '';
+    const executionId = body.executionId ?? crypto.randomUUID();
+
+    if (body.workflowVersionId !== undefined) {
+      await this.workflowsService.assertWorkflowVersionExists(
+        organizationId,
+        body.workflowVersionId
+      );
+    }
+
+    const started = await this.temporalService.startIncidentInvestigationWorkflow({
+      executionId,
+      incidentId: body.incidentId,
+      organizationId,
+      title: body.title,
+      description: body.description,
+      severity: body.severity,
+      affectedServices: body.affectedServices,
+      workflowVersionId: body.workflowVersionId,
+    });
+
+    this.observability.createSpan('execution.temporal.start', {
+      executionId: asExecutionId(executionId),
+      organizationId: asOrganizationId(organizationId),
+      ...(agent !== undefined ? { agentId: agent.agentId, credentialId: agent.credentialId } : {}),
+      actorType: agent !== undefined ? 'agent' : 'user',
+    });
+
+    return {
+      executionId,
+      incidentId: body.incidentId,
+      organizationId,
+      workflowId: started.workflowId,
+      runId: started.runId,
+      namespace: started.namespace,
+      taskQueue: started.taskQueue,
+      status: 'started',
     };
   }
 

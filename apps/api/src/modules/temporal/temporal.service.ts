@@ -1,0 +1,174 @@
+/**
+ * @nexus/api - Temporal Client Service
+ * Phase 18: Connects NestJS API to Temporal Server (nexus-default namespace, nexus-incident-queue)
+ */
+
+import { Injectable, type OnModuleDestroy, ServiceUnavailableException } from '@nestjs/common';
+import { Client, Connection } from '@temporalio/client';
+
+export const TEMPORAL_DEFAULT_ADDRESS = 'localhost:7233';
+export const TEMPORAL_DEFAULT_NAMESPACE = 'nexus-default';
+export const TEMPORAL_INCIDENT_TASK_QUEUE = 'nexus-incident-queue';
+export const TEMPORAL_INCIDENT_WORKFLOW = 'IncidentInvestigationWorkflow';
+
+export interface StartIncidentWorkflowPayload {
+  readonly executionId: string;
+  readonly incidentId: string;
+  readonly organizationId: string;
+  readonly title: string;
+  readonly description: string;
+  readonly severity: 'critical' | 'high' | 'medium' | 'low';
+  readonly affectedServices: readonly string[];
+  readonly workflowVersionId?: string | undefined;
+}
+
+export interface StartedTemporalWorkflowHandle {
+  readonly workflowId: string;
+  readonly runId: string;
+  readonly namespace: string;
+  readonly taskQueue: string;
+}
+
+const DEFAULT_RETENTION_SECONDS = 7 * 24 * 60 * 60;
+
+type RegisterNamespaceRetention = NonNullable<
+  Parameters<
+    Connection['workflowService']['registerNamespace']
+  >[0]['workflowExecutionRetentionPeriod']
+>;
+
+const NAMESPACE_RETENTION_PERIOD: RegisterNamespaceRetention = {
+  seconds: DEFAULT_RETENTION_SECONDS as unknown as NonNullable<
+    RegisterNamespaceRetention['seconds']
+  >,
+};
+
+function isNamespaceNotFoundError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) {
+    return false;
+  }
+  const code = (error as { code?: unknown }).code;
+  const message = error instanceof Error ? error.message.toLowerCase() : '';
+  return code === 5 || message.includes('not found');
+}
+
+function isNamespaceAlreadyExistsError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) {
+    return false;
+  }
+  const code = (error as { code?: unknown }).code;
+  const message = error instanceof Error ? error.message.toLowerCase() : '';
+  return code === 6 || message.includes('already exists');
+}
+
+function nonEmptyOrFallback(value: string | undefined, fallback: string): string {
+  const trimmed = value?.trim() ?? '';
+  return trimmed.length > 0 ? trimmed : fallback;
+}
+
+@Injectable()
+export class TemporalService implements OnModuleDestroy {
+  private connection: Connection | undefined;
+  private client: Client | undefined;
+  private namespaceVerified = false;
+
+  private getConfig(): { readonly address: string; readonly namespace: string } {
+    return {
+      address: nonEmptyOrFallback(process.env['TEMPORAL_ADDRESS'], TEMPORAL_DEFAULT_ADDRESS),
+      namespace: nonEmptyOrFallback(process.env['TEMPORAL_NAMESPACE'], TEMPORAL_DEFAULT_NAMESPACE),
+    };
+  }
+
+  private async ensureClient(): Promise<{
+    readonly client: Client;
+    readonly namespace: string;
+  }> {
+    const { address, namespace } = this.getConfig();
+    if (this.connection === undefined || this.client === undefined) {
+      try {
+        this.connection = await Connection.connect({ address });
+        this.client = new Client({
+          connection: this.connection,
+          namespace,
+        });
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : String(error);
+        throw new ServiceUnavailableException(
+          `Temporal server unreachable at ${address}: ${message}`
+        );
+      }
+    }
+
+    if (!this.namespaceVerified) {
+      try {
+        try {
+          await this.connection.workflowService.describeNamespace({ namespace });
+        } catch (error: unknown) {
+          if (!isNamespaceNotFoundError(error)) {
+            throw error;
+          }
+          try {
+            await this.connection.workflowService.registerNamespace({
+              namespace,
+              workflowExecutionRetentionPeriod: NAMESPACE_RETENTION_PERIOD,
+            });
+          } catch (regError: unknown) {
+            if (!isNamespaceAlreadyExistsError(regError)) {
+              throw regError;
+            }
+          }
+        }
+        this.namespaceVerified = true;
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : String(error);
+        throw new ServiceUnavailableException(
+          `Temporal namespace "${namespace}" setup failed: ${message}`
+        );
+      }
+    }
+
+    return { client: this.client, namespace };
+  }
+
+  async startIncidentInvestigationWorkflow(
+    payload: StartIncidentWorkflowPayload
+  ): Promise<StartedTemporalWorkflowHandle> {
+    const { client, namespace } = await this.ensureClient();
+    const workflowId = `incident-${payload.organizationId.slice(0, 8)}-${payload.executionId}`;
+
+    try {
+      const handle = await client.workflow.start(TEMPORAL_INCIDENT_WORKFLOW, {
+        taskQueue: TEMPORAL_INCIDENT_TASK_QUEUE,
+        workflowId,
+        args: [payload],
+      });
+
+      return {
+        workflowId: handle.workflowId,
+        runId: handle.firstExecutionRunId,
+        namespace,
+        taskQueue: TEMPORAL_INCIDENT_TASK_QUEUE,
+      };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new ServiceUnavailableException(
+        `Failed to start Temporal workflow "${TEMPORAL_INCIDENT_WORKFLOW}": ${message}`
+      );
+    }
+  }
+
+  async getWorkflowResult<TResult = unknown>(workflowId: string): Promise<TResult> {
+    const { client } = await this.ensureClient();
+    const handle = client.workflow.getHandle(workflowId);
+    return (await handle.result()) as TResult;
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    if (this.connection !== undefined) {
+      await this.connection.close().catch(() => undefined);
+      this.connection = undefined;
+      this.client = undefined;
+      this.namespaceVerified = false;
+    }
+  }
+}

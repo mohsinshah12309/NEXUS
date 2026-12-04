@@ -15,7 +15,6 @@
     { "path": "../../packages/policy-engine" },
     { "path": "../../packages/observability" },
     { "path": "../../packages/evaluations" },
-    { "path": "../../packages/tool-registry" },
     { "path": "../../packages/tool-registry" }
   ],
   "include": ["src/**/*.ts"],

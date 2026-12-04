@@ -346,6 +346,27 @@ export const CreateExecutionRequest = z.object({
   agentId: UUIDSchema.optional(),
 });
 
+export const StartIncidentWorkflowRequest = z.object({
+  executionId: UUIDSchema.optional(),
+  incidentId: NonEmptyString.trim().max(120),
+  title: NonEmptyString.trim().max(240),
+  description: z.string().max(4000).default(''),
+  severity: z.enum(['critical', 'high', 'medium', 'low']).default('medium'),
+  affectedServices: z.array(NonEmptyString).default([]),
+  workflowVersionId: UUIDSchema.optional(),
+});
+
+export const StartIncidentWorkflowResponse = z.object({
+  executionId: UUIDSchema,
+  incidentId: NonEmptyString,
+  organizationId: UUIDSchema,
+  workflowId: NonEmptyString,
+  runId: NonEmptyString,
+  namespace: NonEmptyString,
+  taskQueue: NonEmptyString,
+  status: z.literal('started'),
+});
+
 export const ExecutionResponse = z.object({
   id: UUIDSchema,
   workflowVersionId: UUIDSchema,
@@ -860,3 +881,5 @@ export type ListToolsQueryDTO = z.infer<typeof ListToolsQuery>;
 export type TestToolRequestDTO = z.infer<typeof TestToolRequest>;
 export type ToolResponseDTO = z.infer<typeof ToolResponse>;
 export type ToolTestResponseDTO = z.infer<typeof ToolTestResponse>;
+export type StartIncidentWorkflowRequestDTO = z.infer<typeof StartIncidentWorkflowRequest>;
+export type StartIncidentWorkflowResponseDTO = z.infer<typeof StartIncidentWorkflowResponse>;

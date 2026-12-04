@@ -1,0 +1,115 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import {
+  DEFAULT_TEMPORAL_ADDRESS,
+  TEMPORAL_NAMESPACE,
+  TEMPORAL_TASK_QUEUE,
+  computeReconnectDelayMs,
+  incidentActivities,
+  initializeWorker,
+  resolveTemporalConfig,
+  runWorkerWithReconnect,
+} from './index';
+
+describe('Phase 18 Temporal Worker Initialization unit tests', () => {
+  it('uses nexus-default namespace, nexus-incident-queue task queue, and localhost:7233 defaults', () => {
+    expect(TEMPORAL_NAMESPACE).toBe('nexus-default');
+    expect(TEMPORAL_TASK_QUEUE).toBe('nexus-incident-queue');
+    expect(DEFAULT_TEMPORAL_ADDRESS).toBe('localhost:7233');
+    expect(initializeWorker()).toBe('pending');
+
+    expect(resolveTemporalConfig({})).toEqual({
+      address: 'localhost:7233',
+      namespace: 'nexus-default',
+      taskQueue: 'nexus-incident-queue',
+    });
+
+    expect(
+      resolveTemporalConfig({
+        TEMPORAL_ADDRESS: 'temporal.internal:7233',
+        TEMPORAL_NAMESPACE: 'custom-ns',
+        TEMPORAL_TASK_QUEUE: 'custom-q',
+      })
+    ).toEqual({
+      address: 'temporal.internal:7233',
+      namespace: 'custom-ns',
+      taskQueue: 'custom-q',
+    });
+  });
+
+  it('registers all 5 IncidentInvestigationWorkflow activities cleanly', async () => {
+    const sampleInput = {
+      executionId: '11111111-1111-4111-8111-111111111111',
+      incidentId: '22222222-2222-4222-8222-222222222222',
+      organizationId: '33333333-3333-4333-8333-333333333333',
+      title: 'Checkout API 502 spike',
+      description: 'Elevated 502 errors on checkout-service',
+      severity: 'high' as const,
+      affectedServices: ['checkout-service'],
+    };
+
+    expect(Object.keys(incidentActivities)).toEqual([
+      'triageActivity',
+      'investigateActivity',
+      'planRemediationActivity',
+      'executeRemediationActivity',
+      'verifyRecoveryActivity',
+    ]);
+
+    const results = await Promise.all([
+      incidentActivities.triageActivity(sampleInput),
+      incidentActivities.investigateActivity(sampleInput),
+      incidentActivities.planRemediationActivity(sampleInput),
+      incidentActivities.executeRemediationActivity(sampleInput),
+      incidentActivities.verifyRecoveryActivity(sampleInput),
+    ]);
+
+    expect(results.map((r) => r.stage)).toEqual([
+      'triage',
+      'investigate',
+      'planRemediation',
+      'executeRemediation',
+      'verifyRecovery',
+    ]);
+    expect(results.every((r) => r.status === 'completed')).toBe(true);
+  });
+
+  it('applies bounded exponential backoff on reconnect failures and stops cleanly on abort', async () => {
+    expect(computeReconnectDelayMs(1, 1000, 30000)).toBe(1000);
+    expect(computeReconnectDelayMs(2, 1000, 30000)).toBe(2000);
+    expect(computeReconnectDelayMs(3, 1000, 30000)).toBe(4000);
+    expect(computeReconnectDelayMs(6, 1000, 30000)).toBe(30000);
+
+    const delays: number[] = [];
+    const abortController = new AbortController();
+    let calls = 0;
+
+    await runWorkerWithReconnect({
+      baseDelayMs: 500,
+      maxDelayMs: 5000,
+      maxReconnectAttempts: 5,
+      signal: abortController.signal,
+      delayFn: async (ms) => {
+        delays.push(ms);
+      },
+      createWorker: async (config) => {
+        calls += 1;
+        if (calls < 3) {
+          throw new Error(`Dial failed #${calls}`);
+        }
+        return {
+          worker: {} as never,
+          connection: {} as never,
+          config,
+          runPromise: Promise.resolve().then(() => {
+            abortController.abort();
+          }),
+          shutdown: vi.fn(async () => undefined),
+        };
+      },
+    });
+
+    expect(calls).toBe(3);
+    expect(delays).toEqual([500, 1000]);
+  });
+});

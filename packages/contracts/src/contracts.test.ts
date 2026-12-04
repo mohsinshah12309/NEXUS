@@ -49,6 +49,8 @@ import {
   RefreshTokenRequest,
   RegisterRequest,
   RollbackWorkflowRequest,
+  StartIncidentWorkflowRequest,
+  StartIncidentWorkflowResponse,
   TestToolRequest,
   ToolResponse,
   ToolTestResponse,
@@ -868,6 +870,30 @@ describe('@nexus/contracts Zod validation', () => {
             removed: [],
             modified: [],
           },
+        }).success
+      ).toBe(true);
+    });
+  });
+
+  describe('Phase 18 Temporal Incident Workflow trigger schemas', () => {
+    it('validates StartIncidentWorkflowRequest and StartIncidentWorkflowResponse', () => {
+      const req = StartIncidentWorkflowRequest.parse({
+        incidentId: 'inc-001',
+        title: 'API gateway 503 spike',
+      });
+      expect(req.severity).toBe('medium');
+      expect(req.affectedServices).toEqual([]);
+
+      expect(
+        StartIncidentWorkflowResponse.safeParse({
+          executionId: EXEC_ID,
+          incidentId: 'inc-001',
+          organizationId: ORG_ID,
+          workflowId: 'incident-11111111-' + EXEC_ID,
+          runId: 'temporal-run-id',
+          namespace: 'nexus-default',
+          taskQueue: 'nexus-incident-queue',
+          status: 'started',
         }).success
       ).toBe(true);
     });

@@ -1,12 +1,14 @@
 /**
- * @nexus/worker - Temporal Worker Entry
- * Phase 6: Integrated with @nexus/shared domain types
+ * @nexus/worker - Temporal Worker Package Exports
+ * Phase 6 & Phase 18: Temporal Worker Initialization
  */
 
 import type { ExecutionStatus } from '@nexus/shared';
 
+export * from './constants';
+export * from './activities/incident.activities';
+export * from './worker';
+
 export function initializeWorker(): ExecutionStatus {
-  // eslint-disable-next-line no-console
-  console.log('Temporal Worker initialized');
   return 'pending';
 }
