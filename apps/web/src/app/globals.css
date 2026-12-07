@@ -3,64 +3,65 @@
 @tailwind utilities;
 
 /* ==========================================================================
-   NEXUS Design System — Obsidian Basalt, Burnished Copper & Chartreuse Telemetry
+   NEXUS Design System — Crisp White, Deep Cobalt Indigo & Teal Telemetry
    Implements Modern Web Guidance (css, css-layout, color, typography, dark-mode, navbar, forms)
    ========================================================================== */
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 
-  /* Tier 1 & 2: Core Surface & Ink Tokens (Warm Basalt + Alabaster Bone) */
-  --nx-bg: #0e0d0b;
-  --nx-rail: #14120f;
-  --nx-surface: #181512;
-  --nx-surface-alt: #1f1b17;
-  --nx-elevated: #27221d;
-  --nx-input-bg: #0a0908;
+  /* Tier 1 & 2: Core Surface & Ink Tokens (Pure White + Slate Alabaster) */
+  --nx-bg: #ffffff;
+  --nx-rail: #f8fafc;
+  --nx-surface: #ffffff;
+  --nx-surface-alt: #f8fafc;
+  --nx-elevated: #f1f5f9;
+  --nx-input-bg: #ffffff;
 
-  --nx-ink: #f4eee4;
-  --nx-ink-soft: #d6cdbf;
-  --nx-ink-muted: #a89d8d;
+  --nx-ink: #0f172a;
+  --nx-ink-soft: #334155;
+  --nx-ink-muted: #64748b;
 
-  /* Signature Accent Pair: Burnished Copper + Chartreuse Telemetry */
-  --nx-accent: #eb7a44;
-  --nx-accent-bright: #ffa173;
-  --nx-accent-fill: #b84a1b;
-  --nx-accent-tint: rgba(235, 122, 68, 0.14);
-  --nx-accent-border: rgba(235, 122, 68, 0.55);
+  /* Signature Accent Pair: Deep Cobalt Indigo + Emerald Teal Telemetry */
+  --nx-accent: #4f46e5;
+  --nx-accent-bright: #4338ca;
+  --nx-accent-fill: #4f46e5;
+  --nx-accent-tint: rgba(79, 70, 229, 0.08);
+  --nx-accent-border: rgba(79, 70, 229, 0.28);
 
-  --nx-signal: #bfe852;
-  --nx-signal-tint: rgba(191, 232, 82, 0.12);
-  --nx-signal-border: rgba(191, 232, 82, 0.45);
+  --nx-signal: #0f766e;
+  --nx-signal-tint: rgba(15, 118, 110, 0.08);
+  --nx-signal-border: rgba(15, 118, 110, 0.28);
 
-  /* Semantic Status Tokens */
-  --nx-success: #4fd18b;
-  --nx-success-fill: rgba(79, 209, 139, 0.14);
-  --nx-success-border: rgba(79, 209, 139, 0.45);
+  /* Semantic Status Tokens (WCAG AA compliant on white/tinted pills) */
+  --nx-success: #047857;
+  --nx-success-fill: #ecfdf5;
+  --nx-success-border: rgba(16, 185, 129, 0.38);
 
-  --nx-warning: #f2b949;
-  --nx-warning-fill: rgba(242, 185, 73, 0.13);
-  --nx-warning-border: rgba(242, 185, 73, 0.48);
+  --nx-warning: #b45309;
+  --nx-warning-fill: #fffbeb;
+  --nx-warning-border: rgba(245, 158, 11, 0.42);
 
-  --nx-danger: #f45d6c;
-  --nx-danger-fill: rgba(244, 93, 108, 0.15);
-  --nx-danger-border: rgba(244, 93, 108, 0.52);
+  --nx-danger: #be123c;
+  --nx-danger-fill: #fff1f2;
+  --nx-danger-border: rgba(244, 63, 94, 0.4);
 
-  --nx-info: #e8c374;
-  --nx-info-fill: rgba(232, 195, 116, 0.14);
-  --nx-info-border: rgba(232, 195, 116, 0.45);
+  --nx-info: #3730a3;
+  --nx-info-fill: #eef2ff;
+  --nx-info-border: rgba(99, 102, 241, 0.35);
 
-  /* Structural Hairlines (>= 3:1 control border on input well) */
-  --nx-border: rgba(214, 205, 191, 0.16);
-  --nx-border-strong: #6e6559;
-  --nx-grid-line: rgba(214, 205, 191, 0.035);
+  /* Structural Hairlines & Elevation Shadows (>= 3:1 control border on white) */
+  --nx-border: #e2e8f0;
+  --nx-border-strong: #94a3b8;
+  --nx-grid-line: rgba(15, 23, 42, 0.03);
+  --nx-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -14px rgba(15, 23, 42, 0.1);
+  --nx-shadow-popover: 0 20px 44px -12px rgba(15, 23, 42, 0.22);
 
-  --nx-radius-lg: 0.375rem;
-  --nx-radius-md: 0.25rem;
-  --nx-radius-sm: 0.1875rem;
+  --nx-radius-lg: 0.75rem;
+  --nx-radius-md: 0.5rem;
+  --nx-radius-sm: 0.375rem;
 
-  --nx-font-sans:
-    'Bahnschrift', 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --nx-font-sans: 'Inter', 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --nx-font-mono:
     'Cascadia Mono', 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
@@ -133,7 +134,7 @@
     padding: 0.625rem 1rem;
     border-radius: var(--nx-radius-md);
     background: var(--nx-accent);
-    color: #0e0d0b;
+    color: #ffffff;
     font-weight: 700;
     text-decoration: none;
   }
@@ -245,10 +246,10 @@
     overscroll-behavior: contain;
     padding: 0.625rem;
     margin-block-start: 0.5rem;
-    border: 1px solid var(--nx-border-strong);
+    border: 1px solid var(--nx-border);
     border-radius: var(--nx-radius-lg);
     background: var(--nx-surface);
-    box-shadow: 0 22px 48px rgba(0, 0, 0, 0.72);
+    box-shadow: var(--nx-shadow-popover);
   }
 
   .nexus-site-header:not(.is-wide) .nexus-nav-list[popover]:not(:popover-open) {
@@ -415,6 +416,9 @@
   }
 
   .nexus-utility-bar {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 20;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -423,10 +427,17 @@
     padding-block: 0.65rem;
     padding-inline: 1.5rem;
     border-block-end: 1px solid var(--nx-border);
-    background: rgba(20, 18, 15, 0.88);
+    background: rgba(255, 255, 255, 0.92);
     font-family: var(--nx-font-mono);
     font-size: 0.75rem;
     color: var(--nx-ink-muted);
+  }
+
+  @supports (backdrop-filter: blur(10px)) {
+    .nexus-utility-bar {
+      background: rgba(255, 255, 255, 0.82);
+      backdrop-filter: blur(12px) saturate(140%);
+    }
   }
 
   .nexus-utility-crumb {
@@ -496,15 +507,16 @@
     min-inline-size: 0;
   }
 
-  /* Page Header Banner — Architectural Left & Top Copper Hairline */
+  /* Page Header Banner — White Editorial Surface with Cobalt Hairline */
   :where(.nexus-main > section > header, .nexus-main > article > header) {
     display: grid;
     gap: 0.65rem;
-    padding: 1.25rem 1.4rem;
+    padding: 1.35rem 1.5rem;
     border: 1px solid var(--nx-border);
-    border-block-start: 2px solid var(--nx-accent);
+    border-inline-start: 4px solid var(--nx-accent);
     border-radius: var(--nx-radius-lg);
-    background: linear-gradient(110deg, rgba(235, 122, 68, 0.11) 0%, var(--nx-surface) 48%);
+    background: linear-gradient(120deg, var(--nx-accent-tint) 0%, var(--nx-surface) 55%);
+    box-shadow: var(--nx-shadow-card);
   }
 
   /* Nested Section Panels & Cards */
@@ -512,11 +524,12 @@
   .nx-card {
     display: grid;
     gap: 0.875rem;
-    padding: 1.2rem 1.3rem;
+    padding: 1.25rem 1.35rem;
     border: 1px solid var(--nx-border);
     border-radius: var(--nx-radius-lg);
     background: var(--nx-surface);
     color: var(--nx-ink);
+    box-shadow: var(--nx-shadow-card);
     min-inline-size: 0;
   }
 
@@ -762,7 +775,7 @@
   }
 
   :where(.nexus-main input::placeholder, .nexus-main textarea::placeholder) {
-    color: #847a6c;
+    color: var(--nx-ink-muted);
   }
 
   /* Buttons & Action Links */
@@ -790,13 +803,13 @@
   .nx-btn-primary {
     background: var(--nx-accent-fill);
     border-color: var(--nx-accent);
-    color: #fffaf4;
+    color: #ffffff;
   }
 
   .nx-btn-danger {
-    background: rgba(190, 38, 56, 0.28);
-    border-color: var(--nx-danger);
-    color: #ffe4e8;
+    background: var(--nx-danger-fill);
+    border-color: var(--nx-danger-border);
+    color: var(--nx-danger);
   }
 
   :where(.nexus-main button[aria-pressed='true']) {
@@ -897,7 +910,7 @@
     text-align: start;
     font-size: 0.8rem;
     color: var(--nx-ink-muted);
-    background: rgba(14, 13, 11, 0.55);
+    background: var(--nx-surface-alt);
     border-block-end: 1px solid var(--nx-border);
   }
 
@@ -928,7 +941,7 @@
   }
 
   :where(.nexus-main tbody tr:hover) {
-    background: rgba(235, 122, 68, 0.07);
+    background: var(--nx-accent-tint);
   }
 
   :where(.nexus-main tbody tr:last-child :is(th, td)) {
@@ -942,7 +955,7 @@
     border: 1px solid var(--nx-danger-border);
     border-inline-start: 4px solid var(--nx-danger);
     background: var(--nx-danger-fill);
-    color: #ffe4e8;
+    color: var(--nx-danger);
     font-size: 0.9rem;
     font-weight: 500;
   }
@@ -953,7 +966,7 @@
     border: 1px solid var(--nx-success-border);
     border-inline-start: 4px solid var(--nx-success);
     background: var(--nx-success-fill);
-    color: #dcfce7;
+    color: var(--nx-success);
     font-size: 0.9rem;
     font-weight: 500;
   }
@@ -962,7 +975,7 @@
     border-color: var(--nx-warning-border);
     border-inline-start-color: var(--nx-warning);
     background: var(--nx-warning-fill);
-    color: #fef3c7;
+    color: var(--nx-warning);
   }
 
   :where(.nexus-main details) {
@@ -1028,7 +1041,7 @@ dialog:modal,
 dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
-  background: rgba(10, 9, 8, 0.78);
+  background: rgba(15, 23, 42, 0.36);
 }
 
 @media (prefers-reduced-motion: reduce) {

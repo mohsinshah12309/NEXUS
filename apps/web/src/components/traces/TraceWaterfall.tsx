@@ -395,10 +395,10 @@ export function TraceWaterfall({
                                 blockSize: '100%',
                                 borderRadius: '2px',
                                 background: span.isSlowAnomaly
-                                  ? '#f2b949'
+                                  ? 'var(--nx-warning)'
                                   : span.status === 'ERROR'
-                                    ? '#f45d6c'
-                                    : '#eb7a44',
+                                    ? 'var(--nx-danger)'
+                                    : 'var(--nx-accent)',
                               }}
                             />
                           </div>

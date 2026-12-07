@@ -183,7 +183,7 @@ export function EvaluationsDashboard({
           >
             <polyline
               fill="none"
-              stroke="#eb7a44"
+              stroke="var(--nx-accent)"
               strokeWidth={2.5}
               points={regressionHistory30d
                 .map((pt, idx) => {
@@ -200,12 +200,12 @@ export function EvaluationsDashboard({
               const y = 135 - Math.min(100, Math.max(0, pt.passRatePct));
               return (
                 <g key={pt.dayLabel}>
-                  <circle cx={x} cy={y} r={4} fill="#bfe852" />
+                  <circle cx={x} cy={y} r={4} fill="var(--nx-signal)" />
                   <text
                     x={x}
                     y={152}
                     fontSize={10}
-                    fill="#a89d8d"
+                    fill="var(--nx-ink-muted)"
                     fontFamily="var(--nx-font-mono)"
                     textAnchor="middle"
                   >

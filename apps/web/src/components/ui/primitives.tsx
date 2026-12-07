@@ -144,15 +144,19 @@ function getNodePalette(role: WorkflowDagNode['role']): {
 } {
   switch (role) {
     case 'approval':
-      return { stroke: '#f2b949', dot: '#f2b949', tag: '#fef3c7' };
+      return { stroke: 'var(--nx-warning)', dot: 'var(--nx-warning)', tag: 'var(--nx-warning)' };
     case 'tool':
     case 'compensation':
-      return { stroke: '#bfe852', dot: '#bfe852', tag: '#d9f99d' };
+      return { stroke: 'var(--nx-signal)', dot: 'var(--nx-signal)', tag: 'var(--nx-signal)' };
     case 'trigger':
-      return { stroke: '#e8c374', dot: '#e8c374', tag: '#fde68a' };
+      return { stroke: 'var(--nx-info)', dot: 'var(--nx-info)', tag: 'var(--nx-info)' };
     case 'agent':
     default:
-      return { stroke: '#eb7a44', dot: '#eb7a44', tag: '#ffa173' };
+      return {
+        stroke: 'var(--nx-accent)',
+        dot: 'var(--nx-accent)',
+        tag: 'var(--nx-accent-bright)',
+      };
   }
 }
 
@@ -207,7 +211,7 @@ export function WorkflowDagCanvas({
               refY="4"
               orient="auto"
             >
-              <path d="M 0 1 L 7 4 L 0 7 z" fill="#eb7a44" />
+              <path d="M 0 1 L 7 4 L 0 7 z" fill="var(--nx-accent)" />
             </marker>
           </defs>
 
@@ -228,7 +232,7 @@ export function WorkflowDagCanvas({
                   y1={y1}
                   x2={x2}
                   y2={y2}
-                  stroke="#eb7a44"
+                  stroke="var(--nx-accent)"
                   strokeWidth={1.75}
                   markerEnd="url(#nx-dag-arrow)"
                 />
@@ -239,14 +243,14 @@ export function WorkflowDagCanvas({
                       y={(y1 + y2) / 2 - 9}
                       width={Math.max(44, edge.label.length * 6.5 + 12)}
                       height={18}
-                      rx={2}
-                      fill="#14120f"
-                      stroke="rgba(214, 205, 191, 0.28)"
+                      rx={3}
+                      fill="var(--nx-surface-alt)"
+                      stroke="var(--nx-border-strong)"
                     />
                     <text
                       x={(x1 + x2) / 2}
                       y={(y1 + y2) / 2 + 3}
-                      fill="#f4eee4"
+                      fill="var(--nx-ink)"
                       fontSize={10}
                       fontFamily="var(--nx-font-mono)"
                       textAnchor="middle"
@@ -266,14 +270,14 @@ export function WorkflowDagCanvas({
                 <rect
                   width={154}
                   height={54}
-                  rx={4}
-                  fill="#181512"
+                  rx={6}
+                  fill="var(--nx-surface)"
                   stroke={palette.stroke}
                   strokeWidth={1.5}
                 />
                 <rect width={4} height={54} rx={2} fill={palette.stroke} />
                 <circle cx={142} cy={14} r={3} fill={palette.dot} />
-                <text x={14} y={23} fill="#f4eee4" fontSize={12} fontWeight={700}>
+                <text x={14} y={23} fill="var(--nx-ink)" fontSize={12} fontWeight={700}>
                   {node.label}
                 </text>
                 <text

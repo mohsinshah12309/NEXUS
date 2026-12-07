@@ -204,7 +204,7 @@ export function NexusNavShell({
                   stroke="currentColor"
                   strokeWidth="1.6"
                 />
-                <circle cx="10" cy="10" r="2.6" fill="#bfe852" />
+                <circle cx="10" cy="10" r="2.6" fill="var(--nx-signal)" />
               </svg>
             </span>
             <span className="nexus-brand-meta">

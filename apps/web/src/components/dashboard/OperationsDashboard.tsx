@@ -45,11 +45,13 @@ export function OperationsDashboard({
   const [lastUpdatedLabel, setLastUpdatedLabel] = useState('Live sync active (30s)');
 
   useEffect(() => {
+    let active = true;
     const client = new NexusWebApiClient({ baseUrl: apiBaseUrl });
-    const timer = setInterval((): void => {
+    const syncStats = (): void => {
       void client
         .getExecutionStats(24)
         .then((stats) => {
+          if (!active) return;
           setMetrics((prev) => ({
             ...prev,
             executionsToday:
@@ -74,11 +76,16 @@ export function OperationsDashboard({
           setLastUpdatedLabel(`Synced at ${new Date().toISOString().slice(11, 19)}Z`);
         })
         .catch(() => {
+          if (!active) return;
           setLastUpdatedLabel('Live polling awaiting backend connection');
         });
-    }, refreshIntervalMs);
+    };
+
+    syncStats();
+    const timer = setInterval(syncStats, refreshIntervalMs);
 
     return (): void => {
+      active = false;
       clearInterval(timer);
     };
   }, [apiBaseUrl, refreshIntervalMs]);
@@ -224,7 +231,7 @@ export function OperationsDashboard({
                       width={barWidth}
                       height={height}
                       rx={2}
-                      fill={point.failedCount > 0 ? '#f2b949' : '#eb7a44'}
+                      fill={point.failedCount > 0 ? 'var(--nx-warning)' : 'var(--nx-accent)'}
                     />
                     <title>
                       {`${point.hourLabel}: ${point.count} executions (${point.failedCount} failed)`}
@@ -300,7 +307,7 @@ export function OperationsDashboard({
             >
               <polyline
                 fill="none"
-                stroke="#bfe852"
+                stroke="var(--nx-signal)"
                 strokeWidth={2.5}
                 points={metrics.costTrend7d
                   .map((pt, idx) => {
@@ -317,12 +324,12 @@ export function OperationsDashboard({
                 const y = 130 - (pt.costUsd / maxCost) * 100;
                 return (
                   <g key={pt.dayLabel}>
-                    <circle cx={x} cy={y} r={4} fill="#eb7a44" />
+                    <circle cx={x} cy={y} r={4} fill="var(--nx-accent)" />
                     <text
                       x={x}
                       y={150}
                       fontSize={10}
-                      fill="#a89d8d"
+                      fill="var(--nx-ink-muted)"
                       fontFamily="var(--nx-font-mono)"
                       textAnchor="middle"
                     >
