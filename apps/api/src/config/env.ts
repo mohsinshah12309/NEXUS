@@ -28,8 +28,8 @@ export const ApiEnvSchema = z.object({
   JWT_SECRET: requiredNonEmpty('JWT_SECRET'),
   LLM_PROVIDER: z.preprocess(
     emptyToUndefined,
-    z.enum(['ollama', 'groq', 'openai'], {
-      required_error: 'LLM_PROVIDER is required (ollama, groq, or openai)',
+    z.enum(['ollama', 'groq', 'openai', 'openrouter'], {
+      required_error: 'LLM_PROVIDER is required (ollama, groq, openai, or openrouter)',
     })
   ),
   TEMPORAL_ADDRESS: requiredNonEmpty('TEMPORAL_ADDRESS'),
@@ -47,8 +47,15 @@ export const ApiEnvSchema = z.object({
   CORS_ORIGINS: optionalNonEmpty,
   MONGODB_DB_NAME: optionalNonEmpty,
   OLLAMA_BASE_URL: optionalNonEmpty,
+  OLLAMA_MODEL: optionalNonEmpty,
   GROQ_API_KEY: optionalNonEmpty,
   OPENAI_API_KEY: optionalNonEmpty,
+  OPENROUTER_API_KEY: optionalNonEmpty,
+  OPENROUTER_MODEL: optionalNonEmpty,
+  OPENAICOMPATIBLE_BASE_URL: optionalNonEmpty,
+  LLM_FALLBACK_PROVIDERS: optionalNonEmpty,
+  N8N_WEBHOOK_URL: optionalNonEmpty,
+  ENABLE_EMBEDDED_WORKER: optionalNonEmpty,
   OTEL_EXPORTER_OTLP_ENDPOINT: optionalNonEmpty,
   OTEL_SERVICE_NAME: optionalNonEmpty,
 });
@@ -125,6 +132,10 @@ export function validateEnv(
 
   if (parsed.data.LLM_PROVIDER === 'openai' && parsed.data.OPENAI_API_KEY === undefined) {
     logger.warn('LLM_PROVIDER is "openai" but OPENAI_API_KEY is not set');
+  }
+
+  if (parsed.data.LLM_PROVIDER === 'openrouter' && parsed.data.OPENROUTER_API_KEY === undefined) {
+    logger.warn('LLM_PROVIDER is "openrouter" but OPENROUTER_API_KEY is not set');
   }
 
   return parsed.data;

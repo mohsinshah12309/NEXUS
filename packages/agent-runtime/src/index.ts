@@ -6,6 +6,7 @@
 import type { AgentId, ExecutionId, ExecutionStatus } from '@nexus/shared';
 
 export * from './utils';
+export * from './collaboration';
 export * from './triage-agent';
 export * from './investigation-agent';
 export * from './root-cause-analyzer';

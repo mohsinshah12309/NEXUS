@@ -8,7 +8,9 @@ import {
   MockLLMProvider,
   OllamaLLMProvider,
   OpenAICompatibleLLMProvider,
+  ResilientLLMProvider,
   completeWithTokenTracking,
+  createLLMProviderFromEnv,
   estimateTokenCount,
   maskSensitiveSecrets,
   sanitizeUntrustedToolOutput,
@@ -153,6 +155,57 @@ describe('@nexus/ai-core Phase 19 LLM & security unit tests', () => {
           },
         })
       ).rejects.toThrow('Ollama API error 500');
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        server.close((err) => (err !== undefined ? reject(err) : resolve()));
+      });
+    }
+  });
+
+  it('supports OpenRouter via OpenAICompatibleLLMProvider and ResilientLLMProvider fallback from Ollama', async () => {
+    let seenReferer = '';
+    const server = http.createServer((req, res) => {
+      seenReferer = String(req.headers['http-referer'] ?? '');
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          choices: [{ message: { content: 'OPENROUTER_FREE_OK' } }],
+          usage: { prompt_tokens: 8, completion_tokens: 4, total_tokens: 12 },
+        })
+      );
+    });
+
+    await new Promise<void>((resolve) => {
+      server.listen(0, '127.0.0.1', () => resolve());
+    });
+    const addr = server.address();
+    const port = typeof addr === 'object' && addr !== null ? addr.port : 0;
+
+    try {
+      const openrouter = new OpenAICompatibleLLMProvider(
+        'openrouter',
+        `http://127.0.0.1:${port}/api/v1/chat/completions`,
+        'or-free-test-key',
+        'meta-llama/llama-3.3-70b-instruct:free',
+        { 'HTTP-Referer': 'https://nexus.vercel.app', 'X-Title': 'NEXUS' }
+      );
+
+      const unreachableOllama = new OllamaLLMProvider('http://127.0.0.1:9', 'qwen2.5-coder:7b');
+      const resilient = new ResilientLLMProvider([unreachableOllama, openrouter]);
+
+      const result = await resilient.complete({ prompt: 'Diagnose service outage' });
+      expect(seenReferer).toBe('https://nexus.vercel.app');
+      expect(result.provider).toBe('openrouter');
+      expect(result.model).toBe('meta-llama/llama-3.3-70b-instruct:free');
+      expect(result.content).toBe('OPENROUTER_FREE_OK');
+
+      const envRouter = createLLMProviderFromEnv({
+        LLM_PROVIDER: 'ollama',
+        OLLAMA_BASE_URL: 'http://127.0.0.1:11434',
+        OPENROUTER_API_KEY: 'or-env-key',
+        LLM_FALLBACK_PROVIDERS: 'openrouter,groq',
+      });
+      expect(envRouter).toBeInstanceOf(ResilientLLMProvider);
     } finally {
       await new Promise<void>((resolve, reject) => {
         server.close((err) => (err !== undefined ? reject(err) : resolve()));

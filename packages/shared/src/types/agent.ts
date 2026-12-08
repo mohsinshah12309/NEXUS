@@ -16,7 +16,7 @@ export const DEFAULT_AGENT_CREDENTIAL_TTL_SECONDS = 3600;
 
 export type AgentStatus = 'draft' | 'staging' | 'production';
 
-export type ModelProvider = 'ollama' | 'groq' | 'openai';
+export type ModelProvider = 'ollama' | 'groq' | 'openai' | 'openrouter';
 
 export interface ModelConfig {
   readonly provider: ModelProvider;

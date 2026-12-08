@@ -55,16 +55,39 @@ const activities = proxyActivities<{
  * remediation planning, execution, and recovery verification.
  */
 export async function IncidentInvestigationWorkflow(
-  input: IncidentWorkflowInput & { readonly requireApproval?: boolean | undefined }
+  input: IncidentWorkflowInput & {
+    readonly requireApproval?: boolean | undefined;
+    readonly parallelCollaboration?: boolean | undefined;
+  }
 ): Promise<IncidentWorkflowResult> {
   let decision: ApprovalSignalPayload | undefined;
   setHandler(approvalDecisionSignal, (payload) => {
     decision = payload;
   });
 
-  const triage = await activities.triageActivity(input);
-  const investigate = await activities.investigateActivity(input);
-  const planRemediation = await activities.planRemediationActivity(input);
+  // Run Triage & Investigation in parallel by default so independent agents collaborate faster
+  let triage: ActivityStageResult;
+  let investigate: ActivityStageResult;
+  if (input.parallelCollaboration === false) {
+    triage = await activities.triageActivity(input);
+    investigate = await activities.investigateActivity({
+      ...input,
+      ...(triage.triageResult !== undefined ? { triageResult: triage.triageResult } : {}),
+    });
+  } else {
+    [triage, investigate] = await Promise.all([
+      activities.triageActivity(input),
+      activities.investigateActivity(input),
+    ]);
+  }
+
+  const planRemediation = await activities.planRemediationActivity({
+    ...input,
+    ...(triage.triageResult !== undefined ? { triageResult: triage.triageResult } : {}),
+    ...(investigate.investigationResult !== undefined
+      ? { investigationResult: investigate.investigationResult }
+      : {}),
+  });
 
   if (input.requireApproval === true) {
     const received = await condition(() => decision !== undefined, '1 hour');

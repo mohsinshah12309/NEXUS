@@ -997,6 +997,164 @@
     padding-block-end: 0.5rem;
     border-block-end: 1px solid var(--nx-border);
   }
+  /* ========================================================================
+     10 Tactile UI/UX Rules (Modern Web Guidance Motion & Ergonomics)
+     1. Pause to confirm success  2. Expand same element   3. Blurred icon morph
+     4. Rubberband edge resistance 5. Mask wipe reveal    6. Stage focus (dim rest)
+     7. Frequency-tiered motion   8. Fitts's Law CTAs     9. Hick's Law rail group
+     10. Doherty Threshold (<400ms immediate feedback)
+     ======================================================================== */
+
+  /* Hick's Law collapsible secondary ops disclosure */
+  .nexus-nav-disclosure {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    inline-size: 100%;
+    min-block-size: 38px;
+    padding: 0.45rem 0.6rem;
+    margin-block-start: 0.35rem;
+    border: 1px solid var(--nx-border);
+    border-radius: var(--nx-radius-md);
+    background: var(--nx-surface);
+    color: var(--nx-ink-soft);
+    font-family: var(--nx-font-mono);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+
+  .nexus-nav-disclosure:hover {
+    border-color: var(--nx-border-strong);
+    color: var(--nx-ink);
+  }
+
+  /* Focus Staging (Tip 6): Gently dim unfocused surface chrome when a modal or active dialog opens */
+  .nexus-shell:has(dialog[open]) .nexus-main > :where(section, article) > :not(:has(dialog[open])) {
+    opacity: 0.42;
+    filter: saturate(0.75);
+  }
+
+  .nexus-main:has([data-focused-panel='true']) [data-focused-panel='false'] {
+    opacity: 0.65;
+  }
+
+  /* Blurred Icon Morph + Same-Element Expand Confirmation (Tips 1, 2, 3, 7, 8, 10) */
+  .nx-btn {
+    position: relative;
+    transition:
+      background-color 140ms ease,
+      border-color 140ms ease,
+      color 140ms ease,
+      min-inline-size 220ms cubic-bezier(0.22, 1, 0.36, 1),
+      padding-inline 220ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .nx-btn[data-frequency='high'] {
+    transition-duration: 75ms;
+  }
+
+  .nx-btn[data-frequency='low'] {
+    min-block-size: 48px;
+    padding-inline: 1.35rem;
+  }
+
+  .nx-btn[data-confirm-state='confirmed'] {
+    background: var(--nx-success-fill);
+    border-color: var(--nx-success);
+    color: var(--nx-success);
+    min-inline-size: 13.5rem;
+    padding-inline: 1.5rem;
+  }
+
+  .nx-btn-body {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+  }
+
+  .nx-icon-morph {
+    display: inline-grid;
+    place-items: center;
+    inline-size: 1.1rem;
+    block-size: 1.1rem;
+    flex-shrink: 0;
+  }
+
+  .nx-icon-slot {
+    grid-area: 1 / 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transform: scale(0.78);
+    filter: blur(4px);
+    transition:
+      opacity 180ms ease,
+      transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      filter 180ms ease;
+  }
+
+  .nx-icon-slot[data-active='true'] {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0);
+  }
+
+  /* Rubberband Edge Resistance for scrollable data regions & workflow canvas (Tip 4) */
+  .nexus-table-region,
+  :where(.nexus-main div[role='region']) {
+    overscroll-behavior: contain;
+    scroll-behavior: smooth;
+  }
+
+  /* Mask Reveal for newly mounted / expanded panels, alerts & <details> (Tip 5) */
+  @media (prefers-reduced-motion: no-preference) {
+    .nx-btn:active:not(:disabled) {
+      transform: scale(0.985);
+    }
+
+    [data-reveal='mask'],
+    :where(.nexus-main [role='alert']),
+    :where(.nexus-main [role='status']),
+    :where(.nexus-main details[open] > :not(summary)) {
+      clip-path: inset(0 0 0 0);
+      opacity: 1;
+      transition:
+        clip-path 240ms cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 180ms ease;
+    }
+
+    @starting-style {
+      [data-reveal='mask'],
+      :where(.nexus-main [role='alert']),
+      :where(.nexus-main [role='status']),
+      :where(.nexus-main details[open] > :not(summary)) {
+        clip-path: inset(0 0 100% 0);
+        opacity: 0;
+      }
+    }
+
+    @keyframes nx-edge-elastic {
+      0% {
+        transform: translateX(0);
+      }
+      40% {
+        transform: translateX(-6px);
+      }
+      100% {
+        transform: translateX(0);
+      }
+    }
+
+    .nexus-table-region:active {
+      animation: nx-edge-elastic 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  }
 }
 
 @container (width < 600px) {
@@ -1045,11 +1203,13 @@ dialog::backdrop {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+  .nx-btn,
+  .nx-icon-slot,
+  .nexus-nav-link,
+  [data-reveal='mask'] {
+    transition-duration: 0.01s;
+    transform: none;
+    filter: none;
+    clip-path: none;
   }
 }

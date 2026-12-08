@@ -8,6 +8,7 @@
  * - Identifiable current page via aria-current="page" (copper left rail + border + underline)
  */
 
+import Link from 'next/link';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
 export type NexusNavRoute =
@@ -35,7 +36,7 @@ interface NavItem {
   readonly code: string;
   readonly label: string;
   readonly href: string;
-  readonly group: 'Telemetry' | 'Governance' | 'Delivery & Ops';
+  readonly tier: 'core' | 'tools';
 }
 
 interface DomElementLike {
@@ -71,33 +72,22 @@ function supportsNativePopover(): boolean {
 }
 
 const NAV_ITEMS: readonly NavItem[] = [
-  { key: 'dashboard', code: '01', label: 'Dashboard', href: '/dashboard', group: 'Telemetry' },
-  { key: 'agents', code: '02', label: 'Agents', href: '/agents', group: 'Telemetry' },
-  { key: 'executions', code: '03', label: 'Executions', href: '/executions', group: 'Telemetry' },
-  { key: 'traces', code: '04', label: 'Traces', href: '/traces/latest', group: 'Telemetry' },
-  { key: 'approvals', code: '05', label: 'Approvals', href: '/approvals', group: 'Governance' },
-  {
-    key: 'evaluations',
-    code: '06',
-    label: 'Evaluations',
-    href: '/evaluations',
-    group: 'Governance',
-  },
-  { key: 'security', code: '07', label: 'Security', href: '/security', group: 'Governance' },
-  {
-    key: 'failure-lab',
-    code: '08',
-    label: 'Failure Lab',
-    href: '/failure-lab',
-    group: 'Governance',
-  },
-  { key: 'releases', code: '09', label: 'Releases', href: '/releases', group: 'Delivery & Ops' },
-  { key: 'costs', code: '10', label: 'Costs', href: '/costs', group: 'Delivery & Ops' },
-  { key: 'dlq', code: '11', label: 'DLQ', href: '/dlq', group: 'Delivery & Ops' },
-  { key: 'settings', code: '12', label: 'Settings', href: '/settings', group: 'Delivery & Ops' },
+  { key: 'dashboard', code: '01', label: 'Dashboard', href: '/dashboard', tier: 'core' },
+  { key: 'agents', code: '02', label: 'Agents & Team', href: '/agents', tier: 'core' },
+  { key: 'executions', code: '03', label: 'Executions', href: '/executions', tier: 'core' },
+  { key: 'approvals', code: '04', label: 'Approvals', href: '/approvals', tier: 'core' },
+  { key: 'settings', code: '05', label: 'Settings', href: '/settings', tier: 'core' },
+  { key: 'traces', code: '06', label: 'Traces', href: '/traces/latest', tier: 'tools' },
+  { key: 'evaluations', code: '07', label: 'Evaluations', href: '/evaluations', tier: 'tools' },
+  { key: 'security', code: '08', label: 'Security', href: '/security', tier: 'tools' },
+  { key: 'failure-lab', code: '09', label: 'Failure Lab', href: '/failure-lab', tier: 'tools' },
+  { key: 'releases', code: '10', label: 'Releases', href: '/releases', tier: 'tools' },
+  { key: 'costs', code: '11', label: 'Costs', href: '/costs', tier: 'tools' },
+  { key: 'dlq', code: '12', label: 'DLQ', href: '/dlq', tier: 'tools' },
 ];
 
-const NAV_GROUPS: readonly NavItem['group'][] = ['Telemetry', 'Governance', 'Delivery & Ops'];
+const CORE_NAV_ITEMS = NAV_ITEMS.filter((item) => item.tier === 'core');
+const TOOL_NAV_ITEMS = NAV_ITEMS.filter((item) => item.tier === 'tools');
 
 export function NexusNavShell({
   currentRoute,
@@ -176,6 +166,7 @@ export function NexusNavShell({
   }, [syncLayout]);
 
   const activeItem = NAV_ITEMS.find((item) => item.key === currentRoute) ?? NAV_ITEMS[0];
+  const [toolsExpanded, setToolsExpanded] = useState<boolean>(activeItem?.tier === 'tools');
 
   const headerClass = [
     'nexus-site-header',
@@ -229,33 +220,71 @@ export function NexusNavShell({
               Menu
             </button>
             <ul ref={menuRef} id="nexus-primary-menu" className={menuClass}>
-              {NAV_GROUPS.map((group) => (
-                <li key={group} role="presentation">
-                  <div className="nexus-nav-section-label">{group}</div>
-                  <ul className="nexus-nav-group-list">
-                    {NAV_ITEMS.filter((item) => item.group === group).map((item) => {
-                      const isCurrent = item.key === currentRoute;
-                      return (
-                        <li key={item.key}>
-                          <a
-                            className="nexus-nav-link"
-                            href={item.href}
-                            aria-current={isCurrent ? 'page' : undefined}
-                          >
-                            <span>
-                              <span className="nexus-nav-code">{item.code}</span>
-                              {item.label}
-                            </span>
-                            {isCurrent ? (
-                              <span className="nexus-nav-dot" aria-hidden="true" />
-                            ) : null}
-                          </a>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </li>
-              ))}
+              <li role="presentation">
+                <div className="nexus-nav-section-label">Core Workspace</div>
+                <ul className="nexus-nav-group-list">
+                  {CORE_NAV_ITEMS.map((item) => {
+                    const isCurrent = item.key === currentRoute;
+                    return (
+                      <li key={item.key}>
+                        <Link
+                          className="nexus-nav-link"
+                          href={item.href}
+                          data-frequency="high"
+                          aria-current={isCurrent ? 'page' : undefined}
+                        >
+                          <span>
+                            <span className="nexus-nav-code">{item.code}</span>
+                            {item.label}
+                          </span>
+                          {isCurrent ? <span className="nexus-nav-dot" aria-hidden="true" /> : null}
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </li>
+
+              <li role="presentation">
+                <button
+                  type="button"
+                  className="nexus-nav-disclosure"
+                  aria-expanded={toolsExpanded}
+                  aria-controls="nexus-ops-tools-list"
+                  data-frequency="high"
+                  onClick={(): void => {
+                    setToolsExpanded((prev) => !prev);
+                  }}
+                >
+                  <span>More Ops Tools ({TOOL_NAV_ITEMS.length})</span>
+                  <span aria-hidden="true">{toolsExpanded ? '−' : '+'}</span>
+                </button>
+                <ul
+                  id="nexus-ops-tools-list"
+                  className="nexus-nav-group-list"
+                  hidden={!toolsExpanded}
+                >
+                  {TOOL_NAV_ITEMS.map((item) => {
+                    const isCurrent = item.key === currentRoute;
+                    return (
+                      <li key={item.key}>
+                        <Link
+                          className="nexus-nav-link"
+                          href={item.href}
+                          data-frequency="high"
+                          aria-current={isCurrent ? 'page' : undefined}
+                        >
+                          <span>
+                            <span className="nexus-nav-code">{item.code}</span>
+                            {item.label}
+                          </span>
+                          {isCurrent ? <span className="nexus-nav-dot" aria-hidden="true" /> : null}
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </li>
             </ul>
           </nav>
 
@@ -274,13 +303,15 @@ export function NexusNavShell({
           <div className="nexus-utility-crumb">
             <span>NEXUS</span>
             <span aria-hidden="true">//</span>
-            <span>{activeItem?.group ?? 'Operations'}</span>
+            <span>{activeItem?.tier === 'tools' ? 'Ops Tools' : 'Core Workspace'}</span>
             <span aria-hidden="true">/</span>
             <span>{activeItem?.label ?? currentRoute}</span>
           </div>
           <div className="nexus-utility-actions">
             <span className="nexus-utility-pill">LIVE PROXY · /api/v1</span>
-            <a href="/settings">Workspace Config</a>
+            <Link href="/settings" data-frequency="high">
+              Workspace Config
+            </Link>
           </div>
         </div>
 

@@ -345,56 +345,8 @@ export class HealthService implements OnModuleDestroy {
       }
     }
 
-    if (provider === 'groq') {
-      const apiKey = env['GROQ_API_KEY']?.trim() ?? '';
-      if (apiKey.length === 0) {
-        return {
-          status: 'unconfigured',
-          latencyMs: 0,
-          message: 'GROQ_API_KEY is not configured',
-        };
-      }
-
-      try {
-        const res = await fetch('https://api.groq.com/openai/v1/models', {
-          headers: { Authorization: `Bearer ${apiKey}` },
-          signal: AbortSignal.timeout(DEFAULT_PROBE_TIMEOUT_MS),
-        });
-        const latencyMs = Date.now() - startedAt;
-        return res.ok
-          ? { status: 'up', latencyMs, message: 'Groq API reachable' }
-          : { status: 'down', latencyMs, message: `Groq API returned HTTP ${res.status}` };
-      } catch (error) {
-        const latencyMs = Date.now() - startedAt;
-        const message = error instanceof Error ? error.message : String(error);
-        return { status: 'down', latencyMs, message: `Groq API unreachable: ${message}` };
-      }
-    }
-
-    if (provider === 'openai') {
-      const apiKey = env['OPENAI_API_KEY']?.trim() ?? '';
-      if (apiKey.length === 0) {
-        return {
-          status: 'unconfigured',
-          latencyMs: 0,
-          message: 'OPENAI_API_KEY is not configured',
-        };
-      }
-
-      try {
-        const res = await fetch('https://api.openai.com/v1/models', {
-          headers: { Authorization: `Bearer ${apiKey}` },
-          signal: AbortSignal.timeout(DEFAULT_PROBE_TIMEOUT_MS),
-        });
-        const latencyMs = Date.now() - startedAt;
-        return res.ok
-          ? { status: 'up', latencyMs, message: 'OpenAI API reachable' }
-          : { status: 'down', latencyMs, message: `OpenAI API returned HTTP ${res.status}` };
-      } catch (error) {
-        const latencyMs = Date.now() - startedAt;
-        const message = error instanceof Error ? error.message : String(error);
-        return { status: 'down', latencyMs, message: `OpenAI API unreachable: ${message}` };
-      }
+    if (provider === 'groq' || provider === 'openai' || provider === 'openrouter') {
+      return this.probeOpenAICompatibleProvider(provider, env, startedAt);
     }
 
     return {
@@ -402,5 +354,59 @@ export class HealthService implements OnModuleDestroy {
       latencyMs: Date.now() - startedAt,
       message: `Unsupported LLM_PROVIDER "${provider}"`,
     };
+  }
+
+  private async probeOpenAICompatibleProvider(
+    provider: 'groq' | 'openai' | 'openrouter',
+    env: Readonly<Record<string, string | undefined>>,
+    startedAt: number
+  ): Promise<DependencyHealth> {
+    const configByProvider: Readonly<
+      Record<
+        'groq' | 'openai' | 'openrouter',
+        { readonly keyEnv: string; readonly modelsUrl: string; readonly label: string }
+      >
+    > = {
+      groq: {
+        keyEnv: 'GROQ_API_KEY',
+        modelsUrl: 'https://api.groq.com/openai/v1/models',
+        label: 'Groq API',
+      },
+      openai: {
+        keyEnv: 'OPENAI_API_KEY',
+        modelsUrl: 'https://api.openai.com/v1/models',
+        label: 'OpenAI API',
+      },
+      openrouter: {
+        keyEnv: 'OPENROUTER_API_KEY',
+        modelsUrl: 'https://openrouter.ai/api/v1/models',
+        label: 'OpenRouter API',
+      },
+    };
+
+    const meta = configByProvider[provider];
+    const apiKey = env[meta.keyEnv]?.trim() ?? '';
+    if (apiKey.length === 0) {
+      return {
+        status: 'unconfigured',
+        latencyMs: 0,
+        message: `${meta.keyEnv} is not configured`,
+      };
+    }
+
+    try {
+      const res = await fetch(meta.modelsUrl, {
+        headers: { Authorization: `Bearer ${apiKey}` },
+        signal: AbortSignal.timeout(DEFAULT_PROBE_TIMEOUT_MS),
+      });
+      const latencyMs = Date.now() - startedAt;
+      return res.ok
+        ? { status: 'up', latencyMs, message: `${meta.label} reachable` }
+        : { status: 'down', latencyMs, message: `${meta.label} returned HTTP ${res.status}` };
+    } catch (error) {
+      const latencyMs = Date.now() - startedAt;
+      const message = error instanceof Error ? error.message : String(error);
+      return { status: 'down', latencyMs, message: `${meta.label} unreachable: ${message}` };
+    }
   }
 }

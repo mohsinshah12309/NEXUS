@@ -202,7 +202,7 @@ export interface RootCauseAnalysisInput {
   readonly triage?: TriageAgentResult | undefined;
   readonly investigation: InvestigationResult;
   readonly modelConfig?: {
-    readonly provider?: 'ollama' | 'groq' | 'openai' | undefined;
+    readonly provider?: 'ollama' | 'groq' | 'openai' | 'openrouter' | undefined;
     readonly model?: string | undefined;
   };
 }

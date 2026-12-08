@@ -2,27 +2,31 @@
 
 > **Status Note (Honest Verification Boundary):** All deployment manifests ([render.yaml](file:///D:/Projects/NEXUS/render.yaml), [vercel.json](file:///D:/Projects/NEXUS/vercel.json), [apps/api/Dockerfile](file:///D:/Projects/NEXUS/apps/api/Dockerfile), [apps/worker/Dockerfile](file:///D:/Projects/NEXUS/apps/worker/Dockerfile)) and CI/CD workflows ([cd.yml](file:///D:/Projects/NEXUS/.github/workflows/cd.yml)) are checked into version control and validated locally. Live cloud provisioning on Vercel, Render, Supabase, MongoDB Atlas, and Temporal Cloud/Oracle ARM requires external cloud credentials and has **not** been executed from this local workspace.
 
-## 1. Production Architecture & Target Domains
+## 1. \$0/Month Free Production Architecture & Target Domains
 
-| Component                       | Platform                                  | Target Domain / Endpoint                                             | TLS / SSL                             |
-| ------------------------------- | ----------------------------------------- | -------------------------------------------------------------------- | ------------------------------------- |
-| Frontend Dashboard (`apps/web`) | Vercel (Next.js 14)                       | `https://nexus.vercel.app`                                           | Automatic (Vercel Edge Let's Encrypt) |
-| Backend API (`apps/api`)        | Render Web Service (`nexus-api`)          | `https://nexus-api.onrender.com`                                     | Automatic (Render Let's Encrypt)      |
-| Temporal Worker (`apps/worker`) | Render Background Worker (`nexus-worker`) | Private outbound gRPC                                                | mTLS / Private VPC                    |
-| Relational DB & Vector Store    | Supabase Free Project (`pgvector`)        | `DATABASE_URL` (`?sslmode=require`)                                  | Required SSL (`PG_SSL=true`)          |
-| Execution Traces & Logs         | MongoDB Atlas M0 Free Cluster             | `MONGODB_URI` (`mongodb+srv://`)                                     | TLS 1.2+                              |
-| Workflow Engine                 | Temporal (`temporalio/auto-setup:1.25.2`) | Render Private Service or Oracle Cloud Free ARM (`TEMPORAL_ADDRESS`) | gRPC / TLS                            |
+| Component                       | Platform                                         | Target Domain / Endpoint               | TLS / SSL                             | Monthly Cost |
+| ------------------------------- | ------------------------------------------------ | -------------------------------------- | ------------------------------------- | ------------ |
+| Frontend Dashboard (`apps/web`) | Vercel Hobby (Next.js 14)                        | `https://nexus.vercel.app`             | Automatic (Vercel Edge Let's Encrypt) | **\$0/mo**   |
+| Backend API (`apps/api`)        | Render Free Web Service (`nexus-api`)            | `https://nexus-api.onrender.com`       | Automatic (Render Let's Encrypt)      | **\$0/mo**   |
+| Temporal + Worker + n8n         | Oracle Cloud Always Free ARM (4 OCPU, 24 GB RAM) | Private VPC / SSH or Cloudflare Tunnel | mTLS / Tunnel TLS                     | **\$0/mo**   |
+| Relational DB & Vector Store    | Supabase Free Project (`pgvector`)               | `DATABASE_URL` (`?sslmode=require`)    | Required SSL (`PG_SSL=true`)          | **\$0/mo**   |
+| Execution Traces & Logs         | MongoDB Atlas M0 Free Cluster                    | `MONGODB_URI` (`mongodb+srv://`)       | TLS 1.2+                              | **\$0/mo**   |
+| LLM Inference                   | OpenRouter `:free` + Groq Free + local Ollama    | `OPENROUTER_API_KEY` / `GROQ_API_KEY`  | HTTPS / Local                         | **\$0/mo**   |
+
+> **Important Render Free Tier Note:** Render's `$0` free plan supports `type: web` (`nexus-api`), while standalone `type: worker` requires a paid plan (`starter`). For a strictly **\$0/month** stack, run `nexus-worker`, Temporal (`temporalio/auto-setup:1.25.2`), and self-hosted `n8n` via Docker on an **Oracle Cloud Always Free ARM VM**, set `OPENROUTER_API_KEY` / `GROQ_API_KEY` on Render (`LLM_PROVIDER=openrouter`), and optionally set `N8N_WEBHOOK_URL` so new incidents notify your n8n instance.
 
 ## 2. Backend Deployment on Render (`render.yaml`)
 
 1. Create a new **Render Blueprint** connected to `mohsinshah12309/NEXUS` (`master` branch).
-2. Render reads [render.yaml](file:///D:/Projects/NEXUS/render.yaml) and provisions `nexus-api` and `nexus-worker` from [apps/api/Dockerfile](file:///D:/Projects/NEXUS/apps/api/Dockerfile) and [apps/worker/Dockerfile](file:///D:/Projects/NEXUS/apps/worker/Dockerfile).
+2. Render reads [render.yaml](file:///D:/Projects/NEXUS/render.yaml) and provisions `nexus-api` (Free tier) and optional `nexus-worker` from [apps/api/Dockerfile](file:///D:/Projects/NEXUS/apps/api/Dockerfile) and [apps/worker/Dockerfile](file:///D:/Projects/NEXUS/apps/worker/Dockerfile).
 3. Configure the `sync: false` secrets in the Render Dashboard:
    - `DATABASE_URL`: Supabase Postgres pooled connection string (`?sslmode=require`)
    - `MONGODB_URI`: MongoDB Atlas M0 SRV connection string
    - `TEMPORAL_ADDRESS`: Temporal host (`temporal.internal:7233` or Oracle ARM IP/domain)
    - `JWT_SECRET`: High-entropy random string (>= 32 chars)
-   - `GROQ_API_KEY`: Groq inference key (when `LLM_PROVIDER=groq`)
+   - `OPENROUTER_API_KEY`: OpenRouter free-tier API key (`LLM_PROVIDER=openrouter`, e.g. `meta-llama/llama-3.3-70b-instruct:free`)
+   - `GROQ_API_KEY`: Groq free-tier API key (`llama-3.1-8b-instant` fallback)
+   - `N8N_WEBHOOK_URL`: Optional webhook URL pointing to your n8n workflow trigger
 4. Confirm Render's health monitor polls `GET https://nexus-api.onrender.com/health` and returns HTTP `200`.
 
 ## 3. Frontend Deployment on Vercel (`vercel.json`)

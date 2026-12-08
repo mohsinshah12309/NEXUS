@@ -17,7 +17,11 @@ services:
       - key: LOG_LEVEL
         value: info
       - key: LLM_PROVIDER
-        value: groq
+        value: openrouter
+      - key: LLM_FALLBACK_PROVIDERS
+        value: groq,ollama
+      - key: OPENROUTER_MODEL
+        value: meta-llama/llama-3.3-70b-instruct:free
       - key: CORS_ORIGINS
         value: https://nexus.vercel.app
       - key: MONGODB_DB_NAME
@@ -32,9 +36,15 @@ services:
         sync: false
       - key: JWT_SECRET
         sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
       - key: GROQ_API_KEY
         sync: false
+      - key: N8N_WEBHOOK_URL
+        sync: false
 
+  # Note: Render's $0 free plan applies to `type: web`. For a 100% $0 setup, deploy
+  # `nexus-worker` + Temporal + n8n on an Oracle Cloud Always Free ARM VM (see deployment.md).
   - type: worker
     name: nexus-worker
     runtime: docker
@@ -48,12 +58,18 @@ services:
       - key: NODE_ENV
         value: production
       - key: LLM_PROVIDER
-        value: groq
+        value: openrouter
+      - key: LLM_FALLBACK_PROVIDERS
+        value: groq,ollama
+      - key: OPENROUTER_MODEL
+        value: meta-llama/llama-3.3-70b-instruct:free
       - key: DATABASE_URL
         sync: false
       - key: MONGODB_URI
         sync: false
       - key: TEMPORAL_ADDRESS
+        sync: false
+      - key: OPENROUTER_API_KEY
         sync: false
       - key: GROQ_API_KEY
         sync: false

@@ -1,10 +1,15 @@
+'use client';
+
 /**
  * @nexus/web - Agents Directory & Workflow Topology View
- * Phase 49: Agent roster + React Flow-compatible workflow graph
+ * Phase 49: Agent roster, parallel multi-agent team bus, and durable Temporal workflow graph
  */
+
+import { useEffect, useRef, useState } from 'react';
 
 import {
   NexusBadge,
+  NexusButton,
   NexusCard,
   WorkflowDagCanvas,
   type WorkflowDagEdge,
@@ -43,15 +48,106 @@ const DEFAULT_WORKFLOW_EDGES: readonly WorkflowDagEdge[] = [
 ];
 
 export function AgentsDirectory({ organizationName, agents }: AgentsDirectoryProps): JSX.Element {
+  const [teamPreviewState, setTeamPreviewState] = useState<'idle' | 'working' | 'confirmed'>(
+    'idle'
+  );
+  const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return (): void => {
+      if (previewTimerRef.current !== null) {
+        clearTimeout(previewTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handlePreviewSync = (): void => {
+    if (previewTimerRef.current !== null) {
+      clearTimeout(previewTimerRef.current);
+      previewTimerRef.current = null;
+    }
+    setTeamPreviewState('confirmed');
+    previewTimerRef.current = setTimeout(() => {
+      setTeamPreviewState('idle');
+      previewTimerRef.current = null;
+    }, 2200);
+  };
+
   return (
     <section aria-label="Agents Directory" style={{ display: 'grid', gap: '1.25rem' }}>
       <header>
         <h1>Agents &amp; Workflows — {organizationName}</h1>
         <p className="nx-muted">
-          Least-privilege autonomous agents, readiness scorecards, and durable Temporal execution
-          topologies.
+          Easy-to-follow autonomous agents working in parallel and sharing verified context across
+          durable Temporal workflows.
         </p>
       </header>
+
+      <NexusCard
+        title="Parallel Multi-Agent Team Collaboration"
+        subtitle="TriageAgent and InvestigationAgent run together and share messages via AgentTeamBus before remediation planning"
+        maskReveal
+        focused={teamPreviewState === 'confirmed' ? true : undefined}
+      >
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(15rem, 1fr))',
+            gap: '0.85rem',
+            marginBottom: '1rem',
+          }}
+        >
+          <div>
+            <p style={{ margin: '0 0 0.25rem', fontWeight: 600 }}>
+              1. Parallel Intake <NexusBadge variant="info">Promise.all</NexusBadge>
+            </p>
+            <p className="nx-muted" style={{ margin: 0, fontSize: '0.84rem' }}>
+              Triage &amp; Investigation launch side-by-side in Round 1 for faster incident
+              response.
+            </p>
+          </div>
+          <div>
+            <p style={{ margin: '0 0 0.25rem', fontWeight: 600 }}>
+              2. Peer Message Bus <NexusBadge variant="success">AgentTeamBus</NexusBadge>
+            </p>
+            <p className="nx-muted" style={{ margin: 0, fontSize: '0.84rem' }}>
+              Agents exchange typed hypotheses, evidence, and critiques strictly inside your tenant.
+            </p>
+          </div>
+          <div>
+            <p style={{ margin: '0 0 0.25rem', fontWeight: 600 }}>
+              3. Human-Safe Plan <NexusBadge variant="neutral">HITL Gate</NexusBadge>
+            </p>
+            <p className="nx-muted" style={{ margin: 0, fontSize: '0.84rem' }}>
+              RemediationPlanner merges team messages and waits for your approval before high-risk
+              actions.
+            </p>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.85rem' }}>
+          <NexusButton
+            type="button"
+            variant="primary"
+            confirmState={teamPreviewState}
+            confirmLabel="Team Synced (2 Parallel Rounds)"
+            frequency="low"
+            onClick={handlePreviewSync}
+          >
+            Preview Parallel Team Sync
+          </NexusButton>
+          {teamPreviewState === 'confirmed' ? (
+            <span
+              role="status"
+              aria-live="polite"
+              className="nx-muted"
+              style={{ fontSize: '0.86rem' }}
+            >
+              TriageAgent → InvestigationAgent → RemediationPlanner synchronized across tenant bus.
+            </span>
+          ) : null}
+        </div>
+      </NexusCard>
 
       <WorkflowDagCanvas
         title="Incident Resolution Workflow Topology"

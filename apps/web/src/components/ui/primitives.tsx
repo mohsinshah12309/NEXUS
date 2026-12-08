@@ -12,6 +12,8 @@ export interface NexusCardProps {
   readonly subtitle?: string | undefined;
   readonly children: ReactNode;
   readonly className?: string | undefined;
+  readonly maskReveal?: boolean | undefined;
+  readonly focused?: boolean | undefined;
 }
 
 export function NexusCard({
@@ -19,9 +21,15 @@ export function NexusCard({
   subtitle,
   children,
   className = '',
+  maskReveal = false,
+  focused,
 }: NexusCardProps): JSX.Element {
   return (
-    <section className={`nx-card ${className}`.trim()}>
+    <section
+      className={`nx-card ${className}`.trim()}
+      data-reveal={maskReveal ? 'mask' : undefined}
+      data-focused-panel={focused === undefined ? undefined : focused ? 'true' : 'false'}
+    >
       {title !== undefined ? (
         <header className="nx-card-header">
           <h2 className="nx-card-title">{title}</h2>
@@ -58,12 +66,18 @@ export function NexusButton({
   variant = 'secondary',
   disabled = false,
   onClick,
+  confirmState,
+  confirmLabel = 'Saved',
+  frequency = 'low',
   children,
 }: {
   readonly type?: 'button' | 'submit' | 'reset' | undefined;
   readonly variant?: 'primary' | 'secondary' | 'danger' | undefined;
   readonly disabled?: boolean | undefined;
   readonly onClick?: (() => void) | undefined;
+  readonly confirmState?: 'idle' | 'working' | 'confirmed' | undefined;
+  readonly confirmLabel?: string | undefined;
+  readonly frequency?: 'high' | 'low' | undefined;
   readonly children: ReactNode;
 }): JSX.Element {
   const variantClass =
@@ -73,9 +87,47 @@ export function NexusButton({
         ? 'nx-btn nx-btn-danger'
         : 'nx-btn';
 
+  const activeState = confirmState ?? 'idle';
+
   return (
-    <button type={type} disabled={disabled} onClick={onClick} className={variantClass}>
-      {children}
+    <button
+      type={type}
+      disabled={disabled || activeState === 'working'}
+      onClick={onClick}
+      className={variantClass}
+      data-confirm-state={confirmState}
+      data-frequency={frequency}
+    >
+      {confirmState !== undefined ? (
+        <span className="nx-btn-body">
+          <span className="nx-icon-morph" aria-hidden="true">
+            <span className="nx-icon-slot" data-active={activeState === 'idle' ? 'true' : 'false'}>
+              →
+            </span>
+            <span
+              className="nx-icon-slot"
+              data-active={activeState === 'working' ? 'true' : 'false'}
+            >
+              ◌
+            </span>
+            <span
+              className="nx-icon-slot"
+              data-active={activeState === 'confirmed' ? 'true' : 'false'}
+            >
+              ✓
+            </span>
+          </span>
+          <span>
+            {activeState === 'confirmed'
+              ? confirmLabel
+              : activeState === 'working'
+                ? 'Saving...'
+                : children}
+          </span>
+        </span>
+      ) : (
+        children
+      )}
     </button>
   );
 }

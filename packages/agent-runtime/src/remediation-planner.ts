@@ -164,7 +164,7 @@ export interface PlanRemediationInput {
   readonly rca: RootCauseAnalysisResult;
   readonly autoApproveLowRisk?: boolean | undefined;
   readonly modelConfig?: {
-    readonly provider?: 'ollama' | 'groq' | 'openai' | undefined;
+    readonly provider?: 'ollama' | 'groq' | 'openai' | 'openrouter' | undefined;
     readonly model?: string | undefined;
   };
 }

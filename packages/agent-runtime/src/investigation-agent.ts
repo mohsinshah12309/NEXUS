@@ -91,7 +91,7 @@ export interface InvestigationInput {
   readonly suggestedTools?: readonly string[] | undefined;
   readonly maxIterations?: number | undefined;
   readonly modelConfig?: {
-    readonly provider?: 'ollama' | 'groq' | 'openai' | undefined;
+    readonly provider?: 'ollama' | 'groq' | 'openai' | 'openrouter' | undefined;
     readonly model?: string | undefined;
   };
 }

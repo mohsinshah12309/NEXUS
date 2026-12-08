@@ -78,7 +78,12 @@ const INVITE_STATUSES = [
   'expired',
 ] as const satisfies readonly InviteStatus[];
 
-const MODEL_PROVIDERS = ['ollama', 'groq', 'openai'] as const satisfies readonly ModelProvider[];
+const MODEL_PROVIDERS = [
+  'ollama',
+  'groq',
+  'openai',
+  'openrouter',
+] as const satisfies readonly ModelProvider[];
 const AGENT_STATUSES = ['draft', 'staging', 'production'] as const satisfies readonly AgentStatus[];
 const WORKFLOW_STATUSES = [
   'draft',

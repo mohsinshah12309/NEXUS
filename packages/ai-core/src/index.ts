@@ -8,6 +8,9 @@ import type { ModelConfig, ModelProvider } from '@nexus/shared';
 export const MAX_LLM_INPUT_TOKENS = 4000;
 export const MAX_LLM_OUTPUT_TOKENS = 1000;
 
+export const OPENROUTER_CHAT_ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
+export const OPENROUTER_DEFAULT_MODEL = 'meta-llama/llama-3.3-70b-instruct:free';
+
 export const ALLOWED_LLM_MODELS = new Set<string>([
   'llama3.1:8b',
   'llama3.2:latest',
@@ -19,6 +22,10 @@ export const ALLOWED_LLM_MODELS = new Set<string>([
   'qwen2.5-coder-16k:latest',
   'gpt-4o-mini',
   'gpt-4o',
+  'meta-llama/llama-3.3-70b-instruct:free',
+  'qwen/qwen-2.5-coder-32b-instruct:free',
+  'google/gemma-3-27b-it:free',
+  'mistralai/mistral-small-3.1-24b-instruct:free',
   'mock',
 ]);
 
@@ -331,10 +338,11 @@ export class OllamaLLMProvider implements LLMProvider {
 
 export class OpenAICompatibleLLMProvider implements LLMProvider {
   constructor(
-    readonly name: 'groq' | 'openai',
+    readonly name: Exclude<ModelProvider, 'ollama'>,
     private readonly endpoint: string,
     private readonly apiKey: string,
-    private readonly defaultModel: string
+    private readonly defaultModel: string,
+    private readonly extraHeaders: Readonly<Record<string, string>> = {}
   ) {}
 
   async generate(prompt: string, config?: ModelConfig): Promise<string> {
@@ -369,6 +377,7 @@ export class OpenAICompatibleLLMProvider implements LLMProvider {
       headers: {
         'content-type': 'application/json',
         Authorization: `Bearer ${this.apiKey}`,
+        ...this.extraHeaders,
       },
       body: JSON.stringify({
         model: checked.model,
@@ -418,33 +427,155 @@ export class OpenAICompatibleLLMProvider implements LLMProvider {
   }
 }
 
-export function createLLMProviderFromEnv(
-  env: Readonly<Record<string, string | undefined>> = process.env
+/**
+ * Multi-provider LLM router trying an ordered provider chain with automatic fallback
+ * when primary (e.g., local Ollama) is unreachable or rate-limited.
+ */
+export class ResilientLLMProvider implements LLMProvider {
+  readonly name: string;
+
+  constructor(private readonly providers: readonly LLMProvider[]) {
+    const primary = providers[0];
+    if (primary === undefined) {
+      throw new Error('ResilientLLMProvider requires at least one underlying provider');
+    }
+    this.name = primary.name;
+  }
+
+  async generate(prompt: string, config?: ModelConfig): Promise<string> {
+    const response = await this.complete({ prompt, config });
+    return response.content;
+  }
+
+  async complete(request: LLMCompletionRequest): Promise<LLMCompletionResponse> {
+    const errors: string[] = [];
+    const primary = this.providers[0];
+    for (const candidate of this.providers) {
+      try {
+        if (typeof candidate.complete === 'function') {
+          const isPrimary = candidate === primary;
+          const candidateRequest: LLMCompletionRequest = isPrimary
+            ? request
+            : {
+                prompt: request.prompt,
+                systemPrompt: request.systemPrompt,
+                responseFormat: request.responseFormat,
+              };
+          return await candidate.complete(candidateRequest);
+        }
+        const content = await candidate.generate(request.prompt);
+        const inputTokens = estimateTokenCount(request.prompt);
+        const outputTokens = estimateTokenCount(content);
+        return {
+          content,
+          provider: candidate.name,
+          model: request.config?.model ?? candidate.name,
+          usage: {
+            inputTokens,
+            outputTokens,
+            totalTokens: inputTokens + outputTokens,
+          },
+          durationMs: 1,
+        };
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        errors.push(`${candidate.name}: ${message}`);
+      }
+    }
+    throw new Error(`All configured LLM providers failed (${errors.join(' | ')})`);
+  }
+}
+
+function pickNonEmptyEnv(
+  env: Readonly<Record<string, string | undefined>>,
+  key: string,
+  fallback: string
+): string {
+  const raw = env[key]?.trim();
+  return raw !== undefined && raw.length > 0 ? raw : fallback;
+}
+
+function buildSingleProvider(
+  providerName: ModelProvider,
+  env: Readonly<Record<string, string | undefined>>
 ): LLMProvider {
-  const rawProvider = env['LLM_PROVIDER']?.trim().toLowerCase() ?? 'ollama';
-  if (rawProvider === 'groq') {
+  if (providerName === 'openrouter') {
+    const endpoint = pickNonEmptyEnv(env, 'OPENAICOMPATIBLE_BASE_URL', OPENROUTER_CHAT_ENDPOINT);
+    const defaultModel = pickNonEmptyEnv(env, 'OPENROUTER_MODEL', OPENROUTER_DEFAULT_MODEL);
+    return new OpenAICompatibleLLMProvider(
+      'openrouter',
+      endpoint,
+      pickNonEmptyEnv(env, 'OPENROUTER_API_KEY', ''),
+      defaultModel,
+      {
+        'HTTP-Referer': pickNonEmptyEnv(env, 'OPENROUTER_SITE_URL', 'https://nexus.vercel.app'),
+        'X-Title': 'NEXUS AI Agent Operations Platform',
+      }
+    );
+  }
+  if (providerName === 'groq') {
     return new OpenAICompatibleLLMProvider(
       'groq',
       'https://api.groq.com/openai/v1/chat/completions',
-      env['GROQ_API_KEY']?.trim() ?? '',
-      'llama3-8b-8192'
+      pickNonEmptyEnv(env, 'GROQ_API_KEY', ''),
+      'llama-3.1-8b-instant'
     );
   }
-  if (rawProvider === 'openai') {
+  if (providerName === 'openai') {
+    const endpoint = pickNonEmptyEnv(
+      env,
+      'OPENAICOMPATIBLE_BASE_URL',
+      'https://api.openai.com/v1/chat/completions'
+    );
     return new OpenAICompatibleLLMProvider(
       'openai',
-      'https://api.openai.com/v1/chat/completions',
-      env['OPENAI_API_KEY']?.trim() ?? '',
+      endpoint,
+      pickNonEmptyEnv(env, 'OPENAI_API_KEY', ''),
       'gpt-4o-mini'
     );
   }
-  const rawBaseUrl = env['OLLAMA_BASE_URL']?.trim();
-  const baseUrl =
-    rawBaseUrl !== undefined && rawBaseUrl.length > 0 ? rawBaseUrl : 'http://127.0.0.1:11434';
-  const rawDefaultModel = env['OLLAMA_MODEL']?.trim();
-  const defaultModel =
-    rawDefaultModel !== undefined && rawDefaultModel.length > 0
-      ? rawDefaultModel
-      : 'qwen2.5-coder:7b';
+  const baseUrl = pickNonEmptyEnv(env, 'OLLAMA_BASE_URL', 'http://127.0.0.1:11434');
+  const defaultModel = pickNonEmptyEnv(env, 'OLLAMA_MODEL', 'qwen2.5-coder:7b');
   return new OllamaLLMProvider(baseUrl, defaultModel);
+}
+
+export function createLLMProviderFromEnv(
+  env: Readonly<Record<string, string | undefined>> = process.env
+): LLMProvider {
+  const rawPrimary = env['LLM_PROVIDER']?.trim().toLowerCase() ?? 'ollama';
+  const primaryName: ModelProvider =
+    rawPrimary === 'groq' || rawPrimary === 'openai' || rawPrimary === 'openrouter'
+      ? rawPrimary
+      : 'ollama';
+  const primary = buildSingleProvider(primaryName, env);
+
+  const rawFallbacks = env['LLM_FALLBACK_PROVIDERS']?.trim() ?? '';
+  const fallbackNames: ModelProvider[] = [];
+  if (rawFallbacks.length > 0) {
+    for (const token of rawFallbacks.split(',')) {
+      const normalized = token.trim().toLowerCase();
+      if (
+        (normalized === 'ollama' ||
+          normalized === 'groq' ||
+          normalized === 'openai' ||
+          normalized === 'openrouter') &&
+        normalized !== primaryName &&
+        !fallbackNames.includes(normalized)
+      ) {
+        fallbackNames.push(normalized);
+      }
+    }
+  } else if (primaryName === 'ollama') {
+    if ((env['OPENROUTER_API_KEY']?.trim().length ?? 0) > 0) fallbackNames.push('openrouter');
+    if ((env['GROQ_API_KEY']?.trim().length ?? 0) > 0) fallbackNames.push('groq');
+  }
+
+  if (fallbackNames.length === 0) {
+    return primary;
+  }
+
+  return new ResilientLLMProvider([
+    primary,
+    ...fallbackNames.map((name) => buildSingleProvider(name, env)),
+  ]);
 }

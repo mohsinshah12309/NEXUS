@@ -159,10 +159,38 @@ export class IncidentsService {
       finalIncident = await this.autoTriggerIncidentWorkflow(incident);
     }
 
+    await this.dispatchN8nIncidentWebhook(finalIncident);
+
     return {
       ...toIncidentResponse(finalIncident),
       deduplicated: false,
     };
+  }
+
+  private async dispatchN8nIncidentWebhook(incident: IncidentRecord): Promise<void> {
+    const rawUrl = process.env['N8N_WEBHOOK_URL']?.trim();
+    if (rawUrl === undefined || rawUrl.length === 0) return;
+    if (!rawUrl.startsWith('http://') && !rawUrl.startsWith('https://')) return;
+
+    try {
+      await fetch(rawUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          event: 'incident.created',
+          incidentId: incident.id,
+          organizationId: incident.organizationId,
+          title: incident.title,
+          severity: incident.severity,
+          executionId: incident.executionId,
+          createdAt: incident.createdAt.toISOString(),
+        }),
+        signal: AbortSignal.timeout(2500),
+      });
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`Optional n8n webhook notification failed for ${incident.id}: ${msg}`);
+    }
   }
 
   private async autoTriggerIncidentWorkflow(incident: IncidentRecord): Promise<IncidentRecord> {

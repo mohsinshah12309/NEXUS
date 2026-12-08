@@ -65,7 +65,7 @@ export const AgentJsonSchema: JsonSchemaObject = {
       type: 'object',
       required: ['provider', 'model', 'temperature', 'maxTokens'],
       properties: {
-        provider: { type: 'string', enum: ['ollama', 'groq', 'openai'] },
+        provider: { type: 'string', enum: ['ollama', 'groq', 'openai', 'openrouter'] },
         model: { type: 'string', minLength: 1 },
         temperature: { type: 'number', minimum: 0, maximum: 2 },
         maxTokens: { type: 'integer', minimum: 1, maximum: 128000 },

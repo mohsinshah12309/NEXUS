@@ -5,12 +5,13 @@ import AgentsPage from '../app/agents/page';
 import NotFound from '../app/not-found';
 import SettingsPage from '../app/settings/page';
 import { LoginForm } from '../components/auth/LoginForm';
+import { NexusNavShell } from '../components/layout/NexusNavShell';
 import {
   SettingsConsole,
   validateBudgetCap,
   validateWebhookUrl,
 } from '../components/settings/SettingsConsole';
-import { NexusModalDialog, WorkflowDagCanvas } from '../components/ui/primitives';
+import { NexusButton, NexusModalDialog, WorkflowDagCanvas } from '../components/ui/primitives';
 
 import { NexusWebApiClient, type NexusWebApiError } from './api-client';
 import {
@@ -152,5 +153,33 @@ describe('Phase 49 Next.js Frontend Foundation tests', () => {
     expect(bearerHtml).toContain('Header Bearer Only');
     expect(bearerHtml).toContain('value="250"');
     expect(bearerHtml).toContain('Control-Plane Diagnostics');
+  });
+
+  it('renders Hick Law navigation tiers, inline confirm-morph buttons, and multi-agent & free-key views', () => {
+    const shellHtml = renderToStaticMarkup(
+      <NexusNavShell currentRoute="dashboard">
+        <p>Main view</p>
+      </NexusNavShell>
+    );
+    expect(shellHtml).toContain('Core Workspace');
+    expect(shellHtml).toContain('More Ops Tools (7)');
+    expect(shellHtml).toContain('data-frequency="high"');
+
+    const confirmBtnHtml = renderToStaticMarkup(
+      <NexusButton variant="primary" confirmState="confirmed" confirmLabel="Saved &amp; Verified">
+        Save Settings
+      </NexusButton>
+    );
+    expect(confirmBtnHtml).toContain('data-confirm-state="confirmed"');
+    expect(confirmBtnHtml).toContain('nx-icon-morph');
+    expect(confirmBtnHtml).toContain('Saved');
+
+    const agentsHtml = renderToStaticMarkup(<AgentsPage />);
+    expect(agentsHtml).toContain('Parallel Multi-Agent Team Collaboration');
+    expect(agentsHtml).toContain('AgentTeamBus');
+
+    const settingsHtml = renderToStaticMarkup(<SettingsPage />);
+    expect(settingsHtml).toContain('OpenRouter (:free)');
+    expect(settingsHtml).toContain('OpenAICompatibleLLMProvider');
   });
 });

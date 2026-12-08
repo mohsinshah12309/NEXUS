@@ -21,7 +21,13 @@ import {
 } from '@nexus/ai-core';
 import { Observability } from '@nexus/observability';
 import { PolicyEngine } from '@nexus/policy-engine';
-import { INCIDENT_SEVERITIES, asAgentId, asExecutionId, asOrganizationId } from '@nexus/shared';
+import {
+  INCIDENT_SEVERITIES,
+  type ModelProvider,
+  asAgentId,
+  asExecutionId,
+  asOrganizationId,
+} from '@nexus/shared';
 import { type ToolRegistry, createDefaultToolRegistry } from '@nexus/tool-registry';
 
 import {
@@ -68,7 +74,7 @@ export interface TriageIncidentInput {
   readonly affectedServices: readonly string[];
   readonly requestedReadOnlyTools?: readonly string[] | undefined;
   readonly modelConfig?: {
-    readonly provider?: 'ollama' | 'groq' | 'openai' | undefined;
+    readonly provider?: ModelProvider | undefined;
     readonly model?: string | undefined;
   };
 }

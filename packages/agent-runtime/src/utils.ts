@@ -8,6 +8,7 @@ import crypto from 'node:crypto';
 import type { z } from 'zod';
 
 import type { TokenUsage } from '@nexus/ai-core';
+import type { ModelProvider } from '@nexus/shared';
 
 export interface AgentExecutionStepRecord {
   readonly id: string;
@@ -91,9 +92,9 @@ export function parseStructuredJson<TSchema extends z.ZodTypeAny>(
 
 export function normalizePositiveModelConfig(override?: {
   readonly model?: string | undefined;
-  readonly provider?: 'ollama' | 'groq' | 'openai' | undefined;
+  readonly provider?: ModelProvider | undefined;
 }): {
-  readonly provider: 'ollama' | 'groq' | 'openai';
+  readonly provider: ModelProvider;
   readonly model: string;
   readonly temperature: number;
   readonly maxTokens: number;
@@ -104,10 +105,12 @@ export function normalizePositiveModelConfig(override?: {
     rawModel !== undefined && rawModel.length > 0
       ? rawModel
       : provider === 'groq'
-        ? 'llama3-8b-8192'
-        : provider === 'openai'
-          ? 'gpt-4o-mini'
-          : 'qwen2.5-coder:7b';
+        ? 'llama-3.1-8b-instant'
+        : provider === 'openrouter'
+          ? 'meta-llama/llama-3.3-70b-instruct:free'
+          : provider === 'openai'
+            ? 'gpt-4o-mini'
+            : 'qwen2.5-coder:7b';
   return {
     provider,
     model,
