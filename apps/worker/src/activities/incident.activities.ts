@@ -179,6 +179,17 @@ export function createIncidentActivities(
           stepName: stage,
           idempotencyKey,
           historyStore,
+          ...(stage === 'executeRemediation'
+            ? {
+                sideEffectInput: {
+                  incidentId: input.incidentId,
+                  agentId: input.agentId,
+                  toolPermissions: input.toolPermissions,
+                  remediationPlan: input.remediationPlan,
+                  approvalStatus: input.approvalStatus,
+                },
+              }
+            : {}),
           heartbeatIntervalMs: deps.heartbeatIntervalMs,
           heartbeatFn: deps.heartbeatFn,
           execute: async (emitHeartbeat) => {

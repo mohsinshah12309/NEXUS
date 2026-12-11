@@ -1417,12 +1417,12 @@ CORS controls browser access. Cron monitoring and self-pings do not guarantee th
 ### Phase 74: Crash-safe idempotency
 
 **Priority:** Priority 1: core
-**Status:** Planned; unverified.
+**Status:** Implemented and locally verified. Ambiguous external outcomes require reconciliation. Evidence: `docs/verification/phase-74.md`.
 
-- [ ] Implement: Concurrent attempts share a persistent unique operation key and never repeat committed external effects.
-- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
-- [ ] Debug failures and repeat the relevant validators after the final edit.
-- [ ] Record evidence and create a local master commit; do not push yet.
+- [x] Implement: Concurrent attempts share a persistent unique operation key and never repeat committed external effects.
+- [x] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [x] Debug failures and repeat the relevant validators after the final edit.
+- [x] Record evidence and create a local master commit; do not push yet.
 
 ### Phase 75: Incident agent handoffs
 

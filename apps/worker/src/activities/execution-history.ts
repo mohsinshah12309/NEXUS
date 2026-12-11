@@ -3,7 +3,7 @@
  * Phase 19: Temporal Activity Registration
  */
 
-import { Context } from '@temporalio/activity';
+import { ApplicationFailure, Context } from '@temporalio/activity';
 
 import type { TokenUsage } from '@nexus/ai-core';
 import {
@@ -17,6 +17,13 @@ import {
   getPostgresConfigFromEnv,
   maskPostgresUri,
 } from '@nexus/shared';
+
+import {
+  InMemoryOperationJournal,
+  PostgresOperationJournal,
+  fingerprintOperation,
+  type OperationJournal,
+} from './operation-journal';
 
 export { INCIDENT_ACTIVITY_RETRY_POLICY, INCIDENT_ACTIVITY_TIMEOUTS } from '../activity-policy';
 
@@ -34,6 +41,7 @@ export interface ExecutionStepHistoryRecord {
 }
 
 export interface ExecutionHistoryStore {
+  readonly operationJournal?: OperationJournal | undefined;
   findCompletedStep(
     executionId: string,
     idempotencyKey: string
@@ -42,6 +50,7 @@ export interface ExecutionHistoryStore {
 }
 
 export class InMemoryExecutionHistoryStore implements ExecutionHistoryStore {
+  readonly operationJournal = new InMemoryOperationJournal();
   readonly records = new Map<string, ExecutionStepHistoryRecord>();
 
   private key(executionId: string, idempotencyKey: string): string {
@@ -140,6 +149,12 @@ function isUndefinedTableError(error: unknown): boolean {
  * into `execution_steps` when the parent execution row exists in `executions`.
  */
 export class PostgresExecutionHistoryStore implements ExecutionHistoryStore {
+  readonly operationJournal = new PostgresOperationJournal({
+    query: async <TRow extends Record<string, unknown>>(
+      query: string,
+      values?: unknown[]
+    ): Promise<PostgresQueryResult<TRow>> => (await this.getExecutor()).query<TRow>(query, values),
+  });
   private readonly env: Readonly<Record<string, string | undefined>>;
   private readonly logger: PostgresLogger;
   private readonly executorOverride: PostgresQueryExecutor | undefined;
@@ -560,6 +575,7 @@ export async function runWithHeartbeats<T>(options: HeartbeatRunOptions<T>): Pro
 }
 
 export interface IdempotentActivityRunOptions<TResult> {
+  readonly sideEffectInput?: unknown;
   readonly executionId: string;
   readonly organizationId: string;
   readonly stepName: string;
@@ -573,8 +589,8 @@ export interface IdempotentActivityRunOptions<TResult> {
 }
 
 /**
- * Guarantee idempotent execution (same executionId + idempotencyKey returns cached persisted result),
- * send heartbeats for long-running work, and record completion into execution history.
+ * Replay persisted results. Mutating activities reserve a durable operation before
+ * executing; ambiguous attempts require reconciliation, never automatic takeover.
  */
 export async function executeIdempotentActivity<TResult>(
   options: IdempotentActivityRunOptions<TResult>
@@ -583,11 +599,59 @@ export async function executeIdempotentActivity<TResult>(
   readonly reusedCachedResult: boolean;
   readonly tokenUsage?: TokenUsage | undefined;
 }> {
+  const journal = options.historyStore.operationJournal;
+  const identity = {
+    organizationId: options.organizationId,
+    executionId: options.executionId,
+    idempotencyKey: options.idempotencyKey,
+    fingerprint: fingerprintOperation(options.sideEffectInput ?? null),
+  };
+  let owner: string | undefined;
+  if (options.sideEffectInput !== undefined) {
+    if (journal === undefined) {
+      throw ApplicationFailure.nonRetryable(
+        'Mutating activity requires an operation journal',
+        'NexusJournalRequired'
+      );
+    }
+    const claim = await journal.claim(identity);
+    if (claim.state === 'in_doubt') {
+      throw ApplicationFailure.nonRetryable(
+        'Operation is active or its outcome is unknown; reconcile before resuming',
+        'NexusOperationInDoubt'
+      );
+    }
+    if (claim.state === 'completed') {
+      if (claim.record.organizationId !== options.organizationId) {
+        throw ApplicationFailure.nonRetryable(
+          'Checkpoint tenant mismatch',
+          'NexusCheckpointScopeMismatch'
+        );
+      }
+      // Repair a checkpoint write interrupted after the journal commit.
+      await options.historyStore.saveCompletedStep(claim.record);
+      return {
+        result: claim.record.result as TResult,
+        reusedCachedResult: true,
+        ...(claim.record.tokenUsage !== undefined ? { tokenUsage: claim.record.tokenUsage } : {}),
+      };
+    }
+    owner = claim.owner;
+  }
+
   const existing = await options.historyStore.findCompletedStep(
     options.executionId,
     options.idempotencyKey
   );
   if (existing !== undefined) {
+    if (existing.organizationId !== options.organizationId) {
+      throw ApplicationFailure.nonRetryable(
+        'Checkpoint tenant mismatch',
+        'NexusCheckpointScopeMismatch'
+      );
+    }
+    if (owner !== undefined && journal !== undefined)
+      await journal.complete(identity, owner, existing);
     return {
       result: existing.result as TResult,
       reusedCachedResult: true,
@@ -602,9 +666,7 @@ export async function executeIdempotentActivity<TResult>(
     heartbeatFn: options.heartbeatFn,
     work: options.execute,
   });
-  const durationMs = Math.max(0, Date.now() - startedAt);
-
-  await options.historyStore.saveCompletedStep({
+  const record: ExecutionStepHistoryRecord = {
     executionId: options.executionId,
     organizationId: options.organizationId,
     stepName: options.stepName,
@@ -613,10 +675,12 @@ export async function executeIdempotentActivity<TResult>(
     status: 'completed',
     result: outcome.result,
     ...(outcome.tokenUsage !== undefined ? { tokenUsage: outcome.tokenUsage } : {}),
-    durationMs,
+    durationMs: Math.max(0, Date.now() - startedAt),
     completedAt: new Date().toISOString(),
-  });
-
+  };
+  // The journal is the canonical recovery record for mutating activities.
+  if (owner !== undefined && journal !== undefined) await journal.complete(identity, owner, record);
+  await options.historyStore.saveCompletedStep(record);
   return {
     result: outcome.result,
     reusedCachedResult: false,
