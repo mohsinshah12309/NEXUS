@@ -30,6 +30,7 @@ import {
 import { Observability, extractW3CTraceparentFromHeaders } from '@nexus/observability';
 import type { ModelConfig } from '@nexus/shared';
 
+import { validateAgentHandoffs } from './agent-handoffs';
 import {
   type ExecutionHistoryStore,
   InMemoryExecutionHistoryStore,
@@ -150,6 +151,7 @@ export function createIncidentActivities(
       readonly compensationReport?: CompensationExecutionReport | undefined;
     }>
   ): Promise<ActivityStageResult> {
+    validateAgentHandoffs(input, input);
     const idempotencyKey = `${input.executionId}:${stage}`;
     const spanName =
       stage === 'executeRemediation'
@@ -195,6 +197,7 @@ export function createIncidentActivities(
           execute: async (emitHeartbeat) => {
             emitHeartbeat({ stage, incidentId: input.incidentId });
             const stageOutcome = await executeStage(idempotencyKey);
+            validateAgentHandoffs(input, stageOutcome);
             if (stageOutcome.tokenUsage !== undefined) {
               span.setAttributes({
                 'tokens.input': stageOutcome.tokenUsage.inputTokens,
@@ -243,6 +246,7 @@ export function createIncidentActivities(
         })
     );
 
+    validateAgentHandoffs(input, outcome.result);
     return {
       ...outcome.result,
       reusedCachedResult: outcome.reusedCachedResult,
@@ -292,7 +296,12 @@ export function createIncidentActivities(
             ],
             title: input.title,
             description: input.description,
-            severity: input.severity,
+            severity: input.triageResult?.assessment.severityAssessment ?? input.severity,
+            suggestedTools: input.triageResult?.assessment.suggestedTools.filter((tool) =>
+              (
+                input.toolPermissions ?? ['read-logs', 'read-deployments', 'read-runbooks']
+              ).includes(tool)
+            ),
             affectedServices: input.affectedServices,
           });
           return {
@@ -340,6 +349,10 @@ export function createIncidentActivities(
               ? (savedTriage.result as ActivityStageResult | undefined)?.triageResult
               : undefined;
 
+          validateAgentHandoffs(input, {
+            investigationResult: investigation,
+            triageResult: input.triageResult ?? storedTriageResult,
+          });
           const rcaResult = await deps.rootCauseAnalyzer.analyze({
             executionId: input.executionId,
             incidentId: input.incidentId,
@@ -352,6 +365,7 @@ export function createIncidentActivities(
             investigation,
           });
 
+          validateAgentHandoffs(input, { rcaResult });
           let remediationPlan: RemediationPlan | undefined;
           let summary = rcaResult.humanReadableSummary;
           if (deps.remediationPlanner !== undefined) {
@@ -403,6 +417,7 @@ export function createIncidentActivities(
             );
           }
 
+          validateAgentHandoffs(input, { remediationPlan: plan });
           if (
             plan.status === 'invalidated' ||
             (plan.requiresHumanApproval && input.approvalStatus !== 'approved')

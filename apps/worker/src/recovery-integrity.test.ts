@@ -135,6 +135,14 @@ describe('Phase 72 workflow outcome integrity (deterministic activity harness)',
     await IncidentInvestigationWorkflow(input);
     expect(harness.activities.verifyRecoveryActivity).toHaveBeenCalledTimes(1);
   });
+  it('stops before investigation when triage requests human review', async () => {
+    harness.activities.triageActivity.mockResolvedValue({
+      triageResult: { routingDecision: 'human_triage' },
+    });
+    expect((await IncidentInvestigationWorkflow(input)).status).toBe('needs_human_triage');
+    expect(harness.activities.investigateActivity).not.toHaveBeenCalled();
+    expect(harness.activities.executeRemediationActivity).not.toHaveBeenCalled();
+  });
   it('does not execute remediation after approval expiry', async () => {
     expect((await IncidentInvestigationWorkflow({ ...input, requireApproval: true })).status).toBe(
       'expired'

@@ -41,6 +41,7 @@ export interface IncidentWorkflowResult {
   readonly executionId: string;
   readonly organizationId: string;
   readonly status:
+    | 'needs_human_triage'
     | 'completed'
     | 'rejected'
     | 'expired'
@@ -52,8 +53,8 @@ export interface IncidentWorkflowResult {
   readonly lastResumeSignal?: CheckpointResumeSignalPayload | undefined;
   readonly stages: {
     readonly triage: ActivityStageResult;
-    readonly investigate: ActivityStageResult;
-    readonly planRemediation: ActivityStageResult;
+    readonly investigate?: ActivityStageResult | undefined;
+    readonly planRemediation?: ActivityStageResult | undefined;
     readonly executeRemediation?: ActivityStageResult | undefined;
     readonly verifyRecovery?: ActivityStageResult | undefined;
   };
@@ -89,11 +90,21 @@ export async function IncidentInvestigationWorkflow(
     lastResumeSignal = payload;
   });
 
-  // Run Triage & Investigation in parallel by default so independent agents collaborate faster
+  // New histories honor triage before diagnostics; preserve old command order during replay.
+  const scopedHandoffs = patched('incident-scoped-handoffs-v1');
   let triage: ActivityStageResult;
   let investigate: ActivityStageResult;
-  if (input.parallelCollaboration === false) {
+  if (scopedHandoffs || input.parallelCollaboration === false) {
     triage = await activities.triageActivity(input);
+    if (scopedHandoffs && triage.triageResult?.routingDecision === 'human_triage') {
+      return {
+        incidentId: input.incidentId,
+        executionId: input.executionId,
+        organizationId: input.organizationId,
+        status: 'needs_human_triage',
+        stages: { triage },
+      };
+    }
     investigate = await activities.investigateActivity({
       ...input,
       ...(triage.triageResult !== undefined ? { triageResult: triage.triageResult } : {}),

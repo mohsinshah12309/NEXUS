@@ -20,7 +20,21 @@ const plan: RemediationPlan = {
   organizationId: input.organizationId,
   agentId: 'planner',
   status: 'pending_approval',
-  steps: [],
+  steps: [
+    {
+      stepId: 'step',
+      order: 1,
+      toolName: 'restart-service',
+      toolInput: { service: 'api' },
+      description: 'Restart',
+      estimatedDurationSeconds: 10,
+      rollbackAction: {
+        toolName: 'restart-service',
+        toolInput: { service: 'api' },
+        description: 'Recover',
+      },
+    },
+  ],
   estimatedDurationSeconds: 0,
   riskLevel: 'high',
   requiresHumanApproval: true,

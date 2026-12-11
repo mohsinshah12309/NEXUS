@@ -295,7 +295,7 @@ describe('Phase 18 Temporal Worker Initialization unit tests', () => {
     let turn = 0;
     const invProvider: LLMProvider = {
       name: 'mock',
-      complete: async () => {
+      complete: async (): ReturnType<LLMProvider['complete']> => {
         turn += 1;
         if (turn === 1) {
           return {
@@ -543,17 +543,27 @@ describe('Phase 18 Temporal Worker Initialization unit tests', () => {
 
   it('Phase 31: automatically compensates steps 1-2 in reverse LIFO order when 3-step plan fails on step 3', async () => {
     const failingPlan: RemediationPlan = {
-      planId: 'plan-3step-fail',
+      id: 'plan-3step-fail',
+      status: 'pending_approval',
+      agentId: 'planner',
+      autoApproved: false,
+      estimatedDurationSeconds: 30,
+      tokenUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+      traceSpanId: 'trace',
+      incidentStateSnapshot: { status: 'investigating', updatedAt: new Date().toISOString() },
+      workflowDraft: {
+        workflowId: 'draft',
+        name: 'test',
+        description: 'test',
+        approvalStatus: 'pending_approval',
+        triggers: [],
+        steps: [],
+      },
       executionId: 'exec-3step-saga',
       organizationId: 'org-saga-1',
       incidentId: 'inc-saga-1',
-      hypothesisId: 'hyp-1',
-      summary: 'Scale, restart, and fail step 3',
       riskLevel: 'medium',
       requiresHumanApproval: true,
-      approvalStatus: 'pending_approval',
-      invalidationReason: null,
-      incidentStateTimestamp: new Date().toISOString(),
       steps: [
         {
           stepId: 'step-1',
@@ -561,7 +571,7 @@ describe('Phase 18 Temporal Worker Initialization unit tests', () => {
           toolName: 'scale-resource',
           toolInput: { resource: 'orders-api', replicas: 6 },
           description: 'Scale orders-api replicas',
-          expectedOutcome: 'Scaled',
+          estimatedDurationSeconds: 10,
           rollbackAction: {
             toolName: 'scale-resource',
             toolInput: { resource: 'orders-api', replicas: 2 },
@@ -574,7 +584,7 @@ describe('Phase 18 Temporal Worker Initialization unit tests', () => {
           toolName: 'restart-service',
           toolInput: { service: 'orders-api' },
           description: 'Restart orders-api',
-          expectedOutcome: 'Restarted',
+          estimatedDurationSeconds: 10,
           rollbackAction: {
             toolName: 'rollback-deployment',
             toolInput: { service: 'orders-api', targetRevision: 'prev' },
@@ -587,7 +597,7 @@ describe('Phase 18 Temporal Worker Initialization unit tests', () => {
           toolName: 'rollback-deployment',
           toolInput: { service: 'checkout-api' },
           description: 'Rollback unauthorized tool',
-          expectedOutcome: 'Rolled back',
+          estimatedDurationSeconds: 10,
           rollbackAction: {
             toolName: 'restart-service',
             toolInput: { service: 'checkout-api' },
@@ -599,16 +609,22 @@ describe('Phase 18 Temporal Worker Initialization unit tests', () => {
         summary: 'Reverse execution',
         orderedRollbackSteps: [
           {
+            forStepId: 'step-3',
+            rollbackOrder: 1,
             toolName: 'restart-service',
             toolInput: { service: 'checkout-api' },
             description: 'Restore checkout-api',
           },
           {
+            forStepId: 'step-2',
+            rollbackOrder: 2,
             toolName: 'rollback-deployment',
             toolInput: { service: 'orders-api', targetRevision: 'prev' },
             description: 'Rollback orders-api',
           },
           {
+            forStepId: 'step-1',
+            rollbackOrder: 3,
             toolName: 'scale-resource',
             toolInput: { resource: 'orders-api', replicas: 2 },
             description: 'Restore 2 replicas',
@@ -616,9 +632,9 @@ describe('Phase 18 Temporal Worker Initialization unit tests', () => {
         ],
       },
       costEstimate: {
-        estimatedLlmTokens: 100,
-        estimatedLlmCostUsd: 0.01,
-        estimatedInfraCostUsd: 0,
+        tokenCostUsd: 0.01,
+        infrastructureCostUsd: 0,
+        currency: 'USD',
         totalEstimatedCostUsd: 0.01,
       },
       createdAt: new Date().toISOString(),
@@ -662,7 +678,7 @@ describe('Phase 18 Temporal Worker Initialization unit tests', () => {
       triageAgent: new TriageAgent({
         llmProvider: {
           name: 'mock',
-          complete: async () => {
+          complete: async (): ReturnType<LLMProvider['complete']> => {
             worker1TriageRuns += 1;
             return {
               content: JSON.stringify({
@@ -737,7 +753,7 @@ describe('Phase 18 Temporal Worker Initialization unit tests', () => {
       triageAgent: new TriageAgent({
         llmProvider: {
           name: 'mock',
-          complete: async () => {
+          complete: async (): ReturnType<LLMProvider['complete']> => {
             worker2TriageRuns += 1;
             return {
               content: JSON.stringify({
@@ -901,7 +917,7 @@ describe('Phase 18 Temporal Worker Initialization unit tests', () => {
     let llmCalls = 0;
     const scriptedProvider: LLMProvider = {
       name: 'mock',
-      complete: async () => {
+      complete: async (): ReturnType<LLMProvider['complete']> => {
         llmCalls += 1;
         if (llmCalls === 1) {
           return {
