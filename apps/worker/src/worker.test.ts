@@ -534,6 +534,7 @@ describe('Phase 18 Temporal Worker Initialization unit tests', () => {
       ...input,
       agentId: 'worker-exec-1',
       approvalStatus: 'approved',
+      approvalExpiresAt: new Date(Date.now() + 3600000).toISOString(),
     });
     expect(execOut.executionResult?.agentIdentity).toBe(
       'agent-executor-org-worker-1-worker-exec-1'
@@ -656,6 +657,7 @@ describe('Phase 18 Temporal Worker Initialization unit tests', () => {
       severity: 'high',
       affectedServices: ['orders-api'],
       approvalStatus: 'approved',
+      approvalExpiresAt: new Date(Date.now() + 3600000).toISOString(),
       toolPermissions: ['scale-resource', 'restart-service'], // step-3 rollback-deployment denied!
       remediationPlan: failingPlan,
     });
@@ -1033,6 +1035,7 @@ describe('Phase 18 Temporal Worker Initialization unit tests', () => {
     const exec = await runtimeActivities.executeRemediationActivity({
       ...input,
       approvalStatus: 'approved',
+      approvalExpiresAt: new Date(Date.now() + 3600000).toISOString(),
     });
 
     expect(llmCalls).toBe(4);

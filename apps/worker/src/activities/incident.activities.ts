@@ -44,6 +44,8 @@ import {
 } from './recovery-verifier';
 
 export interface IncidentWorkflowInput {
+  readonly approvalId?: string | undefined;
+  readonly approvalExpiresAt?: string | undefined;
   readonly executionId: string;
   readonly incidentId: string;
   readonly organizationId: string;
@@ -189,6 +191,8 @@ export function createIncidentActivities(
                   toolPermissions: input.toolPermissions,
                   remediationPlan: input.remediationPlan,
                   approvalStatus: input.approvalStatus,
+                  approvalId: input.approvalId,
+                  approvalExpiresAt: input.approvalExpiresAt,
                 },
               }
             : {}),
@@ -420,7 +424,10 @@ export function createIncidentActivities(
           validateAgentHandoffs(input, { remediationPlan: plan });
           if (
             plan.status === 'invalidated' ||
-            (plan.requiresHumanApproval && input.approvalStatus !== 'approved')
+            (plan.requiresHumanApproval &&
+              (input.approvalStatus !== 'approved' ||
+                !Number.isFinite(Date.parse(input.approvalExpiresAt ?? '')) ||
+                Date.parse(input.approvalExpiresAt ?? '') <= Date.now()))
           ) {
             throw ApplicationFailure.nonRetryable(
               'Remediation plan is invalidated or lacks approval',

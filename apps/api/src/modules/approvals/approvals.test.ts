@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { asOrganizationId, asUserId, type AuthenticatedUser } from '@nexus/shared';
 
 import type { AuditService } from '../audit/audit.service';
+import type { TemporalService } from '../temporal/temporal.service';
 
 import { ApprovalsService } from './approvals.service';
 import {
@@ -470,5 +471,65 @@ describe('Phase 25 ApprovalsService unit tests', () => {
     expect(analytics.statusCounts.pending).toBe(1);
     expect(analytics.approvalRate).toBe(1);
     expect(analytics.approverWorkload[0]?.userId).toBe(APPROVER_A.userId);
+  });
+});
+
+describe('Phase 76 workflow approval binding', () => {
+  it('requires plan identity/version and forwards stored scope and expiry to Temporal', async () => {
+    const store = new InMemoryApprovalsStore();
+    const signalApprovalDecision = vi.fn().mockResolvedValue(undefined);
+    const service = new ApprovalsService(
+      store,
+      { recordSecurityEvent: vi.fn().mockResolvedValue({}) } as unknown as AuditService,
+      new StubApprovalNotifier(),
+      { signalApprovalDecision } as unknown as TemporalService
+    );
+    const now = new Date();
+    const context = {
+      whatAction: 'Restart',
+      why: 'Recovery',
+      system: 'api',
+      evidence: [],
+      permissionsRequired: ['executions:approve'],
+      temporalWorkflowId: 'workflow',
+    };
+    const dto = {
+      executionId: EXEC_1,
+      action: 'restart-service',
+      reason: 'Recovery',
+      riskLevel: 'high' as const,
+      proposedBy: 'planner',
+      ttlSeconds: 3600,
+      context,
+    };
+    await expect(service.createApproval({ organizationId: ORG_A, dto, now })).rejects.toThrow(
+      'remediationPlanVersion'
+    );
+    const version = new Date(now.getTime() - 1000).toISOString();
+    const created = await service.createApproval({
+      organizationId: ORG_A,
+      dto: {
+        ...dto,
+        context: { ...context, remediationPlanId: EXEC_1, remediationPlanVersion: version },
+      },
+      now,
+    });
+    await service.decideApproval({
+      user: APPROVER_A,
+      approvalId: created.id,
+      dto: { decision: 'approve' },
+      now,
+    });
+    expect(signalApprovalDecision).toHaveBeenCalledWith(
+      'workflow',
+      expect.objectContaining({
+        organizationId: ORG_A,
+        executionId: EXEC_1,
+        planId: EXEC_1,
+        planVersion: version,
+        decidedAt: now.toISOString(),
+        expiresAt: created.expiresAt,
+      })
+    );
   });
 });

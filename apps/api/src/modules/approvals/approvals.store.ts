@@ -3,6 +3,8 @@
  * Phase 25 & Phase 26: Human Approval Workflow
  */
 
+import { Logger } from '@nestjs/common';
+
 import type { ApprovalContextPayload, ApprovalStatus, ToolRiskLevel } from '@nexus/shared';
 
 export const DEFAULT_APPROVAL_TTL_SECONDS = 3600;
@@ -94,6 +96,125 @@ export class StubApprovalNotifier extends ApprovalNotifier {
 
   getDeliveredNotifications(): readonly ApprovalNotificationPayload[] {
     return [...this.delivered];
+  }
+}
+
+export interface ApprovalWebhookDeliveryRecord {
+  readonly payload: ApprovalNotificationPayload;
+  readonly webhookUrl: string | null;
+  readonly status: 'delivered' | 'failed' | 'unconfigured';
+  readonly httpStatus?: number | undefined;
+  readonly error?: string | undefined;
+  readonly attemptedAt: string;
+}
+
+function parseHttpWebhookUrl(rawUrl: string | undefined): string | null {
+  if (rawUrl === undefined || rawUrl.trim().length === 0) {
+    return null;
+  }
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null;
+    }
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Real outbound webhook notifier for approval events.
+ * Reads APPROVAL_WEBHOOK_URL (or injected URL) and degrades safely to structured logging when unconfigured.
+ */
+export class WebhookApprovalNotifier extends ApprovalNotifier {
+  private readonly logger = new Logger(WebhookApprovalNotifier.name);
+  private readonly delivered: ApprovalNotificationPayload[] = [];
+  private readonly deliveryHistory: ApprovalWebhookDeliveryRecord[] = [];
+
+  constructor(
+    private readonly webhookUrl?: string | undefined,
+    private readonly fetchImpl: typeof fetch = fetch,
+    private readonly timeoutMs = 3000
+  ) {
+    super();
+  }
+
+  async notify(payload: ApprovalNotificationPayload): Promise<void> {
+    this.delivered.push(payload);
+    const resolvedUrl = parseHttpWebhookUrl(this.webhookUrl ?? process.env['APPROVAL_WEBHOOK_URL']);
+    const attemptedAt = new Date().toISOString();
+
+    if (resolvedUrl === null) {
+      this.logger.log(
+        JSON.stringify({
+          event: 'approval_notification_unconfigured',
+          approvalEvent: payload.event,
+          organizationId: payload.organizationId,
+          approvalId: payload.approvalId,
+          executionId: payload.executionId,
+        })
+      );
+      this.deliveryHistory.push({
+        payload,
+        webhookUrl: null,
+        status: 'unconfigured',
+        attemptedAt,
+      });
+      return;
+    }
+
+    try {
+      const response = await this.fetchImpl(resolvedUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+
+      if (response.ok) {
+        this.deliveryHistory.push({
+          payload,
+          webhookUrl: resolvedUrl,
+          status: 'delivered',
+          httpStatus: response.status,
+          attemptedAt,
+        });
+        return;
+      }
+
+      this.logger.warn(
+        `Approval webhook to ${resolvedUrl} returned HTTP ${response.status} (approvalId=${payload.approvalId})`
+      );
+      this.deliveryHistory.push({
+        payload,
+        webhookUrl: resolvedUrl,
+        status: 'failed',
+        httpStatus: response.status,
+        error: `HTTP ${response.status}`,
+        attemptedAt,
+      });
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(
+        `Approval webhook to ${resolvedUrl} failed (approvalId=${payload.approvalId}): ${message}`
+      );
+      this.deliveryHistory.push({
+        payload,
+        webhookUrl: resolvedUrl,
+        status: 'failed',
+        error: message,
+        attemptedAt,
+      });
+    }
+  }
+
+  getDeliveredNotifications(): readonly ApprovalNotificationPayload[] {
+    return [...this.delivered];
+  }
+
+  getDeliveryHistory(): readonly ApprovalWebhookDeliveryRecord[] {
+    return [...this.deliveryHistory];
   }
 }
 

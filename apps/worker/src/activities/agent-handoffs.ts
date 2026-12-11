@@ -33,6 +33,7 @@ const schemas = {
   }),
   remediationPlan: scopeSchema.extend({
     id: z.string().min(1),
+    createdAt: z.string().datetime(),
     status: z.enum(['pending_approval', 'auto_approved', 'invalidated']),
     requiresHumanApproval: z.boolean(),
     steps: z.array(RemediationStepSchema).min(1),

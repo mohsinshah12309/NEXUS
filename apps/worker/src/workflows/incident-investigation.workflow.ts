@@ -6,6 +6,7 @@
 import {
   condition,
   defineSignal,
+  defineQuery,
   patched,
   proxyActivities,
   setHandler,
@@ -14,9 +15,17 @@ import {
 import type { ActivityStageResult, IncidentWorkflowInput } from '../activities/incident.activities';
 import { INCIDENT_ACTIVITY_RETRY_POLICY, INCIDENT_ACTIVITY_TIMEOUTS } from '../activity-policy';
 
+import { type ApprovalBinding, isApprovalForPlan } from './approval-correlation';
+
 export type { ActivityStageResult, IncidentWorkflowInput };
 
 export interface ApprovalSignalPayload {
+  readonly organizationId?: string | undefined;
+  readonly executionId?: string | undefined;
+  readonly planId?: string | undefined;
+  readonly planVersion?: string | undefined;
+  readonly decidedAt?: string | undefined;
+  readonly expiresAt?: string | undefined;
   readonly approvalId: string;
   readonly decision: 'approve' | 'reject' | 'expired';
   readonly decidedBy: string;
@@ -32,6 +41,7 @@ export interface CheckpointResumeSignalPayload {
   readonly pendingStepsRemaining: readonly string[];
 }
 
+export const approvalContextQuery = defineQuery<ApprovalBinding | undefined>('approvalContext');
 export const approvalDecisionSignal = defineSignal<[ApprovalSignalPayload]>('approvalDecision');
 export const checkpointResumeSignal =
   defineSignal<[CheckpointResumeSignalPayload]>('checkpointResume');
@@ -81,13 +91,23 @@ export async function IncidentInvestigationWorkflow(
     readonly parallelCollaboration?: boolean | undefined;
   }
 ): Promise<IncidentWorkflowResult> {
+  const scopedApprovals = patched('incident-correlated-approvals-v1');
+  let approvalBinding: ApprovalBinding | undefined;
+  setHandler(approvalContextQuery, () => approvalBinding);
   let decision: ApprovalSignalPayload | undefined;
   let lastResumeSignal: CheckpointResumeSignalPayload | undefined;
   setHandler(approvalDecisionSignal, (payload) => {
-    decision = payload;
+    if (
+      !scopedApprovals ||
+      (decision === undefined &&
+        approvalBinding !== undefined &&
+        isApprovalForPlan(payload, approvalBinding, Date.now()))
+    ) {
+      decision = payload;
+    }
   });
   setHandler(checkpointResumeSignal, (payload) => {
-    lastResumeSignal = payload;
+    if (payload.executionId === input.executionId) lastResumeSignal = payload;
   });
 
   // New histories honor triage before diagnostics; preserve old command order during replay.
@@ -124,7 +144,18 @@ export async function IncidentInvestigationWorkflow(
       : {}),
   });
 
-  if (input.requireApproval === true) {
+  if (scopedApprovals && planRemediation.remediationPlan !== undefined) {
+    approvalBinding = {
+      organizationId: input.organizationId,
+      executionId: input.executionId,
+      planId: planRemediation.remediationPlan.id,
+      planVersion: planRemediation.remediationPlan.createdAt,
+    };
+  }
+  if (
+    input.requireApproval === true ||
+    (scopedApprovals && planRemediation.remediationPlan?.requiresHumanApproval === true)
+  ) {
     const received = await condition(() => decision !== undefined, '1 hour');
     if (!received || decision === undefined) {
       return {
@@ -158,7 +189,14 @@ export async function IncidentInvestigationWorkflow(
 
   const executionInput: IncidentWorkflowInput = {
     ...input,
-    ...(decision?.decision === 'approve' ? { approvalStatus: 'approved' as const } : {}),
+    ...(scopedApprovals ? { approvalStatus: undefined } : {}),
+    ...(decision?.decision === 'approve'
+      ? {
+          approvalStatus: 'approved' as const,
+          approvalId: decision.approvalId,
+          approvalExpiresAt: decision.expiresAt,
+        }
+      : {}),
     ...(planRemediation.remediationPlan !== undefined
       ? { remediationPlan: planRemediation.remediationPlan }
       : {}),

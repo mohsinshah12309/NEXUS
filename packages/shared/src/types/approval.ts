@@ -26,6 +26,7 @@ export interface ApprovalContextPayload {
   readonly permissionsRequired: readonly string[];
   readonly templateId?: string | undefined;
   readonly remediationPlanId?: string | undefined;
+  readonly remediationPlanVersion?: string | undefined;
   readonly temporalWorkflowId?: string | undefined;
 }
 

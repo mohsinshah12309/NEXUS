@@ -14,6 +14,7 @@ export const TEMPORAL_INCIDENT_TASK_QUEUE = 'nexus-incident-queue';
 export const TEMPORAL_INCIDENT_WORKFLOW = 'IncidentInvestigationWorkflow';
 
 export interface StartIncidentWorkflowPayload {
+  readonly workflowId?: string | undefined;
   readonly executionId: string;
   readonly incidentId: string;
   readonly organizationId: string;
@@ -26,6 +27,32 @@ export interface StartIncidentWorkflowPayload {
 }
 
 export interface StartedTemporalWorkflowHandle {
+  readonly workflowId: string;
+  readonly runId: string;
+  readonly namespace: string;
+  readonly taskQueue: string;
+}
+
+export interface ResumeOrRestartWorkflowPayload {
+  readonly workflowId?: string | undefined;
+  readonly executionId: string;
+  readonly incidentId?: string | undefined;
+  readonly organizationId: string;
+  readonly title?: string | undefined;
+  readonly description?: string | undefined;
+  readonly severity?: 'critical' | 'high' | 'medium' | 'low' | undefined;
+  readonly affectedServices?: readonly string[] | undefined;
+  readonly workflowVersionId?: string | undefined;
+  readonly resumedFrom: string | null;
+  readonly resumeCount: number;
+  readonly reason: string;
+  readonly workerId?: string | null | undefined;
+  readonly pendingStepsRemaining: readonly string[];
+  readonly traceHeaders?: Readonly<Record<string, string>> | undefined;
+}
+
+export interface TemporalResumeOutcome {
+  readonly mode: 'signaled' | 'restarted';
   readonly workflowId: string;
   readonly runId: string;
   readonly namespace: string;
@@ -62,6 +89,22 @@ function isNamespaceAlreadyExistsError(error: unknown): boolean {
   const code = (error as { code?: unknown }).code;
   const message = error instanceof Error ? error.message.toLowerCase() : '';
   return code === 6 || message.includes('already exists');
+}
+
+function isWorkflowNotFoundOrClosedError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) {
+    return false;
+  }
+  const code = (error as { code?: unknown }).code;
+  const name = error instanceof Error ? error.name : '';
+  const message = error instanceof Error ? error.message.toLowerCase() : '';
+  return (
+    code === 5 ||
+    name === 'WorkflowNotFoundError' ||
+    message.includes('not found') ||
+    message.includes('already completed') ||
+    message.includes('already closed')
+  );
 }
 
 function nonEmptyOrFallback(value: string | undefined, fallback: string): string {
@@ -138,7 +181,10 @@ export class TemporalService implements OnModuleDestroy {
     payload: StartIncidentWorkflowPayload
   ): Promise<StartedTemporalWorkflowHandle> {
     const { client, namespace } = await this.ensureClient();
-    const workflowId = `incident-${payload.organizationId.slice(0, 8)}-${payload.executionId}`;
+    const workflowId = nonEmptyOrFallback(
+      payload.workflowId,
+      `incident-${payload.organizationId.slice(0, 8)}-${payload.executionId}`
+    );
 
     const { result } = await this.observability.withExecutionSpan(
       'workflow.start',
@@ -191,6 +237,12 @@ export class TemporalService implements OnModuleDestroy {
   async signalApprovalDecision(
     workflowId: string,
     payload: {
+      readonly organizationId?: string | undefined;
+      readonly executionId?: string | undefined;
+      readonly planId?: string | undefined;
+      readonly planVersion?: string | undefined;
+      readonly decidedAt?: string | undefined;
+      readonly expiresAt?: string | undefined;
       readonly approvalId: string;
       readonly decision: 'approve' | 'reject' | 'expired';
       readonly decidedBy: string;
@@ -219,6 +271,93 @@ export class TemporalService implements OnModuleDestroy {
         }
       }
     );
+  }
+
+  /**
+   * Signal an active Temporal workflow with checkpoint resume context, or restart
+   * IncidentInvestigationWorkflow if no running workflow exists in Temporal.
+   */
+  async resumeOrRestartWorkflow(
+    payload: ResumeOrRestartWorkflowPayload
+  ): Promise<TemporalResumeOutcome> {
+    const { client, namespace } = await this.ensureClient();
+    const workflowId = nonEmptyOrFallback(
+      payload.workflowId,
+      `incident-${payload.organizationId.slice(0, 8)}-${payload.executionId}`
+    );
+
+    const handle = client.workflow.getHandle(workflowId);
+    let isRunning = false;
+    let existingRunId = '';
+
+    try {
+      const description = await handle.describe();
+      isRunning = description.status.name === 'RUNNING';
+      existingRunId = description.runId;
+    } catch (error: unknown) {
+      if (!isWorkflowNotFoundOrClosedError(error)) {
+        const message = error instanceof Error ? error.message : String(error);
+        throw new ServiceUnavailableException(
+          `Failed to inspect Temporal workflow "${workflowId}": ${message}`
+        );
+      }
+    }
+
+    if (isRunning) {
+      try {
+        await handle.signal('checkpointResume', {
+          executionId: payload.executionId,
+          resumedFrom: payload.resumedFrom,
+          resumeCount: payload.resumeCount,
+          reason: payload.reason,
+          ...(payload.workerId !== undefined && payload.workerId !== null
+            ? { workerId: payload.workerId }
+            : {}),
+          pendingStepsRemaining: [...payload.pendingStepsRemaining],
+        });
+        return {
+          mode: 'signaled',
+          workflowId,
+          runId: existingRunId,
+          namespace,
+          taskQueue: TEMPORAL_INCIDENT_TASK_QUEUE,
+        };
+      } catch (error: unknown) {
+        if (!isWorkflowNotFoundOrClosedError(error)) {
+          const message = error instanceof Error ? error.message : String(error);
+          throw new ServiceUnavailableException(
+            `Failed to signal Temporal workflow "${workflowId}": ${message}`
+          );
+        }
+      }
+    }
+
+    const started = await this.startIncidentInvestigationWorkflow({
+      workflowId,
+      executionId: payload.executionId,
+      incidentId: nonEmptyOrFallback(payload.incidentId, payload.executionId),
+      organizationId: payload.organizationId,
+      title: nonEmptyOrFallback(payload.title, `Resumed execution ${payload.executionId}`),
+      description: nonEmptyOrFallback(
+        payload.description,
+        `Checkpoint resume #${payload.resumeCount} (${payload.reason})`
+      ),
+      severity: payload.severity ?? 'medium',
+      affectedServices:
+        payload.affectedServices !== undefined && payload.affectedServices.length > 0
+          ? payload.affectedServices
+          : ['platform'],
+      workflowVersionId: payload.workflowVersionId,
+      traceHeaders: payload.traceHeaders,
+    });
+
+    return {
+      mode: 'restarted',
+      workflowId: started.workflowId,
+      runId: started.runId,
+      namespace: started.namespace,
+      taskQueue: started.taskQueue,
+    };
   }
 
   async onModuleDestroy(): Promise<void> {

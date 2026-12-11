@@ -30,10 +30,13 @@ import { TemporalService } from '../temporal/temporal.service';
 
 import {
   APPROVAL_ESCALATION_THRESHOLD_MS,
+  type ApprovalNotificationPayload,
   ApprovalNotifier,
   type ApprovalRecord,
   ApprovalsStore,
   DEFAULT_APPROVAL_TTL_SECONDS,
+  StubApprovalNotifier,
+  WebhookApprovalNotifier,
 } from './approvals.store';
 
 export const APPROVAL_TEMPLATES: readonly ApprovalTemplateResponseDTO[] = [
@@ -120,6 +123,7 @@ function buildDefaultContext(dto: CreateApprovalRequestDTO): ApprovalContextPayl
 @Injectable()
 export class ApprovalsService {
   private readonly logger = new Logger(ApprovalsService.name);
+  private readonly fallbackWebhookNotifier = new WebhookApprovalNotifier();
 
   constructor(
     private readonly approvalsStore: ApprovalsStore,
@@ -127,6 +131,16 @@ export class ApprovalsService {
     private readonly notifier: ApprovalNotifier,
     @Optional() private readonly temporalService?: TemporalService
   ) {}
+
+  private async dispatchApprovalNotification(payload: ApprovalNotificationPayload): Promise<void> {
+    await this.notifier.notify(payload);
+    if (
+      this.notifier instanceof StubApprovalNotifier &&
+      (process.env['APPROVAL_WEBHOOK_URL']?.trim().length ?? 0) > 0
+    ) {
+      await this.fallbackWebhookNotifier.notify(payload);
+    }
+  }
 
   async createApproval(input: {
     readonly organizationId: string;
@@ -137,6 +151,14 @@ export class ApprovalsService {
     const ttlSeconds = input.dto.ttlSeconds ?? DEFAULT_APPROVAL_TTL_SECONDS;
     const expiresAt = new Date(now.getTime() + ttlSeconds * 1000);
     const context = buildDefaultContext(input.dto);
+    if (
+      context.temporalWorkflowId !== undefined &&
+      (context.remediationPlanId === undefined || context.remediationPlanVersion === undefined)
+    ) {
+      throw new BadRequestException(
+        'Workflow approvals require remediationPlanId and remediationPlanVersion'
+      );
+    }
 
     const record = await this.approvalsStore.createApprovalScoped({
       organizationId: input.organizationId,
@@ -150,7 +172,7 @@ export class ApprovalsService {
       expiresAt,
     });
 
-    await this.notifier.notify({
+    await this.dispatchApprovalNotification({
       event: 'approval_requested',
       organizationId: record.organizationId,
       approvalId: record.id,
@@ -212,7 +234,7 @@ export class ApprovalsService {
     );
 
     for (const item of escalated) {
-      await this.notifier.notify({
+      await this.dispatchApprovalNotification({
         event: 'approval_escalated',
         organizationId: item.organizationId,
         approvalId: item.id,
@@ -356,6 +378,12 @@ export class ApprovalsService {
     if (updated.context.temporalWorkflowId !== undefined && this.temporalService !== undefined) {
       try {
         await this.temporalService.signalApprovalDecision(updated.context.temporalWorkflowId, {
+          organizationId: updated.organizationId,
+          executionId: updated.executionId,
+          planId: updated.context.remediationPlanId,
+          planVersion: updated.context.remediationPlanVersion,
+          decidedAt: now.toISOString(),
+          expiresAt: updated.expiresAt.toISOString(),
           approvalId: updated.id,
           decision: input.dto.decision,
           decidedBy: input.user.userId,

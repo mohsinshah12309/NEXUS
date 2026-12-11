@@ -1278,6 +1278,7 @@ export const ApprovalContextSchema = z.object({
   permissionsRequired: z.array(NonEmptyString.trim().max(120)).max(30).default([]),
   templateId: z.string().trim().max(120).optional(),
   remediationPlanId: UUIDSchema.optional(),
+  remediationPlanVersion: z.string().datetime().optional(),
   temporalWorkflowId: z.string().trim().max(256).optional(),
 });
 

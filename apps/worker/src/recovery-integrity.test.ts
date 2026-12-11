@@ -17,6 +17,7 @@ const harness = vi.hoisted(() => ({
 vi.mock('@temporalio/workflow', () => ({
   proxyActivities: (): typeof harness.activities => harness.activities,
   defineSignal: (name: string): string => name,
+  defineQuery: (name: string): string => name,
   setHandler: vi.fn(),
   condition: vi.fn(async () => false),
   patched: harness.patched,
