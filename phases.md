@@ -1065,74 +1065,1051 @@ NEXUS/
 
 ## Phase Status Tracking
 
-| Phase | Title                          | Status                                                         | Commit SHA | Date       |
-| ----- | ------------------------------ | -------------------------------------------------------------- | ---------- | ---------- |
-| 1     | Project Initialization         | Completed                                                      | 609a56d    | 2026-12-01 |
-| 2     | Strict TypeScript Config       | Completed                                                      | 4498f17    | 2026-12-01 |
-| 3     | MongoDB Atlas Setup            | Completed                                                      | daaace5    | 2026-12-01 |
-| 4     | PostgreSQL Setup               | Completed                                                      | 1d732c8    | 2026-12-01 |
-| 5     | Docker Compose                 | Completed                                                      | a18563a    | 2026-12-01 |
-| 6     | Shared Types Package           | Completed                                                      | 6a96f3a    | 2026-12-01 |
-| 7     | Zod Contracts Package          | Completed                                                      | 8f2c395    | 2026-12-01 |
-| 8     | NestJS API Init                | Completed                                                      | acf8350    | 2026-12-01 |
-| 9     | Health Check & Env Validation  | Completed                                                      | 4218290    | 2026-12-01 |
-| 10    | Authentication & JWT           | Completed                                                      | 17539f1    | 2026-12-02 |
-| 11    | Organization Multi-tenancy     | Completed                                                      | 69e7475    | 2026-12-03 |
-| 12    | User Management & RBAC         | Completed                                                      | 10ac6f2    | 2026-12-03 |
-| 13    | Agent Identity & Permissions   | Completed                                                      | c2bca91    | 2026-12-03 |
-| 14    | Agent CRUD API                 | Completed                                                      | e6643e0    | 2026-12-03 |
-| 15    | Tool Registry                  | Completed                                                      | 9d79957    | 2026-12-04 |
-| 16    | Workflow Definition Model      | Completed                                                      | 0d5fc69    | 2026-12-04 |
-| 17    | Workflow Versioning            | Completed                                                      | 4482107    | 2026-12-04 |
-| 18    | Temporal Worker Init           | In Progress                                                    | fce0b09    | 2026-12-04 |
-| 19    | Temporal Activity Registration | In Progress                                                    | 6ccdd38    | 2026-12-04 |
-| 20    | Incident Intake API            | In Progress                                                    | 6de9f52    | 2026-12-04 |
-| 21    | Triage Agent                   | Completed                                                      | f2e207e    | 2026-12-04 |
-| 22    | Investigation Agent            | Completed                                                      | fecaf3f    | 2026-12-04 |
-| 23    | Root Cause Analysis            | Completed                                                      | d8ff6b0    | 2026-12-04 |
-| 24    | Remediation Planner            | Completed                                                      | 3b9ed3c    | 2026-12-04 |
-| 25    | Human Approval Workflow        | In Progress                                                    | 59277e5    | 2026-12-04 |
-| 26    | Approval Request API & UI      | Completed                                                      | 42f8b12    | 2026-12-04 |
-| 27    | Execution Agent                | Completed                                                      | 61717ea    | 2026-12-04 |
-| 28    | Policy Engine                  | Completed                                                      | 88f7690    | 2026-12-04 |
-| 29    | Idempotency Keys               | Completed                                                      | 1dacef3    | 2026-12-04 |
-| 30    | Idempotency Storage            | In Progress                                                    | 2d2faf4    | 2026-12-04 |
-| 31    | Compensation & Rollback        | Completed                                                      | 07f5929    | 2026-12-04 |
-| 32    | Execution History              | Completed                                                      | 71f0b5f    | 2026-12-04 |
-| 33    | Workflow Replay                | Completed                                                      | c945912    | 2026-12-04 |
-| 34    | Checkpoint Resume              | In Progress                                                    | 6736b7e    | 2026-12-04 |
-| 35    | Dead Letter Queue              | Completed                                                      | e236077    | 2026-12-04 |
-| 36    | OpenTelemetry Integration      | Completed                                                      | 2b04240    | 2026-12-04 |
-| 37    | Distributed Tracing            | Completed (Live SigNoz/Docker runtime pending offline sandbox) | f70c504    | 2026-12-04 |
-| 38    | Execution Explorer API         | Completed                                                      | ec57876    | 2026-12-04 |
-| 39    | Cost Estimation                | Completed                                                      | 49c2998    | 2026-12-04 |
-| 40    | Budget Enforcement             | Completed                                                      | ddda5cf    | 2026-12-04 |
-| 41    | Offline Evaluation Framework   | Completed                                                      | 2581ee4    | 2026-12-04 |
-| 42    | Evaluation Test Cases          | Completed                                                      | b3e6ea4    | 2026-12-04 |
-| 43    | Evaluation CI Integration      | Completed                                                      | a0d9812    | 2026-12-04 |
-| 44    | Online Evaluation              | Completed                                                      | a2b497a    | 2026-12-04 |
-| 45    | Production Readiness Scorecard | Completed                                                      | ab9a5dc    | 2026-12-04 |
-| 46    | Release Management             | Completed                                                      | db54e75    | 2026-12-04 |
-| 47    | Agent Versioning & Rollback    | Completed                                                      | ac701c9    | 2026-12-04 |
-| 48    | Canary Deployment              | Completed                                                      | 25ab476    | 2026-12-04 |
-| 49    | Frontend Next.js Init          | Completed                                                      | 8294300    | 2026-12-04 |
-| 50    | Operations Dashboard UI        | Completed                                                      | 8294300    | 2026-12-04 |
-| 51    | Execution Trace Visualization  | Completed                                                      | eb901c1    | 2026-12-04 |
-| 52    | Security Center UI             | Completed                                                      | 58038d1    | 2026-12-04 |
-| 53    | Evaluation Center UI           | Completed                                                      | 5880dcb    | 2026-12-04 |
-| 54    | Failure Lab UI                 | Completed                                                      | 0acc7f3    | 2026-12-04 |
-| 55    | MCP Server                     | Completed                                                      | 807e1e1    | 2026-12-04 |
-| 56    | Developer SDK                  | Completed                                                      | 55630ec    | 2026-12-04 |
-| 57    | CLI Tool                       | Completed                                                      | 2d91a54    | 2026-12-04 |
-| 58    | OpenAPI Spec                   | Completed                                                      | e1f761a    | 2026-12-04 |
-| 59    | ADRs                           | Completed                                                      | 143017f    | 2026-12-04 |
-| 60    | Threat Model                   | Completed                                                      | ee3974a    | 2026-12-04 |
-| 61    | CI/CD Pipeline                 | Completed (Workflow configs verified; live GH runner pending)  | 7c9d614    | 2026-12-05 |
-| 62    | Render/Vercel Deployment       | Completed (Config & Dockerfiles verified; live cloud pending)  | 953deb9    | 2026-12-05 |
-| 63    | Live Deployment & Smoke Test   | Planned                                                        | -          | -          |
-| 64    | Benchmarking Report            | Planned                                                        | -          | -          |
-| 65    | Documentation & Case Study     | Planned                                                        | -          | -          |
+| Phase | Title                                                                    | Status                                                         | Commit SHA | Date       |
+| ----- | ------------------------------------------------------------------------ | -------------------------------------------------------------- | ---------- | ---------- |
+| 1     | Project Initialization                                                   | Completed                                                      | 609a56d    | 2026-12-01 |
+| 2     | Strict TypeScript Config                                                 | Completed                                                      | 4498f17    | 2026-12-01 |
+| 3     | MongoDB Atlas Setup                                                      | Completed                                                      | daaace5    | 2026-12-01 |
+| 4     | PostgreSQL Setup                                                         | Completed                                                      | 1d732c8    | 2026-12-01 |
+| 5     | Docker Compose                                                           | Completed                                                      | a18563a    | 2026-12-01 |
+| 6     | Shared Types Package                                                     | Completed                                                      | 6a96f3a    | 2026-12-01 |
+| 7     | Zod Contracts Package                                                    | Completed                                                      | 8f2c395    | 2026-12-01 |
+| 8     | NestJS API Init                                                          | Completed                                                      | acf8350    | 2026-12-01 |
+| 9     | Health Check & Env Validation                                            | Completed                                                      | 4218290    | 2026-12-01 |
+| 10    | Authentication & JWT                                                     | Completed                                                      | 17539f1    | 2026-12-02 |
+| 11    | Organization Multi-tenancy                                               | Completed                                                      | 69e7475    | 2026-12-03 |
+| 12    | User Management & RBAC                                                   | Completed                                                      | 10ac6f2    | 2026-12-03 |
+| 13    | Agent Identity & Permissions                                             | Completed                                                      | c2bca91    | 2026-12-03 |
+| 14    | Agent CRUD API                                                           | Completed                                                      | e6643e0    | 2026-12-03 |
+| 15    | Tool Registry                                                            | Completed                                                      | 9d79957    | 2026-12-04 |
+| 16    | Workflow Definition Model                                                | Completed                                                      | 0d5fc69    | 2026-12-04 |
+| 17    | Workflow Versioning                                                      | Completed                                                      | 4482107    | 2026-12-04 |
+| 18    | Temporal Worker Init                                                     | In Progress                                                    | fce0b09    | 2026-12-04 |
+| 19    | Temporal Activity Registration                                           | In Progress                                                    | 6ccdd38    | 2026-12-04 |
+| 20    | Incident Intake API                                                      | In Progress                                                    | 6de9f52    | 2026-12-04 |
+| 21    | Triage Agent                                                             | Completed                                                      | f2e207e    | 2026-12-04 |
+| 22    | Investigation Agent                                                      | Completed                                                      | fecaf3f    | 2026-12-04 |
+| 23    | Root Cause Analysis                                                      | Completed                                                      | d8ff6b0    | 2026-12-04 |
+| 24    | Remediation Planner                                                      | Completed                                                      | 3b9ed3c    | 2026-12-04 |
+| 25    | Human Approval Workflow                                                  | In Progress                                                    | 59277e5    | 2026-12-04 |
+| 26    | Approval Request API & UI                                                | Completed                                                      | 42f8b12    | 2026-12-04 |
+| 27    | Execution Agent                                                          | Completed                                                      | 61717ea    | 2026-12-04 |
+| 28    | Policy Engine                                                            | Completed                                                      | 88f7690    | 2026-12-04 |
+| 29    | Idempotency Keys                                                         | Completed                                                      | 1dacef3    | 2026-12-04 |
+| 30    | Idempotency Storage                                                      | In Progress                                                    | 2d2faf4    | 2026-12-04 |
+| 31    | Compensation & Rollback                                                  | Completed                                                      | 07f5929    | 2026-12-04 |
+| 32    | Execution History                                                        | Completed                                                      | 71f0b5f    | 2026-12-04 |
+| 33    | Workflow Replay                                                          | Completed                                                      | c945912    | 2026-12-04 |
+| 34    | Checkpoint Resume                                                        | In Progress                                                    | 6736b7e    | 2026-12-04 |
+| 35    | Dead Letter Queue                                                        | Completed                                                      | e236077    | 2026-12-04 |
+| 36    | OpenTelemetry Integration                                                | Completed                                                      | 2b04240    | 2026-12-04 |
+| 37    | Distributed Tracing                                                      | Completed (Live SigNoz/Docker runtime pending offline sandbox) | f70c504    | 2026-12-04 |
+| 38    | Execution Explorer API                                                   | Completed                                                      | ec57876    | 2026-12-04 |
+| 39    | Cost Estimation                                                          | Completed                                                      | 49c2998    | 2026-12-04 |
+| 40    | Budget Enforcement                                                       | Completed                                                      | ddda5cf    | 2026-12-04 |
+| 41    | Offline Evaluation Framework                                             | Completed                                                      | 2581ee4    | 2026-12-04 |
+| 42    | Evaluation Test Cases                                                    | Completed                                                      | b3e6ea4    | 2026-12-04 |
+| 43    | Evaluation CI Integration                                                | Completed                                                      | a0d9812    | 2026-12-04 |
+| 44    | Online Evaluation                                                        | Completed                                                      | a2b497a    | 2026-12-04 |
+| 45    | Production Readiness Scorecard                                           | Completed                                                      | ab9a5dc    | 2026-12-04 |
+| 46    | Release Management                                                       | Completed                                                      | db54e75    | 2026-12-04 |
+| 47    | Agent Versioning & Rollback                                              | Completed                                                      | ac701c9    | 2026-12-04 |
+| 48    | Canary Deployment                                                        | Completed                                                      | 25ab476    | 2026-12-04 |
+| 49    | Frontend Next.js Init                                                    | Completed                                                      | 8294300    | 2026-12-04 |
+| 50    | Operations Dashboard UI                                                  | Completed                                                      | 8294300    | 2026-12-04 |
+| 51    | Execution Trace Visualization                                            | Completed                                                      | eb901c1    | 2026-12-04 |
+| 52    | Security Center UI                                                       | Completed                                                      | 58038d1    | 2026-12-04 |
+| 53    | Evaluation Center UI                                                     | Completed                                                      | 5880dcb    | 2026-12-04 |
+| 54    | Failure Lab UI                                                           | Completed                                                      | 0acc7f3    | 2026-12-04 |
+| 55    | MCP Server                                                               | Completed                                                      | 807e1e1    | 2026-12-04 |
+| 56    | Developer SDK                                                            | Completed                                                      | 55630ec    | 2026-12-04 |
+| 57    | CLI Tool                                                                 | Completed                                                      | 2d91a54    | 2026-12-04 |
+| 58    | OpenAPI Spec                                                             | Completed                                                      | e1f761a    | 2026-12-04 |
+| 59    | ADRs                                                                     | Completed                                                      | 143017f    | 2026-12-04 |
+| 60    | Threat Model                                                             | Completed                                                      | ee3974a    | 2026-12-04 |
+| 61    | CI/CD Pipeline                                                           | Completed (Workflow configs verified; live GH runner pending)  | 7c9d614    | 2026-12-05 |
+| 62    | Render/Vercel Deployment                                                 | Completed (Config & Dockerfiles verified; live cloud pending)  | 953deb9    | 2026-12-05 |
+| 63    | Live Deployment & Smoke Test                                             | Planned                                                        | -          | -          |
+| 64    | Benchmarking Report                                                      | Planned                                                        | -          | -          |
+| 65    | Documentation & Case Study                                               | Planned                                                        | -          | -          |
+| 66    | Core Worker Wiring, Checkpoint Resume, Webhooks, MCP App, CORS & Live UI | In Progress                                                    | -          | 2026-12-12 |
+| 67    | Zero-Trust Security, Sandboxing, Encryption, PII & Compliance            | Planned                                                        | -          | -          |
+| 68    | AI Routing, Memory, RAG, Prompt Versioning, A2A & Antigravity Bridge     | Planned                                                        | -          | -          |
+| 69    | Event Sourcing, CQRS, Outbox, Resilience, Scaling & Automated DR         | Planned                                                        | -          | -          |
+| 70    | SLO/Error Budgets, Real Failure Lab, CI Eval Gate, Caching & Benchmarks  | Planned                                                        | -          | -          |
+| 71    | Webhook Subscriptions, Plugins, Chrome Extension, SDK/CLI & Runbooks     | Planned                                                        | -          | -          |
 
 **Rule:** Update this table after every phase completion. Commit `phases.md` with each phase.
 
 ---
+
+## Extended Production & Senior Engineering Phases (Phases 66-71)
+
+This section extends NEXUS beyond the initial 65 foundation phases into full production hardening, enterprise zero-trust security, advanced AI engineering, distributed resilience, empirical reliability verification, and ecosystem extensibility.
+
+### Priority Roadmap (Priorities 1-3)
+
+- **Priority 1 — Production Core Wiring & Real Execution (Phase 66):** Replace remaining in-memory and stubbed runtime paths with real Temporal worker agent execution, PostgreSQL step history persistence, Temporal checkpoint resume continuation, real outbound webhook notifications, MCP operational tools + interactive MCP App UI, CORS origin hardening + keep-alive crons, and live Web UI `/api/v1/*` wiring.
+- **Priority 2 — Zero-Trust Security, Intelligence & Distributed Resilience (Phases 67-69):** Harden enterprise identity, secrets, sandboxing, network egress, ABAC, encryption at rest, PII redaction, and compliance exports (Phase 67); elevate AI execution with intelligent model routing, context window budgeting, permission-aware RAG, long-term memory, prompt versioning, A2A interoperability, Google Antigravity SDK bridge, and human feedback loops (Phase 68); establish event-driven durability, event sourcing, CQRS, outbox delivery, rate/quota limits, circuit breakers, bulkheads, backpressure, horizontal worker scaling, distributed locks, and automated DR backups (Phase 69).
+- **Priority 3 — Operational Verification, Ecosystem & Governance (Phases 70-71):** Validate reliability targets with SLO/SLA error budgets, a real fault-injection failure lab, a non-mocked agent executor CI evaluation gate, caching/query optimization, load/stress/concurrency suites, and reproducible benchmark reports (Phase 70); expand the developer ecosystem with signed webhook subscriptions, plugin architecture, a NEXUS Ops Chrome Extension (MV3), SDK/CLI/sandbox updates, ADRs, updated threat models, and DR runbooks (Phase 71).
+
+---
+
+### 52 Senior Engineering Capabilities Matrix
+
+#### Security & Infrastructure (1-10)
+
+| #   | Capability                                                                  | Target Phase | Status      |
+| --- | --------------------------------------------------------------------------- | ------------ | ----------- |
+| 1   | OAuth 2.0 / OIDC SSO & Federation                                           | Phase 67     | Planned     |
+| 2   | API Key Lifecycle (Creation, Scopes, Rotation, Revocation)                  | Phase 67     | Planned     |
+| 3   | Secrets Vault & Dynamic Secret Injection                                    | Phase 67     | Planned     |
+| 4   | Container / Process Agent Sandboxing (Isolated Execution Runtime)           | Phase 67     | Planned     |
+| 5   | Network Egress Control & Domain Allowlisting                                | Phase 67     | Planned     |
+| 6   | Zero-Trust ABAC (Attribute-Based Access Control Policy Extensions)          | Phase 67     | Planned     |
+| 7   | Encryption at Rest & Envelope Key Rotation                                  | Phase 67     | Planned     |
+| 8   | PII Redaction & Sensitive Data Masking (Logs, Traces, LLM Payloads)         | Phase 67     | Planned     |
+| 9   | Compliance Reports (SOC2 / ISO / Audit Evidence Export)                     | Phase 67     | Planned     |
+| 10  | Production CORS Hardening & Keep-Alive Infrastructure (`/health/keepalive`) | Phase 66     | In Progress |
+
+#### AI Engineering (11-22)
+
+| #   | Capability                                                                       | Target Phase | Status      |
+| --- | -------------------------------------------------------------------------------- | ------------ | ----------- |
+| 11  | Real Worker-to-Agent Runtime Wiring (All 6 Incident Lifecycle Agents)            | Phase 66     | In Progress |
+| 12  | Intelligent Model Routing (Cost, Latency & Complexity Tiering)                   | Phase 68     | Planned     |
+| 13  | Context Window Management (Token Budgeting, Truncation & Summarization)          | Phase 68     | Planned     |
+| 14  | Permission-Aware RAG (Tenant & ACL-Filtered Knowledge Retrieval)                 | Phase 68     | Planned     |
+| 15  | Long-Term Agent Memory (Episodic & Semantic Recall with TTL Controls)            | Phase 68     | Planned     |
+| 16  | Prompt Versioning, Registry & Diff Rollback                                      | Phase 68     | Planned     |
+| 17  | A2A (Agent-to-Agent) Protocol Interoperability                                   | Phase 68     | Planned     |
+| 18  | Google Antigravity SDK Bridge                                                    | Phase 68     | Planned     |
+| 19  | Human Feedback Loop (Corrections, Preference Signals & Dataset Capture)          | Phase 68     | Planned     |
+| 20  | MCP Server Operational Tools & Interactive MCP App (`ui://nexus/ops-panel.html`) | Phase 66     | In Progress |
+| 21  | Real Agent Executor CI Evaluation Gate (Non-Mocked Evaluation Runs)              | Phase 70     | Planned     |
+| 22  | AI Output Guardrails & Grounding Verification                                    | Phase 68     | Planned     |
+
+#### Distributed Systems (23-33)
+
+| #   | Capability                                                              | Target Phase | Status      |
+| --- | ----------------------------------------------------------------------- | ------------ | ----------- |
+| 23  | Durable PostgreSQL Execution History & Idempotency Persistence          | Phase 66     | In Progress |
+| 24  | Temporal Checkpoint Resume & Workflow Continuation Signal/Restart       | Phase 66     | In Progress |
+| 25  | Event-Driven Architecture (Typed Domain Event Bus)                      | Phase 69     | Planned     |
+| 26  | Event Sourcing (Immutable Execution Event Store & Projections)          | Phase 69     | Planned     |
+| 27  | CQRS (Separated Command Write Path & Optimized Read Models)             | Phase 69     | Planned     |
+| 28  | Transactional Outbox Pattern (Guaranteed Event Publication)             | Phase 69     | Planned     |
+| 29  | Distributed Rate Limiting & Tenant Quota Enforcement                    | Phase 69     | Planned     |
+| 30  | Circuit Breaker for External Tools & LLM Providers                      | Phase 69     | Planned     |
+| 31  | Bulkhead Isolation (Worker Pool & Tenant Concurrency Partitioning)      | Phase 69     | Planned     |
+| 32  | Backpressure & Adaptive Queue Throttling                                | Phase 69     | Planned     |
+| 33  | Horizontal Worker Scaling, Leader Election/Locks & DR Automated Backups | Phase 69     | Planned     |
+
+#### Production Operations & Performance (34-43)
+
+| #   | Capability                                                                                                    | Target Phase | Status      |
+| --- | ------------------------------------------------------------------------------------------------------------- | ------------ | ----------- |
+| 34  | Real Outbound Webhook Notifications (Budgets, Approvals, DLQ Alerts)                                          | Phase 66     | In Progress |
+| 35  | Live Web UI Wiring (`/approvals`, `/dlq`, `/costs`, `/evaluations`, `/agents`, `/executions`, `/traces/[id]`) | Phase 66     | In Progress |
+| 36  | Keep-Alive Cron Automation (`.github/workflows/keep-alive.yml` & Self-Ping)                                   | Phase 66     | In Progress |
+| 37  | SLO / SLA Definitions & Error Budget Burn-Rate Alerting                                                       | Phase 70     | Planned     |
+| 38  | Real Fault-Injection Failure Lab (Live Runtime Faults vs Stubs)                                               | Phase 70     | Planned     |
+| 39  | Caching Layer & Database Query Optimization (Redis, Indexes, Keyset Pagination)                               | Phase 70     | Planned     |
+| 40  | Load, Stress & Concurrency Test Suites                                                                        | Phase 70     | Planned     |
+| 41  | Reproducible Performance & Recovery Benchmark Report                                                          | Phase 70     | Planned     |
+| 42  | Continuous Trace Correlation (API, Worker, Temporal & LLM Spans)                                              | Phase 70     | Planned     |
+| 43  | Automated DR Verification & Backup Restore Drills                                                             | Phase 69     | Planned     |
+
+#### Developer Experience (44-52)
+
+| #   | Capability                                                             | Target Phase | Status  |
+| --- | ---------------------------------------------------------------------- | ------------ | ------- |
+| 44  | Outbound Webhook Subscriptions & HMAC-Signed Delivery                  | Phase 71     | Planned |
+| 45  | Extensible Plugin Architecture (Tools, Policy Packs, Notifiers)        | Phase 71     | Planned |
+| 46  | NEXUS Ops Chrome Extension (Manifest V3)                               | Phase 71     | Planned |
+| 47  | Developer SDK Updates (Webhooks, A2A, Routing & Streaming Support)     | Phase 71     | Planned |
+| 48  | CLI Tool Updates (Auth, Key Lifecycle, Failure Lab & Evaluation Flows) | Phase 71     | Planned |
+| 49  | Interactive Sandbox & Quickstart Playground Updates                    | Phase 71     | Planned |
+| 50  | Extended Architecture Decision Records (ADRs 006+)                     | Phase 71     | Planned |
+| 51  | Updated Security Threat Model (Sandboxing, Egress, A2A, MCP App, MV3)  | Phase 71     | Planned |
+| 52  | Production Disaster Recovery & Incident Response Runbooks              | Phase 71     | Planned |
+
+---
+
+### Detailed Extended Phase Specifications
+
+#### Phase 66: Core Worker Wiring, Checkpoint Resume, Real Webhooks, MCP + MCP App, CORS & Keep-Alive Crons, Live Web UI Wiring
+
+**Objective:** Eliminate runtime stubs across the worker, API, MCP server, and web dashboard so incident execution, checkpoint recovery, outbound alerting, keep-alive health checks, and operator UI views operate against real services.
+**Deliverables & Checklist:**
+
+- [ ] **Core Worker & Durable History:** Add `PostgresExecutionHistoryStore` backed by `DATABASE_URL` so completed steps and idempotency records survive worker crashes/restarts while keeping `InMemoryExecutionHistoryStore` for unit tests with explicit logging
+- [ ] **Real Agent Activity Wiring:** Wire `TriageAgent`, `InvestigationAgent`, `RootCauseAnalyzer`, `RemediationPlanner`, `ExecutionAgent`, and `CompensationEngine` via `createLLMProviderFromEnv()` inside `createRuntimeIncidentActivities(env)` and `apps/worker/src/main.ts`
+- [ ] **Temporal Checkpoint Resume:** Inject `@Optional() TemporalService` into `CheckpointResumeService` to dispatch real Temporal resume/restart signals when reachable and audit whether Temporal continuation or DB-only fallback occurred
+- [ ] **Real Outbound Webhooks:** Dispatch best-effort HTTP `POST` alerts in `BudgetsService.dispatchWarningIfNeeded`, `WebhookApprovalNotifier`, and `WebhookDlqAlertNotifier` (via `APPROVAL_WEBHOOK_URL` / `DLQ_ALERT_WEBHOOK_URL`) with audit recording and graceful failure handling
+- [ ] **MCP Server & Interactive MCP App:** Expose operational tools (`nexus_executions_list`, `nexus_executions_inspect`, `nexus_agents_list`, `nexus_approvals_pending`, `nexus_incident_trigger`, `nexus_approval_decide`) and interactive MCP App resource `ui://nexus/ops-panel.html` (`text/html;profile=mcp-app`) linked via `nexus_ops_panel`
+- [ ] **CORS & Keep-Alive Crons:** Support multi-origin `CORS_ORIGINS` + `FRONTEND_URL` allowlisting, expose `/health/keepalive`, add opt-in unref'd self-keepalive timer (`KEEPALIVE_PING_URL` / `KEEPALIVE_INTERVAL_MS`), and configure `.github/workflows/keep-alive.yml` (`*/10 * * * *` + `workflow_dispatch`)
+- [ ] **Live Web UI Wiring:** Wire `/approvals`, `/dlq`, `/costs`, `/evaluations`, `/agents`, `/executions`, and `/traces/[id]` in `apps/web` to live `/api/v1/*` endpoints with `credentials: 'include'` and truthful `Live API Connected` vs `Offline Preview` status badges
+      **Acceptance Criteria:** Strict TypeScript check passes, Vitest suites pass across worker/API/MCP/web without fake happy-path stubs, and `PHASES.md` tracks all items.
+
+#### Phase 67: OAuth 2.0 / OIDC, API Key Lifecycle, Secrets Vault, Container/Process Agent Sandboxing, Network Egress Control, Zero-Trust ABAC, Encryption at Rest, PII Redaction & Compliance Reports
+
+**Objective:** Implement enterprise-grade zero-trust identity, workload isolation, data protection, and auditable compliance reporting.
+**Deliverables & Checklist:**
+
+- [ ] **OAuth 2.0 / OIDC Federation:** Support OIDC discovery, PKCE authorization code flow, verified ID token claims, and org-mapped SSO provisioning
+- [ ] **API Key Lifecycle:** Implement scoped API keys (`nexus_live_*`), hashed key storage, expiration, zero-downtime key rotation, and instant revocation
+- [ ] **Secrets Vault Integration:** Provide a secrets provider abstraction (Vault / KMS / encrypted DB store) with short-lived dynamic secret injection into tool executions without exposing raw values to LLM prompts
+- [ ] **Container / Process Agent Sandboxing:** Execute untrusted or high-risk agent tool invocations inside isolated process/container sandboxes with CPU, memory, and filesystem limits
+- [ ] **Network Egress Control:** Enforce outbound domain/IP allowlists and SSRF protections for all sandboxed tools and outbound webhook targets
+- [ ] **Zero-Trust ABAC:** Extend RBAC and policy engine with attribute-based rules (environment, risk score, time window, data classification, tenant attributes)
+- [ ] **Encryption at Rest:** Encrypt sensitive persisted fields (tokens, secrets, checkpoints, memory payloads) via envelope encryption and versioned key rotation
+- [ ] **PII Redaction:** Automatically scrub emails, tokens, secrets, phone numbers, and credentials across logs, OpenTelemetry spans, and LLM context payloads
+- [ ] **Compliance Reports:** Generate exportable SOC2/ISO-aligned audit evidence bundles (access changes, policy denials, approval histories, key rotations)
+      **Acceptance Criteria:** Cross-tenant, SSRF, secret-leak, and ABAC denial tests pass with 100% enforcement coverage.
+
+#### Phase 68: Intelligent Model Routing, Context Window Management, Permission-Aware RAG, Long-Term Agent Memory, Prompt Versioning, A2A Protocol, Google Antigravity SDK Bridge & Human Feedback Loop
+
+**Objective:** Upgrade NEXUS AI execution from static LLM calls to governed, cost-aware, interoperable, self-improving agent intelligence.
+**Deliverables & Checklist:**
+
+- [ ] **Intelligent Model Routing:** Route requests dynamically across local (Ollama) and cloud providers (OpenRouter, Groq, Gemini) based on task complexity, latency budget, cost tier, and provider health
+- [ ] **Context Window Management:** Enforce token counting, priority-based prompt packing, conversation summarization, and safe truncation before every LLM invocation
+- [ ] **Permission-Aware RAG:** Index operational runbooks/incidents with tenant and RBAC/ABAC ACL metadata so retrieval strictly filters documents authorized for the calling user/agent
+- [ ] **Long-Term Agent Memory:** Persist episodic execution learnings and semantic entity memory scoped by `organizationId` and `agentId` with configurable retention/deletion policies
+- [ ] **Prompt Versioning:** Store immutable prompt templates with semantic versions, changelog metadata, canary traffic split, and one-click rollback
+- [ ] **A2A Protocol:** Implement Agent-to-Agent discovery cards (`/.well-known/agent.json`) and authenticated task delegation/streaming endpoints
+- [ ] **Google Antigravity SDK Bridge:** Provide a typed adapter bridging NEXUS agents, tools, and policy gates with the Google Antigravity SDK runtime
+- [ ] **Human Feedback Loop:** Capture operator thumbs-up/down, edit diffs, and root-cause corrections from `/approvals` and `/traces/[id]` into curated evaluation datasets
+      **Acceptance Criteria:** Routing fallback, ACL-isolated RAG retrieval, prompt rollback, and A2A handshake tests pass.
+
+#### Phase 69: Event-Driven Architecture, Event Sourcing, CQRS, Outbox Pattern, Rate/Quota Limits, Circuit Breaker, Bulkhead, Backpressure, Horizontal Worker Scaling, Leader Election/Locks & DR Automated Backups
+
+**Objective:** Harden distributed coordination, fault isolation, and horizontal scalability under concurrent multi-tenant load.
+**Deliverables & Checklist:**
+
+- [ ] **Event-Driven Architecture:** Define versioned domain event contracts and typed internal/external event bus publishing
+- [ ] **Event Sourcing:** Persist append-only execution domain events and deterministic state projection rebuilders
+- [ ] **CQRS:** Separate transactional command handlers from denormalized read projections powering dashboard queries and execution search
+- [ ] **Transactional Outbox Pattern:** Atomically persist outbox records alongside state mutations and relay them reliably with at-least-once delivery and idempotent consumers
+- [ ] **Rate & Quota Limits:** Enforce per-tenant, per-user, and per-agent token/execution/request sliding-window quotas with HTTP `429` + `Retry-After`
+- [ ] **Circuit Breaker:** Wrap external tool adapters and LLM providers in configurable open/half-open/closed circuit breakers with telemetry events
+- [ ] **Bulkhead Isolation:** Partition worker concurrency pools and semaphore slots per organization and workload criticality to prevent noisy-neighbor starvation
+- [ ] **Backpressure:** Monitor Temporal task queue depth and database pool saturation to shed or defer low-priority intake gracefully
+- [ ] **Horizontal Worker Scaling & Leader Election:** Support multi-replica stateless workers using Redis/PostgreSQL advisory locks for singleton cron/outbox leadership
+- [ ] **DR Automated Backups:** Schedule automated encrypted PostgreSQL/MongoDB snapshots with retention policies and periodic restore verification
+      **Acceptance Criteria:** Outbox crash-recovery, circuit-breaker trip/recover, bulkhead isolation, and multi-worker lock contention tests pass.
+
+#### Phase 70: SLO/SLA & Error Budgets, Real Fault-Injection Failure Lab, Real Agent Executor CI Evaluation Gate, Caching/Query Optimization, Load/Stress/Concurrency Tests & Reproducible Benchmark Report
+
+**Objective:** Measure and prove production reliability, latency, AI quality, and recovery under real faults and sustained load.
+**Deliverables & Checklist:**
+
+- [ ] **SLO / SLA & Error Budgets:** Define availability, P95 latency, and workflow recovery SLOs with burn-rate calculations and budget exhaustion alerts
+- [ ] **Real Fault-Injection Failure Lab:** Upgrade Failure Lab to inject real worker crashes, DB/Redis timeouts, LLM rate limits, and network faults (preserving explicit labeling when running in simulation mode)
+- [ ] **Real Agent Executor CI Evaluation Gate:** Run CI evaluation suites against real agent execution pipelines (using deterministic replay or live test providers) and block merges on accuracy/policy regressions
+- [ ] **Caching & Query Optimization:** Implement Redis cache-aside for hot agent/policy/tool reads, add composite DB indexes, eliminate `SELECT *`, and enforce keyset pagination
+- [ ] **Load, Stress & Concurrency Tests:** Execute reproducible normal, peak, spike, and concurrent approval/idempotency tests against live API + worker instances
+- [ ] **Reproducible Benchmark Report:** Publish scripted benchmark results (`scripts/benchmark.ts` -> `docs/evaluations/benchmark-report.md`) comparing baseline vs injected-fault recovery rates, P95 latency, and cost per task
+      **Acceptance Criteria:** Evaluation CI gate blocks synthetic regressions, load tests meet P95 targets, and benchmark metrics reproduce from committed scripts.
+
+#### Phase 71: Webhook Subscriptions, Plugin Architecture, NEXUS Ops Chrome Extension (MV3), SDK/CLI/Sandbox Updates, ADRs, Threat Model & DR Runbooks
+
+**Objective:** Complete the developer and operator ecosystem with extensible integrations, browser tooling, and up-to-date architectural and operational documentation.
+**Deliverables & Checklist:**
+
+- [ ] **Webhook Subscriptions:** Allow tenants to register/manage event webhook endpoints with event filters, HMAC-SHA256 signatures, exponential retry backoff, and delivery logs
+- [ ] **Plugin Architecture:** Define a versioned plugin manifest and lifecycle loader for custom tools, policy evaluators, and notification channels
+- [ ] **NEXUS Ops Chrome Extension (MV3):** Build a Manifest V3 browser extension for instant pending-approval triage, live execution status badges, and deep-links to `/traces/[id]`
+- [ ] **SDK, CLI & Sandbox Updates:** Update `@nexus/sdk`, `@nexus/cli`, and interactive sandbox examples to support webhook verification, API key rotation, A2A tasks, and Failure Lab triggers
+- [ ] **Architecture Decision Records (ADRs 006+):** Document key architectural choices for Phases 66-71 (OIDC/ABAC, sandboxing, CQRS/outbox, model routing, MV3 extension)
+- [ ] **Threat Model Update:** Expand `docs/threat-model/security-threats.md` to cover sandbox escapes, SSRF/egress bypass, A2A spoofing, MCP App XSS/CSP, and Chrome extension permissions
+- [ ] **DR Runbooks:** Commit step-by-step disaster recovery, database restore, Temporal namespace recovery, and secret-compromise rotation runbooks in `docs/operations/`
+      **Acceptance Criteria:** Extension builds cleanly under MV3, SDK/CLI integration tests pass, and ADRs/threat model/runbooks are reviewed and committed.
+
+---
+
+### Production Readiness Checklist (Cross-Phase Verification)
+
+> Tracked honestly across Phases 66-71. Items remain unchecked until implemented and verified in code/CI.
+
+#### Core
+
+- [ ] Standalone Temporal worker executes real incident lifecycle agents (`TriageAgent` through `CompensationEngine`) when `DATABASE_URL` and LLM providers are configured
+- [ ] PostgreSQL `execution_steps` and idempotency persistence survive worker crashes and process restarts
+- [ ] Checkpoint resume signals or restarts Temporal workflows when Temporal is reachable and records fallback metadata honestly
+- [ ] Event sourcing, CQRS read projections, and transactional outbox guarantee consistent state and event delivery
+- [ ] Horizontal worker scaling, distributed leader election, bulkhead isolation, and backpressure protect multi-tenant throughput
+
+#### Security
+
+- [ ] CORS restricted to explicit `CORS_ORIGINS` and `FRONTEND_URL` allowlists in production (`credentials: true`)
+- [ ] OAuth 2.0 / OIDC SSO, scoped API key rotation/revocation, and zero-trust ABAC policy evaluation enforced across all routes
+- [ ] Secrets Vault injection and envelope encryption at rest prevent plaintext credential exposure
+- [ ] High-risk agent tools execute inside isolated sandboxes with strict network egress allowlists and SSRF defenses
+- [ ] PII redaction scrubs sensitive values from logs, OpenTelemetry traces, and LLM context payloads
+- [ ] Compliance evidence exports, updated Threat Model, and security incident runbooks maintained
+
+#### AI
+
+- [ ] Intelligent model routing selects optimal local/cloud LLM providers with automatic fallback and circuit breaking
+- [ ] Context window budgeting prevents token-limit overflows and isolates untrusted retrieved content
+- [ ] Permission-aware RAG enforces tenant and user/agent ACL filtering before prompt assembly
+- [ ] Long-term agent memory, prompt versioning/rollback, A2A protocol, Google Antigravity SDK bridge, and human feedback capture operate end-to-end
+- [ ] MCP server exposes operational tools plus interactive MCP App UI (`ui://nexus/ops-panel.html`)
+
+#### Observability
+
+- [ ] OpenTelemetry traces correlate API requests, Temporal workflows, worker activities, LLM calls, and outbound webhooks via unified trace/request IDs
+- [ ] Real outbound alert dispatchers (budgets, approvals, DLQ) log delivery outcomes and audit events
+- [ ] Live Web UI (`/approvals`, `/dlq`, `/costs`, `/evaluations`, `/agents`, `/executions`, `/traces/[id]`) renders real `/api/v1/*` telemetry and truthful `Live API Connected` / `Offline Preview` indicators
+- [ ] SLOs, error budget burn-rate alerts, and NEXUS Ops Chrome Extension (MV3) surface actionable operator visibility
+
+#### AI-Quality
+
+- [ ] Real agent executor evaluation suite runs in CI and gates merges against accuracy, hallucination, and policy-compliance thresholds
+- [ ] Human feedback corrections feed directly into regression evaluation test cases
+- [ ] Output Zod schema validation and grounding checks verify every agent step before side-effect execution
+
+#### Testing
+
+- [ ] Strict TypeScript (`tsc --noEmit`), ESLint, and Prettier pass across all workspaces with zero `any` regressions
+- [ ] Unit, integration, and cross-tenant security tests cover worker durability, MCP tools/app, webhooks, and Web UI states
+- [ ] Real fault-injection Failure Lab exercises live crashes, timeouts, and provider outages
+- [ ] Load, stress, and concurrency suites verify P95 latency, duplicate prevention, and recovery targets with reproducible benchmarks
+
+#### Deployment
+
+- [ ] `/health/keepalive` endpoint, unref'd self-keepalive timer, and `.github/workflows/keep-alive.yml` cron (`*/10 * * * *`) prevent free-tier cold starts safely
+- [ ] Automated encrypted DR backups and documented restore runbooks tested on schedule
+- [ ] CI/CD pipelines build, evaluate, scan, and deploy API, worker, web, MCP server, SDK, CLI, and Chrome extension artifacts
+
+---
+
+## Production Engineering Expansion: Phases 72-143
+
+Added 2026-12-12. These 72 phases are planned work, not completed capabilities. Existing phases and uncommitted implementation require independent verification.
+
+Execution rule: implement each phase, run its targeted and affected regression checks, debug failures, record observed evidence, then commit locally on master before the next phase. Push is deferred until the end. External deployment and live-provider claims require live evidence. Skipped tests do not count as passes.
+
+CORS controls browser access. Cron monitoring and self-pings do not guarantee that a host never sleeps; always-on operation requires supported hosting configuration and capacity. No zero-downtime promise is made.
+
+### Phase 72: Temporal outcome integrity
+
+**Priority:** Priority 1: core
+**Status:** Planned; unverified.
+
+- [ ] Implement: Workflow results distinguish blocked, compensated, failed and verified recovery; no placeholder health success.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 73: Durable activity retries
+
+**Priority:** Priority 1: core
+**Status:** Planned; unverified.
+
+- [ ] Implement: Transient failures retry within bounded time; permanent policy failures terminate; replay tests prove deterministic execution.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 74: Crash-safe idempotency
+
+**Priority:** Priority 1: core
+**Status:** Planned; unverified.
+
+- [ ] Implement: Concurrent attempts share a persistent unique operation key and never repeat committed external effects.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 75: Incident agent handoffs
+
+**Priority:** Priority 1: core
+**Status:** Planned; unverified.
+
+- [ ] Implement: Triage, investigation, RCA and remediation exchange validated tenant-scoped artifacts through the real execution path.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 76: Approval correlation
+
+**Priority:** Priority 1: core
+**Status:** Planned; unverified.
+
+- [ ] Implement: Approval signals bind tenant, execution, plan revision and expiry; stale or replayed decisions cannot authorize actions.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 77: Policy enforcement
+
+**Priority:** Priority 1: core
+**Status:** Planned; unverified.
+
+- [ ] Implement: Every tool invocation checks current agent identity, resource scope and approval state before execution.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 78: MCP transport integration
+
+**Priority:** Priority 1: core
+**Status:** Planned; unverified.
+
+- [ ] Implement: Authenticated MCP clients negotiate capabilities, enforce timeouts and validate tool schemas.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 79: Operational diagnostic tools
+
+**Priority:** Priority 1: core
+**Status:** Planned; unverified.
+
+- [ ] Implement: Two configured real read-only tools return source evidence with tenant isolation; unconfigured tools fail explicitly.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 80: Trace propagation
+
+**Priority:** Priority 1: core
+**Status:** Planned; unverified.
+
+- [ ] Implement: API, Temporal activities, agents and tools share OpenTelemetry trace context across retries.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 81: Token and cost accounting
+
+**Priority:** Priority 1: core
+**Status:** Planned; unverified.
+
+- [ ] Implement: Persist provider-reported usage with versioned prices and idempotent cost aggregation.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 82: Offline incident evaluations
+
+**Priority:** Priority 1: core
+**Status:** Planned; unverified.
+
+- [ ] Implement: Version representative incidents and expected evidence, policy decisions and recovery outcomes.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 83: CI evaluation regression gates
+
+**Priority:** Priority 1: core
+**Status:** Planned; unverified.
+
+- [ ] Implement: CI runs the real deterministic agent pipeline and fails on accuracy, grounding or policy regressions.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 84: OIDC authorization code flow
+
+**Priority:** Priority 2: advanced engineering
+**Status:** Planned; unverified.
+
+- [ ] Implement: Validate issuer, audience, nonce, state and PKCE using discovery and rotating JWKS.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 85: OIDC sessions and logout
+
+**Priority:** Priority 2: advanced engineering
+**Status:** Planned; unverified.
+
+- [ ] Implement: Secure sessions expire and revoke correctly; tenant membership is resolved server-side.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 86: API key issuance and scopes
+
+**Priority:** Priority 2: advanced engineering
+**Status:** Planned; unverified.
+
+- [ ] Implement: Display new keys once, store only hashes and enforce tenant, scope and expiry on requests.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 87: API key rotation and revocation
+
+**Priority:** Priority 2: advanced engineering
+**Status:** Planned; unverified.
+
+- [ ] Implement: Overlap windows and immediate revocation work across replicas with auditable lifecycle events.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 88: Secrets provider abstraction
+
+**Priority:** Priority 2: advanced engineering
+**Status:** Planned; unverified.
+
+- [ ] Implement: Resolve secret references at runtime from configured vault providers without returning plaintext in APIs.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 89: Vault credential rotation
+
+**Priority:** Priority 2: advanced engineering
+**Status:** Planned; unverified.
+
+- [ ] Implement: Short-lived credentials renew and rotate without process restart; revoked leases stop access.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 90: Encryption at rest
+
+**Priority:** Priority 2: advanced engineering
+**Status:** Planned; unverified.
+
+- [ ] Implement: Envelope encryption uses versioned managed keys and supports tested key rotation and decryption failure handling.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 91: TLS and service identity
+
+**Priority:** Priority 2: advanced engineering
+**Status:** Planned; unverified.
+
+- [ ] Implement: External and internal services validate TLS certificates and authenticated workload identities.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 92: Resource-level authorization
+
+**Priority:** Priority 2: advanced engineering
+**Status:** Planned; unverified.
+
+- [ ] Implement: Tenant and resource ABAC checks deny unknown actions and cross-tenant object references.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 93: Zero-trust service boundaries
+
+**Priority:** Priority 2: advanced engineering
+**Status:** Planned; unverified.
+
+- [ ] Implement: Each API, worker, MCP and agent hop authenticates and authorizes its peer independently.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 94: Container agent isolation
+
+**Priority:** Priority 2: advanced engineering
+**Status:** Planned; unverified.
+
+- [ ] Implement: Tools run non-root with read-only roots, resource limits, dropped capabilities and enforced deadlines.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 95: Network egress enforcement
+
+**Priority:** Priority 2: advanced engineering
+**Status:** Planned; unverified.
+
+- [ ] Implement: Default-deny network policy blocks private, metadata and unapproved destinations including redirect and DNS bypasses.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 96: PII detection and redaction
+
+**Priority:** Priority 2: advanced engineering
+**Status:** Planned; unverified.
+
+- [ ] Implement: Logs, traces and model inputs redact configured PII patterns with tests for structured and nested payloads.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 97: Audit evidence exports
+
+**Priority:** Priority 2: advanced engineering
+**Status:** Planned; unverified.
+
+- [ ] Implement: Append-only security audit records support tenant-scoped exports, retention and access logs.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 98: Multi-provider gateway
+
+**Priority:** Priority 2: advanced engineering
+**Status:** Planned; unverified.
+
+- [ ] Implement: At least two configured providers implement streaming, cancellation, usage and normalized errors.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 99: Intelligent model routing
+
+**Priority:** Priority 2: advanced engineering
+**Status:** Planned; unverified.
+
+- [ ] Implement: Policy selects providers by capabilities, data residency, context limits, latency and cost budgets.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 100: Provider fallback
+
+**Priority:** Priority 2: advanced engineering
+**Status:** Planned; unverified.
+
+- [ ] Implement: Only retryable failures fail over; deadlines, cancellation and duplicate charges are bounded and recorded.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 101: Structured output validation
+
+**Priority:** Priority 2: advanced engineering
+**Status:** Planned; unverified.
+
+- [ ] Implement: Schema-invalid model output cannot reach tool execution; bounded repair is observable.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 102: RAG ingestion pipeline
+
+**Priority:** Priority 2: advanced engineering
+**Status:** Planned; unverified.
+
+- [ ] Implement: Versioned documents are chunked, embedded and deleted consistently with source provenance.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 103: Permission-aware retrieval
+
+**Priority:** Priority 2: advanced engineering
+**Status:** Planned; unverified.
+
+- [ ] Implement: Tenant and resource permissions filter candidates before context assembly and are rechecked after ACL changes.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 104: Long-term agent memory
+
+**Priority:** Priority 2: advanced engineering
+**Status:** Planned; unverified.
+
+- [ ] Implement: Tenant-scoped memory has explicit consent, retention, deletion and provenance controls.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 105: Context window budgeting
+
+**Priority:** Priority 2: advanced engineering
+**Status:** Planned; unverified.
+
+- [ ] Implement: Reserve output tokens, rank evidence and truncate safely without removing mandatory policy instructions.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 106: Prompt and context versions
+
+**Priority:** Priority 2: advanced engineering
+**Status:** Planned; unverified.
+
+- [ ] Implement: Executions record immutable prompt, context and configuration versions with tested rollback.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 107: Human feedback capture
+
+**Priority:** Priority 2: advanced engineering
+**Status:** Planned; unverified.
+
+- [ ] Implement: Authorized corrections link to execution evidence and become reviewed regression fixtures.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 108: Multi-agent messaging
+
+**Priority:** Priority 2: advanced engineering
+**Status:** Planned; unverified.
+
+- [ ] Implement: Typed messages have authenticated sender, tenant scope, correlation and bounded delivery semantics.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 109: A2A task protocol
+
+**Priority:** Priority 2: advanced engineering
+**Status:** Planned; unverified.
+
+- [ ] Implement: Versioned agent capabilities, task lifecycle, cancellation and authenticated messages interoperate in contract tests.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 110: Domain event contracts
+
+**Priority:** Priority 3: production quality
+**Status:** Planned; unverified.
+
+- [ ] Implement: Versioned event envelopes carry tenant, aggregate, sequence and correlation identifiers.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 111: Event sourcing
+
+**Priority:** Priority 3: production quality
+**Status:** Planned; unverified.
+
+- [ ] Implement: Append-only events use optimistic concurrency and deterministic replay to rebuild aggregate state.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 112: CQRS projections
+
+**Priority:** Priority 3: production quality
+**Status:** Planned; unverified.
+
+- [ ] Implement: Read models rebuild idempotently and expose lag without losing tenant boundaries.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 113: Transactional outbox
+
+**Priority:** Priority 3: production quality
+**Status:** Planned; unverified.
+
+- [ ] Implement: State and event persist atomically; crash-safe relays and deduplicating consumers prove delivery.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 114: Rate limiting
+
+**Priority:** Priority 3: production quality
+**Status:** Planned; unverified.
+
+- [ ] Implement: Shared per-tenant and per-principal limits return 429 and Retry-After consistently across replicas.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 115: Quota enforcement
+
+**Priority:** Priority 3: production quality
+**Status:** Planned; unverified.
+
+- [ ] Implement: Atomic request, execution and token reservations prevent concurrent budget overspend.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 116: Circuit breakers
+
+**Priority:** Priority 3: production quality
+**Status:** Planned; unverified.
+
+- [ ] Implement: Providers and tools enforce closed, open and bounded half-open probes with observable recovery.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 117: Bulkhead isolation
+
+**Priority:** Priority 3: production quality
+**Status:** Planned; unverified.
+
+- [ ] Implement: Per-tenant and workload concurrency pools prevent one tenant exhausting all capacity.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 118: Backpressure
+
+**Priority:** Priority 3: production quality
+**Status:** Planned; unverified.
+
+- [ ] Implement: Queue and connection-pool saturation reject or defer intake with bounded pending work.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 119: Horizontal worker scaling
+
+**Priority:** Priority 3: production quality
+**Status:** Planned; unverified.
+
+- [ ] Implement: Multiple workers safely consume one task queue; draining and rolling replacement preserve execution.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 120: Distributed locks and leaders
+
+**Priority:** Priority 3: production quality
+**Status:** Planned; unverified.
+
+- [ ] Implement: Lease expiry, fencing and owner-safe unlock prevent stale leaders from mutating singleton work.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 121: Encrypted automated backups
+
+**Priority:** Priority 3: production quality
+**Status:** Planned; unverified.
+
+- [ ] Implement: Scheduled database backups encrypt, verify integrity, enforce retention and report failure.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 122: Restore drills
+
+**Priority:** Priority 3: production quality
+**Status:** Planned; unverified.
+
+- [ ] Implement: Restore isolated backups and Temporal persistence; measure achieved RPO and RTO.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 123: SLO and SLA definitions
+
+**Priority:** Priority 3: production quality
+**Status:** Planned; unverified.
+
+- [ ] Implement: Availability, latency and recovery indicators distinguish measured SLOs from contractual commitments.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 124: Error budgets
+
+**Priority:** Priority 3: production quality
+**Status:** Planned; unverified.
+
+- [ ] Implement: Windowed budget and multi-window burn calculations handle missing data and low traffic correctly.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 125: Alert delivery
+
+**Priority:** Priority 3: production quality
+**Status:** Planned; unverified.
+
+- [ ] Implement: Deduplicated incident notifications retry with bounded delivery and operator-visible failures.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 126: Load testing
+
+**Priority:** Priority 3: production quality
+**Status:** Planned; unverified.
+
+- [ ] Implement: Reproducible live API and worker load records throughput, error rates and percentile latency.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 127: Stress and soak testing
+
+**Priority:** Priority 3: production quality
+**Status:** Planned; unverified.
+
+- [ ] Implement: Saturation and sustained-load runs identify capacity, leaks, recovery and safe operating limits.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 128: Concurrency testing
+
+**Priority:** Priority 3: production quality
+**Status:** Planned; unverified.
+
+- [ ] Implement: Concurrent approvals, idempotency, quotas and outbox consumers preserve invariants under real storage contention.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 129: Failure injection
+
+**Priority:** Priority 3: production quality
+**Status:** Planned; unverified.
+
+- [ ] Implement: Isolated tests exercise worker death, database outage, provider throttling and recovery with recorded outcomes.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 130: Performance benchmarks
+
+**Priority:** Priority 3: production quality
+**Status:** Planned; unverified.
+
+- [ ] Implement: Versioned scripts and environment metadata produce actual before-and-after measurements without fabricated targets.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 131: Query optimization
+
+**Priority:** Priority 3: production quality
+**Status:** Planned; unverified.
+
+- [ ] Implement: Explain plans, composite indexes and keyset pagination reduce measured hot-query cost.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 132: Caching correctness
+
+**Priority:** Priority 3: production quality
+**Status:** Planned; unverified.
+
+- [ ] Implement: Tenant-scoped cache keys, invalidation and bounded TTL preserve authorization and consistency.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 133: Graceful degradation
+
+**Priority:** Priority 3: production quality
+**Status:** Planned; unverified.
+
+- [ ] Implement: Unavailable optional dependencies produce explicit degraded states; required safety dependencies fail closed.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 134: Health and readiness
+
+**Priority:** Priority 3: production quality
+**Status:** Planned; unverified.
+
+- [ ] Implement: Liveness, readiness and dependency checks have deadlines and accurately distinguish unavailable from healthy.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 135: REST and OpenAPI contracts
+
+**Priority:** Priority 3: production quality
+**Status:** Planned; unverified.
+
+- [ ] Implement: Public routes validate requests and responses with documented authentication, pagination and errors.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 136: TypeScript SDK
+
+**Priority:** Priority 3: production quality
+**Status:** Planned; unverified.
+
+- [ ] Implement: Typed clients implement cancellation, pagination, retries and normalized errors against contract tests.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 137: CLI operations
+
+**Priority:** Priority 3: production quality
+**Status:** Planned; unverified.
+
+- [ ] Implement: CLI supports incident, approval and execution workflows with safe credential references and nonzero failure exits.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 138: Webhook subscriptions
+
+**Priority:** Priority 3: production quality
+**Status:** Planned; unverified.
+
+- [ ] Implement: Tenant-scoped subscriptions use signed deliveries, SSRF controls, secret rotation and retry/dead-letter management.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 139: Plugin lifecycle
+
+**Priority:** Priority 3: production quality
+**Status:** Planned; unverified.
+
+- [ ] Implement: Versioned manifests declare permissions and load, disable and uninstall with isolation and compatibility validation.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 140: Integration and local sandbox
+
+**Priority:** Priority 3: production quality
+**Status:** Planned; unverified.
+
+- [ ] Implement: Reproducible local infrastructure and fixtures run real integration tests; CI rejects skipped required dependencies.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 141: ADRs and deployment runbooks
+
+**Priority:** Priority 3: production quality
+**Status:** Planned; unverified.
+
+- [ ] Implement: Record implemented decisions and operator-tested deployment, rollback, rotation and disaster-recovery procedures.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 142: CORS and always-on operations
+
+**Priority:** Priority 3: production quality
+**Status:** Planned; unverified.
+
+- [ ] Implement: Exact origin allowlists and cron monitoring are tested; deployed minimum replicas and hosting policy are verified separately.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
+
+### Phase 143: Production deployment acceptance
+
+**Priority:** Priority 3: production quality
+**Status:** Planned; unverified.
+
+- [ ] Implement: Deploy frontend, API, workers and dependencies; run smoke, restore, security and SLO checks before final push approval/status.
+- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [ ] Record evidence and create a local master commit; do not push yet.
