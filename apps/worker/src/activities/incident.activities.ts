@@ -3,6 +3,8 @@
  * Phase 18 & Phase 19: Temporal Activity Registration
  */
 
+import { ApplicationFailure } from '@temporalio/activity';
+
 import {
   type CompensationAlertNotifier,
   type CompensationDeadLetterSink,
@@ -312,8 +314,9 @@ export function createIncidentActivities(
               : undefined;
           const investigation = input.investigationResult ?? storedInvResult;
           if (investigation === undefined) {
-            throw new Error(
-              `RootCauseAnalyzer requires prior investigationResult for execution "${input.executionId}"`
+            throw ApplicationFailure.nonRetryable(
+              `RootCauseAnalyzer requires prior investigationResult for execution "${input.executionId}"`,
+              'NexusInvalidActivityInput'
             );
           }
 
@@ -383,8 +386,19 @@ export function createIncidentActivities(
               : undefined;
           const plan = input.remediationPlan ?? storedPlan;
           if (plan === undefined) {
-            throw new Error(
-              `ExecutionAgent requires a remediationPlan for execution "${input.executionId}"`
+            throw ApplicationFailure.nonRetryable(
+              `ExecutionAgent requires a remediationPlan for execution "${input.executionId}"`,
+              'NexusInvalidActivityInput'
+            );
+          }
+
+          if (
+            plan.status === 'invalidated' ||
+            (plan.requiresHumanApproval && input.approvalStatus !== 'approved')
+          ) {
+            throw ApplicationFailure.nonRetryable(
+              'Remediation plan is invalidated or lacks approval',
+              'NexusPolicyDenied'
             );
           }
 

@@ -12,6 +12,7 @@ import {
 } from '@temporalio/workflow';
 
 import type { ActivityStageResult, IncidentWorkflowInput } from '../activities/incident.activities';
+import { INCIDENT_ACTIVITY_RETRY_POLICY, INCIDENT_ACTIVITY_TIMEOUTS } from '../activity-policy';
 
 export type { ActivityStageResult, IncidentWorkflowInput };
 
@@ -65,14 +66,8 @@ const activities = proxyActivities<{
   executeRemediationActivity(input: IncidentWorkflowInput): Promise<ActivityStageResult>;
   verifyRecoveryActivity(input: IncidentWorkflowInput): Promise<ActivityStageResult>;
 }>({
-  startToCloseTimeout: '30 seconds',
-  scheduleToCloseTimeout: '5 minutes',
-  heartbeatTimeout: '60 seconds',
-  retry: {
-    maximumAttempts: 5,
-    initialInterval: '1 second',
-    backoffCoefficient: 2,
-  },
+  ...INCIDENT_ACTIVITY_TIMEOUTS,
+  retry: INCIDENT_ACTIVITY_RETRY_POLICY,
 });
 
 /**

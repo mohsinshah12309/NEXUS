@@ -1407,9 +1407,9 @@ CORS controls browser access. Cron monitoring and self-pings do not guarantee th
 ### Phase 73: Durable activity retries
 
 **Priority:** Priority 1: core
-**Status:** Planned; unverified.
+**Status:** Implemented; local retry and replay tests passed. Evidence: `docs/verification/phase-73.md`.
 
-- [ ] Implement: Transient failures retry within bounded time; permanent policy failures terminate; replay tests prove deterministic execution.
+- [x] Implement: Transient failures retry within bounded time; permanent policy failures terminate; replay tests prove deterministic execution.
 - [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
 - [ ] Debug failures and repeat the relevant validators after the final edit.
 - [ ] Record evidence and create a local master commit; do not push yet.
