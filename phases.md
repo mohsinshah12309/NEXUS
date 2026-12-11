@@ -1380,7 +1380,7 @@ This section extends NEXUS beyond the initial 65 foundation phases into full pro
 
 #### Deployment
 
-- [ ] `/health/keepalive` endpoint, unref'd self-keepalive timer, and `.github/workflows/keep-alive.yml` cron (`*/10 * * * *`) prevent free-tier cold starts safely
+- [ ] `/health/keepalive` endpoint, unref'd self-keepalive timer, and `.github/workflows/keep-alive.yml` cron (`*/10 * * * *`) monitor availability; always-on hosting must be configured separately
 - [ ] Automated encrypted DR backups and documented restore runbooks tested on schedule
 - [ ] CI/CD pipelines build, evaluate, scan, and deploy API, worker, web, MCP server, SDK, CLI, and Chrome extension artifacts
 
@@ -1397,9 +1397,9 @@ CORS controls browser access. Cron monitoring and self-pings do not guarantee th
 ### Phase 72: Temporal outcome integrity
 
 **Priority:** Priority 1: core
-**Status:** Planned; unverified.
+**Status:** Implemented; local worker and live Temporal outcome/replay checks passed. Production deployment and historical production replay remain unverified. Evidence: `docs/verification/phase-72.md`.
 
-- [ ] Implement: Workflow results distinguish blocked, compensated, failed and verified recovery; no placeholder health success.
+- [x] Implement: Workflow results distinguish blocked, compensated, failed and verified recovery; no placeholder health success.
 - [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
 - [ ] Debug failures and repeat the relevant validators after the final edit.
 - [ ] Record evidence and create a local master commit; do not push yet.

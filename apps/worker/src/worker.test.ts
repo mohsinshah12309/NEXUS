@@ -19,10 +19,14 @@ import {
   InMemoryCheckpointResumeAuditRecorder,
   InMemoryExecutionHistoryStore,
   MAX_CHECKPOINT_RESUMES,
+  PostgresExecutionHistoryStore,
+  type PostgresQueryExecutor,
   TEMPORAL_NAMESPACE,
   TEMPORAL_TASK_QUEUE,
   computeReconnectDelayMs,
+  createExecutionHistoryStoreFromEnv,
   createIncidentActivities,
+  createRuntimeIncidentActivities,
   executeIdempotentActivity,
   incidentActivities,
   initializeWorker,
@@ -776,5 +780,252 @@ describe('Phase 18 Temporal Worker Initialization unit tests', () => {
       })
     ).rejects.toThrow(`max ${MAX_CHECKPOINT_RESUMES} resumes`);
     expect(auditRecorder.entries[1]?.action).toBe('EXECUTION_RESUME_LIMIT_EXCEEDED');
+  });
+
+  it('Phase 66: persists and replays steps across worker instances via PostgresExecutionHistoryStore and selects store by DATABASE_URL', async () => {
+    const logs: string[] = [];
+    const memoryStore = createExecutionHistoryStoreFromEnv(
+      {},
+      {
+        info: (msg) => logs.push(`info:${msg}`),
+        warn: (msg) => logs.push(`warn:${msg}`),
+        error: (msg) => logs.push(`error:${msg}`),
+      }
+    );
+    expect(memoryStore).toBeInstanceOf(InMemoryExecutionHistoryStore);
+    expect(logs.some((line) => line.includes('DATABASE_URL is not configured'))).toBe(true);
+
+    const pgLogs: string[] = [];
+    const pgStoreFromEnv = createExecutionHistoryStoreFromEnv(
+      { DATABASE_URL: 'postgresql://nexus:super-secret@localhost:5432/nexus_relational' },
+      {
+        info: (msg, meta) => pgLogs.push(`info:${msg}:${JSON.stringify(meta ?? {})}`),
+        warn: (msg) => pgLogs.push(`warn:${msg}`),
+        error: (msg) => pgLogs.push(`error:${msg}`),
+      }
+    );
+    expect(pgStoreFromEnv).toBeInstanceOf(PostgresExecutionHistoryStore);
+    expect(pgLogs.join('\n')).not.toContain('super-secret');
+
+    // Simulate persistent PostgreSQL rows shared across two independent worker processes
+    const persistedRows = new Map<string, Record<string, unknown>>();
+    const sqlHistory: string[] = [];
+    const fakeExecutor: PostgresQueryExecutor = {
+      query: async <TRow extends Record<string, unknown>>(
+        queryText: string,
+        values: unknown[] = []
+      ): Promise<{ readonly rows: readonly TRow[] }> => {
+        sqlHistory.push(queryText.trim());
+        if (queryText.includes('INSERT INTO worker_execution_checkpoints')) {
+          const [
+            executionId,
+            organizationId,
+            stepName,
+            idempotencyKey,
+            attempt,
+            status,
+            resultJson,
+            tokenUsageJson,
+            durationMs,
+            completedAt,
+          ] = values;
+          const key = `${String(executionId)}:${String(idempotencyKey)}`;
+          if (!persistedRows.has(key)) {
+            persistedRows.set(key, {
+              execution_id: executionId,
+              organization_id: organizationId,
+              step_name: stepName,
+              idempotency_key: idempotencyKey,
+              attempt,
+              status,
+              result: JSON.parse(String(resultJson)),
+              token_usage: tokenUsageJson !== null ? JSON.parse(String(tokenUsageJson)) : null,
+              duration_ms: durationMs,
+              completed_at: completedAt,
+            });
+          }
+          return { rows: [] };
+        }
+        if (queryText.includes('FROM worker_execution_checkpoints')) {
+          const [executionId, idempotencyKey] = values;
+          const row = persistedRows.get(`${String(executionId)}:${String(idempotencyKey)}`);
+          return { rows: row !== undefined ? [row as TRow] : [] };
+        }
+        return { rows: [] };
+      },
+    };
+
+    const worker1Store = new PostgresExecutionHistoryStore({ executor: fakeExecutor });
+    let execCount = 0;
+    const first = await executeIdempotentActivity({
+      executionId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      organizationId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      stepName: 'triage',
+      idempotencyKey: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa:triage',
+      historyStore: worker1Store,
+      execute: async () => {
+        execCount += 1;
+        return {
+          result: { stage: 'triage', summary: 'DB pool saturated' },
+          tokenUsage: { inputTokens: 12, outputTokens: 8, totalTokens: 20 },
+        };
+      },
+    });
+    expect(first.reusedCachedResult).toBe(false);
+    expect(execCount).toBe(1);
+    expect(
+      sqlHistory.some((q) => q.includes('CREATE TABLE IF NOT EXISTS worker_execution_checkpoints'))
+    ).toBe(true);
+    expect(sqlHistory.some((q) => q.includes('INSERT INTO execution_steps'))).toBe(true);
+
+    // Brand-new store instance (simulating worker process restart) finds persisted checkpoint
+    const worker2Store = new PostgresExecutionHistoryStore({ executor: fakeExecutor });
+    const replayed = await executeIdempotentActivity({
+      executionId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      organizationId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      stepName: 'triage',
+      idempotencyKey: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa:triage',
+      historyStore: worker2Store,
+      execute: async () => {
+        execCount += 1;
+        return { result: { stage: 'triage', summary: 'Should never re-run' } };
+      },
+    });
+    expect(replayed.reusedCachedResult).toBe(true);
+    expect(replayed.result).toEqual({ stage: 'triage', summary: 'DB pool saturated' });
+    expect(replayed.tokenUsage).toEqual({ inputTokens: 12, outputTokens: 8, totalTokens: 20 });
+    expect(execCount).toBe(1);
+  });
+
+  it('Phase 66: createRuntimeIncidentActivities wires real agents end-to-end instead of canned strings', async () => {
+    let llmCalls = 0;
+    const scriptedProvider: LLMProvider = {
+      name: 'mock',
+      complete: async () => {
+        llmCalls += 1;
+        if (llmCalls === 1) {
+          return {
+            content: JSON.stringify({
+              severityAssessment: 'high',
+              affectedServices: ['checkout-api'],
+              urgency: 'high',
+              suggestedTools: ['read-logs'],
+              confidence: 0.91,
+              reasoning: 'Error spike isolated to checkout-api',
+            }),
+            provider: 'mock',
+            model: 'mock',
+            usage: { inputTokens: 40, outputTokens: 20, totalTokens: 60 },
+            durationMs: 3,
+          };
+        }
+        if (llmCalls === 2) {
+          return {
+            content: JSON.stringify({
+              action: 'conclude',
+              possibleCauses: [
+                {
+                  cause: 'Checkout worker deadlock',
+                  evidence: ['read-logs: thread deadlock in worker pool'],
+                  confidence: 0.89,
+                },
+              ],
+              summary: 'Checkout worker pool deadlocked.',
+            }),
+            provider: 'mock',
+            model: 'mock',
+            usage: { inputTokens: 50, outputTokens: 25, totalTokens: 75 },
+            durationMs: 3,
+          };
+        }
+        if (llmCalls === 3) {
+          return {
+            content: JSON.stringify({
+              hypotheses: [
+                {
+                  cause: 'Checkout worker deadlock',
+                  evidence: {
+                    logSnippets: ['read-logs: thread deadlock'],
+                    deploymentTimestamps: [],
+                    runbookReferences: [],
+                  },
+                  confidence: 0.9,
+                  confidenceExplanation: 'Log deadlock lines match incident onset.',
+                  suggestedRemediation: 'Restart checkout-api',
+                },
+              ],
+              humanReadableSummary: 'Top root cause (90%): restart checkout-api.',
+            }),
+            provider: 'mock',
+            model: 'mock',
+            usage: { inputTokens: 60, outputTokens: 30, totalTokens: 90 },
+            durationMs: 3,
+          };
+        }
+        return {
+          content: JSON.stringify({
+            steps: [
+              {
+                stepId: 's1',
+                order: 1,
+                toolName: 'restart-service',
+                toolInput: {
+                  service: 'checkout-api',
+                  environment: 'staging',
+                  reason: 'Clear worker deadlock',
+                },
+                description: 'Restart checkout-api service',
+                estimatedDurationSeconds: 30,
+                rollbackAction: {
+                  toolName: 'scale-resource',
+                  toolInput: { service: 'checkout-api', replicas: 3, reason: 'Restore capacity' },
+                  description: 'Restore capacity',
+                },
+              },
+            ],
+            rollbackSummary: 'Scale checkout-api if restart fails.',
+          }),
+          provider: 'mock',
+          model: 'mock',
+          usage: { inputTokens: 55, outputTokens: 35, totalTokens: 90 },
+          durationMs: 3,
+        };
+      },
+    };
+
+    const runtimeActivities = createRuntimeIncidentActivities(
+      {},
+      {
+        historyStore: new InMemoryExecutionHistoryStore(),
+        llmProvider: scriptedProvider,
+      }
+    );
+
+    const input = {
+      executionId: 'exec-runtime-agents-1',
+      incidentId: 'inc-runtime-agents-1',
+      organizationId: 'org-runtime-1',
+      title: 'Checkout deadlock',
+      description: 'Requests timing out',
+      severity: 'high' as const,
+      affectedServices: ['checkout-api'],
+    };
+
+    const triage = await runtimeActivities.triageActivity(input);
+    const investigate = await runtimeActivities.investigateActivity(input);
+    const plan = await runtimeActivities.planRemediationActivity(input);
+    const exec = await runtimeActivities.executeRemediationActivity({
+      ...input,
+      approvalStatus: 'approved',
+    });
+
+    expect(llmCalls).toBe(4);
+    expect(triage.triageResult?.routingDecision).toBe('proceed_investigation');
+    expect(investigate.investigationResult?.possibleCauses[0]?.cause).toBe(
+      'Checkout worker deadlock'
+    );
+    expect(plan.rcaResult?.topHypothesis.confidence).toBe(0.9);
+    expect(plan.remediationPlan?.steps).toHaveLength(1);
+    expect(exec.executionResult?.status).toBe('completed');
   });
 });

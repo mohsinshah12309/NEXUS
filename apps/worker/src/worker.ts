@@ -28,6 +28,7 @@ export interface RunningTemporalWorker {
 
 export interface ReconnectLoopOptions {
   readonly config?: Partial<TemporalWorkerConfig> | undefined;
+  readonly activities?: Record<string, (...args: never[]) => Promise<unknown>> | undefined;
   readonly baseDelayMs?: number | undefined;
   readonly maxDelayMs?: number | undefined;
   readonly maxReconnectAttempts?: number | undefined;
@@ -239,7 +240,8 @@ export async function runWorkerWithReconnect(options: ReconnectLoopOptions = {})
   const maxAttempts = options.maxReconnectAttempts ?? Number.POSITIVE_INFINITY;
   const factory =
     options.createWorker ??
-    ((cfg: TemporalWorkerConfig): Promise<RunningTemporalWorker> => connectAndStartWorker(cfg));
+    ((cfg: TemporalWorkerConfig): Promise<RunningTemporalWorker> =>
+      connectAndStartWorker(cfg, options.activities));
   const wait = options.delayFn ?? defaultDelay;
 
   let attempt = 0;

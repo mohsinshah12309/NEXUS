@@ -8,15 +8,15 @@ import {
   type CompensationDeadLetterSink,
   CompensationEngine,
   type CompensationExecutionReport,
-  type ExecutionAgent,
+  ExecutionAgent,
   type ExecutionAgentResult,
-  type InvestigationAgent,
+  InvestigationAgent,
   type InvestigationResult,
   type RemediationPlan,
-  type RemediationPlanner,
+  RemediationPlanner,
   type RootCauseAnalysisResult,
-  type RootCauseAnalyzer,
-  type TriageAgent,
+  RootCauseAnalyzer,
+  TriageAgent,
   type TriageAgentResult,
 } from '@nexus/agent-runtime';
 import {
@@ -31,8 +31,14 @@ import type { ModelConfig } from '@nexus/shared';
 import {
   type ExecutionHistoryStore,
   InMemoryExecutionHistoryStore,
+  createExecutionHistoryStoreFromEnv,
   executeIdempotentActivity,
 } from './execution-history';
+import {
+  createRecoveryVerifier,
+  type RecoveryEvidence,
+  type RecoveryVerifier,
+} from './recovery-verifier';
 
 export interface IncidentWorkflowInput {
   readonly executionId: string;
@@ -55,6 +61,7 @@ export interface IncidentWorkflowInput {
 }
 
 export interface ActivityStageResult {
+  readonly recoveryEvidence?: RecoveryEvidence | undefined;
   readonly stage: string;
   readonly status: 'completed';
   readonly summary: string;
@@ -91,6 +98,7 @@ export interface LLMCompletionActivityOutput {
 }
 
 export interface IncidentActivitiesDependencies {
+  readonly recoveryVerifier?: RecoveryVerifier | undefined;
   readonly historyStore?: ExecutionHistoryStore | undefined;
   readonly llmProvider?: LLMProvider | undefined;
   readonly triageAgent?: TriageAgent | undefined;
@@ -128,6 +136,7 @@ export function createIncidentActivities(
     stage: string,
     input: IncidentWorkflowInput,
     executeStage: (idempotencyKey: string) => Promise<{
+      readonly recoveryEvidence?: RecoveryEvidence | undefined;
       readonly summary: string;
       readonly completedAt?: string | undefined;
       readonly tokenUsage?: TokenUsage | undefined;
@@ -194,6 +203,9 @@ export function createIncidentActivities(
                 summary: stageOutcome.summary,
                 idempotencyKey,
                 completedAt: stageOutcome.completedAt ?? new Date().toISOString(),
+                ...(stageOutcome.recoveryEvidence !== undefined
+                  ? { recoveryEvidence: stageOutcome.recoveryEvidence }
+                  : {}),
                 ...(stageOutcome.triageResult !== undefined
                   ? { triageResult: stageOutcome.triageResult }
                   : {}),
@@ -434,9 +446,16 @@ export function createIncidentActivities(
       }),
 
     verifyRecoveryActivity: (input) =>
-      runStageActivity('verifyRecovery', input, async () => ({
-        summary: `Verified service health recovery for incident "${input.incidentId}"`,
-      })),
+      runStageActivity('verifyRecovery', input, async () => {
+        const recoveryEvidence = await (deps.recoveryVerifier ?? createRecoveryVerifier())(
+          input.organizationId,
+          input.affectedServices
+        );
+        return {
+          summary: `Recovery health checks: ${recoveryEvidence.status}`,
+          recoveryEvidence,
+        };
+      }),
 
     llmCompletionActivity: async (
       input: LLMCompletionActivityInput
@@ -503,6 +522,37 @@ export function createIncidentActivities(
       };
     },
   };
+}
+
+export function createRuntimeIncidentActivities(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  overrides: Partial<IncidentActivitiesDependencies> = {}
+): IncidentActivitiesRegistry {
+  const llmProvider = overrides.llmProvider ?? createLLMProviderFromEnv(env);
+  const historyStore = overrides.historyStore ?? createExecutionHistoryStoreFromEnv(env);
+
+  const triageAgent = overrides.triageAgent ?? new TriageAgent({ llmProvider });
+  const investigationAgent =
+    overrides.investigationAgent ?? new InvestigationAgent({ llmProvider });
+  const rootCauseAnalyzer = overrides.rootCauseAnalyzer ?? new RootCauseAnalyzer({ llmProvider });
+  const remediationPlanner =
+    overrides.remediationPlanner ?? new RemediationPlanner({ llmProvider });
+  const executionAgent = overrides.executionAgent ?? new ExecutionAgent();
+  const compensationEngine = overrides.compensationEngine ?? new CompensationEngine();
+
+  return createIncidentActivities({
+    ...overrides,
+    historyStore,
+    recoveryVerifier:
+      overrides.recoveryVerifier ?? createRecoveryVerifier(env['RECOVERY_HEALTH_TARGETS_JSON']),
+    llmProvider,
+    triageAgent,
+    investigationAgent,
+    rootCauseAnalyzer,
+    remediationPlanner,
+    executionAgent,
+    compensationEngine,
+  });
 }
 
 export const incidentActivities: IncidentActivitiesRegistry = createIncidentActivities();

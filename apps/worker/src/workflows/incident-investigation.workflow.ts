@@ -3,7 +3,13 @@
  * Phase 18: Temporal Workflow Orchestration
  */
 
-import { condition, defineSignal, proxyActivities, setHandler } from '@temporalio/workflow';
+import {
+  condition,
+  defineSignal,
+  patched,
+  proxyActivities,
+  setHandler,
+} from '@temporalio/workflow';
 
 import type { ActivityStageResult, IncidentWorkflowInput } from '../activities/incident.activities';
 
@@ -16,14 +22,33 @@ export interface ApprovalSignalPayload {
   readonly comment?: string | undefined;
 }
 
+export interface CheckpointResumeSignalPayload {
+  readonly executionId: string;
+  readonly resumedFrom: string | null;
+  readonly resumeCount: number;
+  readonly reason: string;
+  readonly workerId?: string | undefined;
+  readonly pendingStepsRemaining: readonly string[];
+}
+
 export const approvalDecisionSignal = defineSignal<[ApprovalSignalPayload]>('approvalDecision');
+export const checkpointResumeSignal =
+  defineSignal<[CheckpointResumeSignalPayload]>('checkpointResume');
 
 export interface IncidentWorkflowResult {
   readonly incidentId: string;
   readonly executionId: string;
   readonly organizationId: string;
-  readonly status: 'completed' | 'rejected' | 'expired';
+  readonly status:
+    | 'completed'
+    | 'rejected'
+    | 'expired'
+    | 'blocked'
+    | 'compensated'
+    | 'failed'
+    | 'recovery_unverified';
   readonly approvalDecision?: ApprovalSignalPayload | undefined;
+  readonly lastResumeSignal?: CheckpointResumeSignalPayload | undefined;
   readonly stages: {
     readonly triage: ActivityStageResult;
     readonly investigate: ActivityStageResult;
@@ -61,8 +86,12 @@ export async function IncidentInvestigationWorkflow(
   }
 ): Promise<IncidentWorkflowResult> {
   let decision: ApprovalSignalPayload | undefined;
+  let lastResumeSignal: CheckpointResumeSignalPayload | undefined;
   setHandler(approvalDecisionSignal, (payload) => {
     decision = payload;
+  });
+  setHandler(checkpointResumeSignal, (payload) => {
+    lastResumeSignal = payload;
   });
 
   // Run Triage & Investigation in parallel by default so independent agents collaborate faster
@@ -121,15 +150,47 @@ export async function IncidentInvestigationWorkflow(
     }
   }
 
-  const executeRemediation = await activities.executeRemediationActivity(input);
-  const verifyRecovery = await activities.verifyRecoveryActivity(input);
+  const executionInput: IncidentWorkflowInput = {
+    ...input,
+    ...(decision?.decision === 'approve' ? { approvalStatus: 'approved' as const } : {}),
+    ...(planRemediation.remediationPlan !== undefined
+      ? { remediationPlan: planRemediation.remediationPlan }
+      : {}),
+  };
+  const executeRemediation = await activities.executeRemediationActivity(executionInput);
+  const executionStatus = executeRemediation.executionResult?.status;
+  if (patched('incident-outcome-integrity-v1') && executionStatus !== 'completed') {
+    return {
+      incidentId: input.incidentId,
+      executionId: input.executionId,
+      organizationId: input.organizationId,
+      status:
+        executionStatus === 'blocked'
+          ? 'blocked'
+          : executionStatus === 'compensation_required'
+            ? executeRemediation.compensationReport?.status === 'compensated'
+              ? 'compensated'
+              : 'failed'
+            : 'recovery_unverified',
+      ...(decision !== undefined ? { approvalDecision: decision } : {}),
+      ...(lastResumeSignal !== undefined ? { lastResumeSignal } : {}),
+      stages: { triage, investigate, planRemediation, executeRemediation },
+    };
+  }
+  const verifyRecovery = await activities.verifyRecoveryActivity(executionInput);
 
   return {
     incidentId: input.incidentId,
     executionId: input.executionId,
     organizationId: input.organizationId,
-    status: 'completed',
+    status:
+      executionStatus === 'completed' && verifyRecovery.recoveryEvidence?.status === 'healthy'
+        ? 'completed'
+        : verifyRecovery.recoveryEvidence?.status === 'unhealthy'
+          ? 'failed'
+          : 'recovery_unverified',
     ...(decision !== undefined ? { approvalDecision: decision } : {}),
+    ...(lastResumeSignal !== undefined ? { lastResumeSignal } : {}),
     stages: {
       triage,
       investigate,
