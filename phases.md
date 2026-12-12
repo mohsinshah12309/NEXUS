@@ -1597,12 +1597,12 @@ CORS controls browser access. Cron monitoring and self-pings do not guarantee th
 ### Phase 92: Resource-level authorization
 
 **Priority:** Priority 2: advanced engineering
-**Status:** Planned; unverified.
+**Status:** Complete locally; see `docs/verification/phase-92.md`.
 
-- [ ] Implement: Tenant and resource ABAC checks deny unknown actions and cross-tenant object references.
-- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
-- [ ] Debug failures and repeat the relevant validators after the final edit.
-- [ ] Record evidence and create a local master commit; do not push yet.
+- [x] Implement: Tenant and resource ABAC checks deny unknown actions and cross-tenant object references.
+- [x] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [x] Debug failures and repeat the relevant validators after the final edit.
+- [x] Record evidence and create a local master commit; do not push yet.
 
 ### Phase 93: Zero-trust service boundaries
 

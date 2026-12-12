@@ -148,3 +148,18 @@ describe('Phase 77 runtime tool authorization', () => {
     expect(observed.sort()).toEqual(['a', 'b']);
   });
 });
+
+describe('resource attribute enforcement', () => {
+  it.each([
+    { service: 'other' },
+    { service: 'api', organizationId: 'other-tenant' },
+    { service: 'api', environment: 'unknown' },
+    { service: 'api', resource: 'other' },
+  ])('denies resource boundary bypass even with wildcard grants: %j', async (values) => {
+    const fixture = setup();
+    fixture.load.mockResolvedValue({ ...allowed, scopes: ['resource:*'] });
+    Object.assign(fixture.call, { input: values });
+    expect((await fixture.invoke()).ok).toBe(false);
+    expect(fixture.execute).not.toHaveBeenCalled();
+  });
+});

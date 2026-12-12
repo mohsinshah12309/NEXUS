@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 import { Observability } from '@nexus/observability';
-import { PolicyEngine } from '@nexus/policy-engine';
+import { PolicyEngine, authorizeResourceAccess } from '@nexus/policy-engine';
 import {
   asAgentId,
   asOrganizationId,
@@ -142,8 +142,20 @@ export class RuntimeToolAuthorization {
                 !conflictingResource &&
                 !snapshot.explicitlyDenied &&
                 snapshot.toolPermissions.includes(definition.name) &&
-                (snapshot.scopes.includes('resource:*') ||
-                  snapshot.scopes.includes(`resource:${resource}`))
+                authorizeResourceAccess({
+                  actorOrganizationId: input.organizationId,
+                  resourceOrganizationId:
+                    typeof values['organizationId'] === 'string'
+                      ? values['organizationId']
+                      : input.organizationId,
+                  action: definition.name,
+                  knownActions: registry.list().map((tool) => tool.name),
+                  resource,
+                  incidentResources:
+                    definition.name === 'read-runbooks' ? ['runbooks'] : input.affectedServices,
+                  scopes: snapshot.scopes,
+                  environment: values['environment'],
+                }).allowed
               ) {
                 const decision = this.engine.evaluatePolicyAsCode({
                   request: {

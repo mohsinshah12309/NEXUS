@@ -447,3 +447,37 @@ export class PolicyEngine {
     };
   }
 }
+
+export interface ResourceAccessAttributes {
+  actorOrganizationId: string;
+  resourceOrganizationId: string;
+  action: string;
+  knownActions: readonly string[];
+  resource: string;
+  incidentResources: readonly string[];
+  scopes: readonly string[];
+  environment?: unknown;
+}
+/** Exact identifiers only: no case folding, prefix matching or implicit tenant inheritance. */
+export function authorizeResourceAccess(input: ResourceAccessAttributes): {
+  allowed: boolean;
+  reason: string;
+} {
+  if (
+    input.actorOrganizationId.length === 0 ||
+    input.actorOrganizationId !== input.resourceOrganizationId
+  )
+    return { allowed: false, reason: 'RESOURCE_TENANT_MISMATCH' };
+  if (!input.knownActions.includes(input.action))
+    return { allowed: false, reason: 'UNKNOWN_ACTION' };
+  if (
+    input.environment !== undefined &&
+    !['production', 'staging'].includes(String(input.environment))
+  )
+    return { allowed: false, reason: 'UNKNOWN_ENVIRONMENT' };
+  if (input.resource.length === 0 || !input.incidentResources.includes(input.resource))
+    return { allowed: false, reason: 'RESOURCE_OUTSIDE_INCIDENT' };
+  if (!input.scopes.includes('resource:*') && !input.scopes.includes(`resource:${input.resource}`))
+    return { allowed: false, reason: 'RESOURCE_SCOPE_DENIED' };
+  return { allowed: true, reason: 'RESOURCE_ACCESS_ALLOWED' };
+}
