@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+import { Observability } from '@nexus/observability';
 import { PolicyEngine } from '@nexus/policy-engine';
 import {
   asAgentId,
@@ -79,6 +80,7 @@ export class RuntimeToolAuthorization {
     allowMutations: boolean;
   }>();
   private readonly engine = new PolicyEngine();
+  private readonly observability = new Observability();
   constructor(private readonly source?: RuntimePolicySource) {}
 
   run<T>(input: IncidentWorkflowInput, work: () => Promise<T>, allowMutations = false): Promise<T> {
@@ -196,7 +198,22 @@ export class RuntimeToolAuthorization {
               retryable: false,
               durationMs: 0,
             };
-          return registered.execute(call);
+          const { result } = await this.observability.withExecutionSpan(
+            'tool.call',
+            {
+              organizationId: input?.organizationId,
+              executionId: input?.executionId,
+              agentId: call.agentId,
+              toolId: definition.id,
+              actorType: 'agent',
+            },
+            async (span) => {
+              const result = await registered.execute(call);
+              span.setAttributes({ 'tool.name': definition.name, 'tool.success': result.ok });
+              return result;
+            }
+          );
+          return result;
         },
       });
     }

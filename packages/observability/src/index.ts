@@ -127,7 +127,12 @@ export function parseTraceparentHeader(value: string | undefined):
   const match = W3C_TRACEPARENT_REGEX.exec(value.trim());
   const traceId = match?.[1];
   const spanId = match?.[2];
-  if (traceId === undefined || spanId === undefined) {
+  if (
+    traceId === undefined ||
+    spanId === undefined ||
+    /^0+$/.test(traceId) ||
+    /^0+$/.test(spanId)
+  ) {
     return undefined;
   }
   return {
@@ -155,6 +160,7 @@ export function injectW3CTraceHeaders(
   target: Record<string, string> = {},
   fallbackTraceparent?: string
 ): Record<string, string> {
+  fallbackTraceparent ??= nexusContextStorage.getStore()?.traceparent;
   const carrier: Record<string, string> = { ...target };
   propagation.inject(otelContext.active(), carrier);
 
@@ -162,7 +168,12 @@ export function injectW3CTraceHeaders(
     const activeSpan = trace.getActiveSpan();
     if (activeSpan !== undefined) {
       const ctx = activeSpan.spanContext();
-      if (ctx.traceId.length === 32 && ctx.spanId.length === 16) {
+      if (
+        ctx.traceId.length === 32 &&
+        ctx.spanId.length === 16 &&
+        !/^0+$/.test(ctx.traceId) &&
+        !/^0+$/.test(ctx.spanId)
+      ) {
         carrier[TRACEPARENT_HEADER] = formatTraceparent(ctx.traceId, ctx.spanId);
       }
     }
@@ -171,7 +182,11 @@ export function injectW3CTraceHeaders(
   if (carrier[TRACEPARENT_HEADER] === undefined && fallbackTraceparent !== undefined) {
     const parsed = parseTraceparentHeader(fallbackTraceparent);
     if (parsed !== undefined) {
-      carrier[TRACEPARENT_HEADER] = formatTraceparent(parsed.traceId, parsed.spanId);
+      carrier[TRACEPARENT_HEADER] = formatTraceparent(
+        parsed.traceId,
+        parsed.spanId,
+        (parsed.traceFlags & 1) === 1
+      );
     }
   }
 
@@ -189,7 +204,9 @@ export function extractW3CTraceparentFromHeaders(
   const raw = headers[TRACEPARENT_HEADER] ?? headers['Traceparent'];
   const candidate = Array.isArray(raw) ? raw[0] : raw;
   const parsed = parseTraceparentHeader(candidate);
-  return parsed !== undefined ? formatTraceparent(parsed.traceId, parsed.spanId) : undefined;
+  return parsed !== undefined
+    ? formatTraceparent(parsed.traceId, parsed.spanId, (parsed.traceFlags & 1) === 1)
+    : undefined;
 }
 
 function buildAttributes(context?: TraceSpanContext): SpanAttributes {
@@ -224,9 +241,11 @@ export interface ActiveNexusSpanHandle {
   addLink(link: SpanLinkRecord): void;
 }
 
+const nexusContextStorage = new AsyncLocalStorage<TraceSpanContext>();
+
 export class Observability {
   private readonly tracer = trace.getTracer(NEXUS_TRACER_NAME);
-  private readonly contextStorage = new AsyncLocalStorage<TraceSpanContext>();
+  private readonly contextStorage = nexusContextStorage;
   private readonly traceStore: TraceStore;
 
   constructor(options: { readonly traceStore?: TraceStore | undefined } = {}) {
@@ -329,36 +348,9 @@ export class Observability {
     agentContext: TraceSpanContext,
     fn: (spanContext: TraceSpanContext) => Promise<TResult> | TResult
   ): Promise<{ readonly result: TResult; readonly span: TraceSpan }> {
-    const merged = this.mergeWithActiveContext(agentContext) ?? agentContext;
-    const startedAt = Date.now();
-
-    return this.contextStorage.run(merged, async () => {
-      const attributes = buildAttributes(merged);
-      const otelSpan = this.tracer.startSpan(name, { attributes });
-      try {
-        const result = await fn(merged);
-        const durationMs = Date.now() - startedAt;
-        otelSpan.setStatus({ code: SpanStatusCode.OK });
-        otelSpan.end();
-
-        const rawContext = otelSpan.spanContext();
-        const fallbackId = crypto.randomUUID();
-        const span: TraceSpan = {
-          id: rawContext.spanId.length > 0 ? rawContext.spanId : fallbackId,
-          traceId: rawContext.traceId.length > 0 ? rawContext.traceId : fallbackId,
-          name,
-          durationMs,
-          context: merged,
-          attributes,
-        };
-        return { result, span };
-      } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : String(error);
-        otelSpan.setStatus({ code: SpanStatusCode.ERROR, message });
-        otelSpan.end();
-        throw error;
-      }
-    });
+    return this.withExecutionSpan(name, agentContext, () =>
+      fn(this.getActiveContext() ?? agentContext)
+    );
   }
 
   /**
@@ -374,7 +366,8 @@ export class Observability {
   ): Promise<{ readonly result: TResult; readonly span: TraceSpan }> {
     const incomingTraceparent =
       agentContext.traceparent ??
-      (extraHeaders !== undefined ? extractW3CTraceparentFromHeaders(extraHeaders) : undefined);
+      (extraHeaders !== undefined ? extractW3CTraceparentFromHeaders(extraHeaders) : undefined) ??
+      this.contextStorage.getStore()?.traceparent;
 
     const merged = this.mergeWithActiveContext({
       ...agentContext,
@@ -412,7 +405,11 @@ export class Observability {
           rawCtx.spanId.length === 16 && !/^0+$/.test(rawCtx.spanId)
             ? rawCtx.spanId
             : fallbackId.slice(0, 16);
-        const traceparent = formatTraceparent(resolvedTraceId, resolvedSpanId);
+        const traceparent = formatTraceparent(
+          resolvedTraceId,
+          resolvedSpanId,
+          ((parsedParent?.traceFlags ?? rawCtx.traceFlags) & 1) === 1
+        );
         const recordedEvents: RecordedSpanEvent[] = [];
         const recordedLinks: SpanLinkRecord[] = [];
         const dynamicAttributes: Record<string, string | number | boolean> = { ...attributes };
@@ -439,7 +436,9 @@ export class Observability {
         };
 
         try {
-          const result = await fn(handle);
+          const result = await this.contextStorage.run({ ...merged, traceparent }, () =>
+            fn(handle)
+          );
           const endedAt = Date.now();
           const durationMs = Math.max(0, endedAt - startedAt);
           otelSpan.setStatus({ code: SpanStatusCode.OK });

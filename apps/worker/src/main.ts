@@ -7,6 +7,8 @@ import path from 'node:path';
 
 import { config as loadEnv } from 'dotenv';
 
+import { initializeNexusOpenTelemetry } from '@nexus/observability';
+
 import { createExecutionHistoryStoreFromEnv } from './activities/execution-history';
 import { createRuntimeIncidentActivities } from './activities/incident.activities';
 import { runWorkerWithReconnect } from './worker';
@@ -14,6 +16,7 @@ import { runWorkerWithReconnect } from './worker';
 loadEnv({ path: path.resolve(process.cwd(), '.env') });
 
 async function bootstrap(): Promise<void> {
+  const telemetry = initializeNexusOpenTelemetry({ serviceName: 'nexus-worker' });
   const abortController = new AbortController();
   const historyStore = createExecutionHistoryStoreFromEnv(process.env);
   const activities = createRuntimeIncidentActivities(process.env, { historyStore });
@@ -41,6 +44,7 @@ async function bootstrap(): Promise<void> {
     });
   } finally {
     await historyStore.close?.().catch(() => undefined);
+    await telemetry.shutdown();
   }
 }
 

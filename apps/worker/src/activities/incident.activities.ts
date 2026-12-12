@@ -3,7 +3,7 @@
  * Phase 18 & Phase 19: Temporal Activity Registration
  */
 
-import { ApplicationFailure } from '@temporalio/activity';
+import { ApplicationFailure, Context } from '@temporalio/activity';
 
 import {
   type CompensationAlertNotifier,
@@ -107,6 +107,7 @@ export interface LLMCompletionActivityOutput {
 }
 
 export interface IncidentActivitiesDependencies {
+  readonly observability?: Observability | undefined;
   readonly toolRegistry?: ToolRegistry | undefined;
   readonly runtimeToolAuthorization?: RuntimeToolAuthorization | undefined;
   readonly recoveryVerifier?: RecoveryVerifier | undefined;
@@ -141,7 +142,7 @@ export function createIncidentActivities(
   deps: IncidentActivitiesDependencies = {}
 ): IncidentActivitiesRegistry {
   const historyStore = deps.historyStore ?? new InMemoryExecutionHistoryStore();
-  const observability = new Observability();
+  const observability = deps.observability ?? new Observability();
 
   async function runStageActivity(
     stage: string,
@@ -182,8 +183,16 @@ export function createIncidentActivities(
         actorType: 'agent',
         ...(incomingTraceparent !== undefined ? { traceparent: incomingTraceparent } : {}),
       },
-      async (span) =>
-        executeIdempotentActivity<Omit<ActivityStageResult, 'reusedCachedResult'>>({
+      async (span) => {
+        let attempt = 1;
+        try {
+          attempt = Context.current().info.attempt;
+        } catch {
+          /* Direct local invocations have no Temporal context. */
+        }
+        span.setAttributes({ 'temporal.activity.attempt': attempt, 'nexus.activity.stage': stage });
+        if (attempt > 1) span.addEvent('retry', { attempt });
+        return executeIdempotentActivity<Omit<ActivityStageResult, 'reusedCachedResult'>>({
           executionId: input.executionId,
           organizationId: input.organizationId,
           stepName: stage,
@@ -259,7 +268,8 @@ export function createIncidentActivities(
               },
             };
           },
-        })
+        });
+      }
     );
 
     validateAgentHandoffs(input, outcome.result);

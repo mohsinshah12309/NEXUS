@@ -7,6 +7,7 @@ import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv
 import type { JsonSchemaType } from '@modelcontextprotocol/sdk/validation/types.js';
 import { z } from 'zod';
 
+import { injectW3CTraceHeaders } from '@nexus/observability';
 import type { Tool, ToolCall, ToolResult } from '@nexus/shared';
 import type { ToolRegistry, RegisteredTool } from '@nexus/tool-registry';
 import { validateAgainstJsonSchema } from '@nexus/tool-registry';
@@ -56,7 +57,9 @@ export function createMcpTool(
         const signal = AbortSignal.timeout(connection.timeoutMs);
         const requestOptions = { signal, timeout: connection.timeoutMs };
         const transport = new StreamableHTTPClientTransport(endpoint, {
-          requestInit: { headers: { Authorization: `Bearer ${token}` } },
+          requestInit: {
+            headers: { ...injectW3CTraceHeaders(), Authorization: `Bearer ${token}` },
+          },
           // Pin all HTTP requests to this endpoint; never forward credentials through redirects.
           fetch: (url, init): Promise<Response> =>
             fetch(url, { ...init, redirect: 'error', signal }),

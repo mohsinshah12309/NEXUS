@@ -194,10 +194,8 @@ export class TemporalService implements OnModuleDestroy {
         riskLevel: payload.severity,
         actorType: 'user',
       },
-      async () => {
-        const propagatedHeaders = injectW3CTraceHeaders(
-          payload.traceHeaders !== undefined ? { ...payload.traceHeaders } : {}
-        );
+      async (span) => {
+        const propagatedHeaders = injectW3CTraceHeaders({}, span.traceparent);
         const enrichedPayload: StartIncidentWorkflowPayload = {
           ...payload,
           traceHeaders: propagatedHeaders,
@@ -222,7 +220,8 @@ export class TemporalService implements OnModuleDestroy {
             `Failed to start Temporal workflow "${TEMPORAL_INCIDENT_WORKFLOW}": ${message}`
           );
         }
-      }
+      },
+      payload.traceHeaders
     );
 
     return result;

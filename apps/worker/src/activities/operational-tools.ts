@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 
 import { z } from 'zod';
 
+import { injectW3CTraceHeaders } from '@nexus/observability';
 import type { ToolResult } from '@nexus/shared';
 import {
   createDefaultToolRegistry,
@@ -129,7 +130,11 @@ export function createOperationalToolRegistry(
             method: 'GET',
             redirect: 'error',
             signal: AbortSignal.timeout(5000),
-            headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+            headers: {
+              ...injectW3CTraceHeaders(),
+              Authorization: `Bearer ${token}`,
+              Accept: 'application/json',
+            },
           });
           if (
             !response.ok ||
