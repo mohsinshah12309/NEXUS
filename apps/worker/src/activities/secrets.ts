@@ -3,6 +3,8 @@ import { isAbsolute } from 'node:path';
 
 import { z } from 'zod';
 
+import { decryptSecret, type EncryptionKeyring } from './envelope-encryption';
+
 export interface SecretProvider {
   resolve(locator: string): Promise<string>;
 }
@@ -32,6 +34,23 @@ export class FileSecretProvider implements SecretProvider {
       return value;
     } finally {
       await handle.close();
+    }
+  }
+}
+export class EncryptedFileSecretProvider implements SecretProvider {
+  constructor(
+    private readonly ring: () => EncryptionKeyring,
+    private readonly files: SecretProvider = new FileSecretProvider()
+  ) {}
+  async resolve(locator: string): Promise<string> {
+    try {
+      return decryptSecret(
+        JSON.parse(await this.files.resolve(locator)) as unknown,
+        locator,
+        this.ring()
+      );
+    } catch {
+      throw new Error('SECRET_UNAVAILABLE');
     }
   }
 }
@@ -98,6 +117,12 @@ export function runtimeSecrets(env: Readonly<Record<string, string | undefined>>
     env: new EnvironmentSecretProvider(env),
     file: new FileSecretProvider(),
     lease: new FileLeaseSecretProvider(),
+    encrypted: new EncryptedFileSecretProvider(() =>
+      z
+        .object({ activeKeyId: z.string().min(1), keys: z.record(z.string()) })
+        .strict()
+        .parse(JSON.parse(env['NEXUS_ENCRYPTION_KEYS_JSON'] ?? '{}') as unknown)
+    ),
   });
 }
 export async function resolveToolCredential(
