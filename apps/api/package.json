@@ -34,7 +34,8 @@
     "reflect-metadata": "^0.2.0",
     "rxjs": "^7.8.0",
     "swagger-ui-express": "^5.0.1",
-    "zod": "^3.22.0"
+    "zod": "^3.22.0",
+    "jose": "^6.2.18"
   },
   "devDependencies": {
     "@nestjs/cli": "^10.0.0",
