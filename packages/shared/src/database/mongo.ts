@@ -73,6 +73,17 @@ export function buildMongoConnectOptions(config: MongoConnectionConfig): Connect
     throw new Error('MONGODB_URI must start with "mongodb://" or "mongodb+srv://".');
   }
 
+  const params = new URLSearchParams(trimmedUri.split('?')[1] ?? '');
+  for (const [name, value] of params) {
+    if (
+      ['tlsinsecure', 'tlsallowinvalidcertificates', 'tlsallowinvalidhostnames'].includes(
+        name.toLowerCase()
+      ) &&
+      value.toLowerCase() === 'true'
+    )
+      throw new Error('MongoDB certificate verification cannot be disabled');
+  }
+
   const maxPoolSize = config.maxPoolSize ?? DEFAULT_MAX_POOL_SIZE;
   const minPoolSize = config.minPoolSize ?? DEFAULT_MIN_POOL_SIZE;
 

@@ -35,6 +35,7 @@ export interface PostgresConnectionConfig {
   readonly idleTimeoutMillis?: number | undefined;
   readonly connectionTimeoutMillis?: number | undefined;
   readonly ssl?: boolean | undefined;
+  readonly sslCa?: string | undefined;
   readonly logger?: PostgresLogger | undefined;
 }
 
@@ -68,12 +69,13 @@ export function shouldUsePostgresSsl(uri: string, explicitSsl?: boolean): boolea
     return explicitSsl;
   }
 
-  const normalized = uri.toLowerCase();
+  const parsed = new URL(uri);
+  const mode = parsed.searchParams.get('sslmode');
   return (
-    normalized.includes('sslmode=require') ||
-    normalized.includes('ssl=true') ||
-    normalized.includes('supabase.co') ||
-    normalized.includes('neon.tech')
+    (mode !== null && mode !== 'disable') ||
+    parsed.searchParams.get('ssl') === 'true' ||
+    parsed.hostname.endsWith('.supabase.co') ||
+    parsed.hostname.endsWith('.neon.tech')
   );
 }
 
@@ -100,14 +102,28 @@ export function buildPostgresPoolConfig(config: PostgresConnectionConfig): PoolC
   }
 
   const useSsl = shouldUsePostgresSsl(trimmed, config.ssl);
+  const url = new URL(trimmed);
+  for (const name of ['sslcert', 'sslkey', 'sslrootcert']) {
+    if (url.searchParams.has(name))
+      throw new Error('Use explicit PostgreSQL TLS configuration instead of URI certificate paths');
+  }
+  // pg-connection-string can replace the entire ssl object. Remove its TLS switches after resolving policy.
+  for (const name of ['sslmode', 'ssl', 'uselibpqcompat']) url.searchParams.delete(name);
 
   return {
-    connectionString: trimmed,
+    connectionString: url.toString(),
     max,
     min,
     idleTimeoutMillis: config.idleTimeoutMillis ?? DEFAULT_PG_IDLE_TIMEOUT_MS,
     connectionTimeoutMillis: config.connectionTimeoutMillis ?? DEFAULT_PG_CONNECT_TIMEOUT_MS,
-    ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
+    ...(useSsl
+      ? {
+          ssl: {
+            rejectUnauthorized: true,
+            ...(config.sslCa === undefined ? {} : { ca: config.sslCa }),
+          },
+        }
+      : {}),
   };
 }
 
@@ -133,13 +149,24 @@ export function getPostgresConfigFromEnv(
   }
 
   const sslRaw = env['PG_SSL']?.trim().toLowerCase();
+  if (sslRaw !== undefined && !['true', 'false', ''].includes(sslRaw))
+    throw new Error('Invalid PG_SSL value');
   const explicitSsl = sslRaw === 'true' ? true : sslRaw === 'false' ? false : undefined;
+
+  const hostname = new URL(connectionString).hostname;
+  if (
+    env['NODE_ENV'] === 'production' &&
+    !['localhost', '127.0.0.1', '[::1]'].includes(hostname) &&
+    !shouldUsePostgresSsl(connectionString, explicitSsl)
+  )
+    throw new Error('Remote production PostgreSQL requires verified TLS');
 
   return {
     connectionString,
     maxConnections: parsedMax ?? DEFAULT_PG_MAX_CONNECTIONS,
     minConnections: DEFAULT_PG_MIN_CONNECTIONS,
     ssl: explicitSsl,
+    sslCa: env['PG_SSL_CA_PEM'],
   };
 }
 

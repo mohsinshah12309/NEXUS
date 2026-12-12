@@ -9,6 +9,8 @@ import path from 'node:path';
 import { Connection } from '@temporalio/client';
 import { NativeConnection, Worker } from '@temporalio/worker';
 
+import { temporalTlsOptions } from '@nexus/shared';
+
 import { createRuntimeIncidentActivities } from './activities/incident.activities';
 import { DEFAULT_TEMPORAL_ADDRESS, TEMPORAL_NAMESPACE, TEMPORAL_TASK_QUEUE } from './constants';
 
@@ -125,7 +127,7 @@ export async function ensureTemporalNamespace(
   address: string,
   namespace = TEMPORAL_NAMESPACE
 ): Promise<void> {
-  const connection = await Connection.connect({ address });
+  const connection = await Connection.connect({ address, ...temporalTlsOptions(address) });
   try {
     try {
       await connection.workflowService.describeNamespace({ namespace });
@@ -179,7 +181,10 @@ export async function connectAndStartWorker(
   > = createRuntimeIncidentActivities() as Record<string, (...args: never[]) => Promise<unknown>>
 ): Promise<RunningTemporalWorker> {
   await ensureTemporalNamespace(config.address, config.namespace);
-  const connection = await NativeConnection.connect({ address: config.address });
+  const connection = await NativeConnection.connect({
+    address: config.address,
+    ...temporalTlsOptions(config.address),
+  });
 
   let worker: Worker;
   try {

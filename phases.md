@@ -1587,12 +1587,12 @@ CORS controls browser access. Cron monitoring and self-pings do not guarantee th
 ### Phase 91: TLS and service identity
 
 **Priority:** Priority 2: advanced engineering
-**Status:** Planned; unverified.
+**Status:** Complete locally; see `docs/verification/phase-91.md` for transport scope and deployment requirements.
 
-- [ ] Implement: External and internal services validate TLS certificates and authenticated workload identities.
-- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
-- [ ] Debug failures and repeat the relevant validators after the final edit.
-- [ ] Record evidence and create a local master commit; do not push yet.
+- [x] Implement: External and internal services validate TLS certificates and authenticated workload identities.
+- [x] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [x] Debug failures and repeat the relevant validators after the final edit.
+- [x] Record evidence and create a local master commit; do not push yet.
 
 ### Phase 92: Resource-level authorization
 

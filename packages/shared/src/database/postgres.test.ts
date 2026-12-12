@@ -71,7 +71,7 @@ describe('PostgreSQL helper & Drizzle schema', () => {
         connectionString: 'postgresql://user:pass@db.example.invalid:5432/nexus?sslmode=require',
       });
 
-      expect(poolConfig.ssl).toEqual({ rejectUnauthorized: false });
+      expect(poolConfig.ssl).toEqual({ rejectUnauthorized: true });
     });
 
     it('should reject empty, non-postgres, or invalid pool configs', () => {

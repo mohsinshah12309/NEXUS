@@ -4,8 +4,11 @@
  */
 
 import net from 'node:net';
+import tls from 'node:tls';
 
 export interface RedisClientConfig {
+  readonly tls?: boolean;
+  readonly ca?: string;
   readonly host: string;
   readonly port: number;
   readonly password?: string | undefined;
@@ -31,9 +34,18 @@ export function getRedisConfigFromEnv(
   const rawUrl = env['REDIS_URL']?.trim();
   if (rawUrl !== undefined && rawUrl.length > 0) {
     const parsed = new URL(rawUrl);
+    if (!['redis:', 'rediss:'].includes(parsed.protocol)) throw new Error('Invalid Redis protocol');
+    if (
+      env['NODE_ENV'] === 'production' &&
+      parsed.protocol !== 'rediss:' &&
+      !['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname)
+    )
+      throw new Error('Remote production Redis requires TLS');
     const parsedPort = parsed.port.length > 0 ? Number(parsed.port) : DEFAULT_REDIS_PORT;
     return {
       host: parsed.hostname || '127.0.0.1',
+      ...(parsed.protocol === 'rediss:' ? { tls: true } : {}),
+      ...(env['REDIS_TLS_CA_PEM'] === undefined ? {} : { ca: env['REDIS_TLS_CA_PEM'] }),
       port: Number.isFinite(parsedPort) ? parsedPort : DEFAULT_REDIS_PORT,
       password: parsed.password.length > 0 ? decodeURIComponent(parsed.password) : undefined,
       connectTimeoutMs: DEFAULT_REDIS_TIMEOUT_MS,
@@ -43,6 +55,8 @@ export function getRedisConfigFromEnv(
 
   const rawHost = env['REDIS_HOST']?.trim();
   if (rawHost !== undefined && rawHost.length > 0) {
+    if (env['NODE_ENV'] === 'production' && !['localhost', '127.0.0.1', '::1'].includes(rawHost))
+      throw new Error('Use REDIS_URL=rediss:// for remote production Redis');
     const rawPort = Number(env['REDIS_PORT'] ?? DEFAULT_REDIS_PORT);
     return {
       host: rawHost,
@@ -122,10 +136,19 @@ export class TcpRedisClient implements RedisKeyValueClient {
 
   private async executeCommand(args: readonly string[]): Promise<string | number | null> {
     return new Promise<string | number | null>((resolve, reject) => {
-      const socket = net.createConnection({
-        host: this.config.host,
-        port: this.config.port,
-      });
+      const socket =
+        this.config.tls === true
+          ? tls.connect({
+              host: this.config.host,
+              port: this.config.port,
+              servername: this.config.host,
+              rejectUnauthorized: true,
+              ...(this.config.ca === undefined ? {} : { ca: this.config.ca }),
+            })
+          : net.createConnection({
+              host: this.config.host,
+              port: this.config.port,
+            });
 
       let settled = false;
       let authenticated = this.config.password === undefined || this.config.password.length === 0;
@@ -157,7 +180,7 @@ export class TcpRedisClient implements RedisKeyValueClient {
         finish(error);
       });
 
-      socket.on('connect', () => {
+      socket.on(this.config.tls === true ? 'secureConnect' : 'connect', () => {
         if (!authenticated && this.config.password !== undefined) {
           socket.write(encodeRespCommand(['AUTH', this.config.password]));
           return;

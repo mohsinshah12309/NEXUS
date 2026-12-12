@@ -7,6 +7,7 @@ import { Injectable, type OnModuleDestroy, ServiceUnavailableException } from '@
 import { Client, Connection } from '@temporalio/client';
 
 import { Observability, injectW3CTraceHeaders } from '@nexus/observability';
+import { temporalTlsOptions } from '@nexus/shared';
 
 export const TEMPORAL_DEFAULT_ADDRESS = 'localhost:7233';
 export const TEMPORAL_DEFAULT_NAMESPACE = 'nexus-default';
@@ -133,7 +134,7 @@ export class TemporalService implements OnModuleDestroy {
     const { address, namespace } = this.getConfig();
     if (this.connection === undefined || this.client === undefined) {
       try {
-        this.connection = await Connection.connect({ address });
+        this.connection = await Connection.connect({ address, ...temporalTlsOptions(address) });
         this.client = new Client({
           connection: this.connection,
           namespace,
