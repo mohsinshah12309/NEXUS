@@ -7,7 +7,7 @@ import { Injectable, type OnModuleDestroy, ServiceUnavailableException } from '@
 import { Client, Connection } from '@temporalio/client';
 
 import { Observability, injectW3CTraceHeaders } from '@nexus/observability';
-import { temporalTlsOptions } from '@nexus/shared';
+import { temporalTlsOptions, issueServiceProof } from '@nexus/shared';
 
 export const TEMPORAL_DEFAULT_ADDRESS = 'localhost:7233';
 export const TEMPORAL_DEFAULT_NAMESPACE = 'nexus-default';
@@ -15,6 +15,7 @@ export const TEMPORAL_INCIDENT_TASK_QUEUE = 'nexus-incident-queue';
 export const TEMPORAL_INCIDENT_WORKFLOW = 'IncidentInvestigationWorkflow';
 
 export interface StartIncidentWorkflowPayload {
+  readonly serviceProof?: string | undefined;
   readonly workflowId?: string | undefined;
   readonly executionId: string;
   readonly incidentId: string;
@@ -200,6 +201,7 @@ export class TemporalService implements OnModuleDestroy {
         const enrichedPayload: StartIncidentWorkflowPayload = {
           ...payload,
           traceHeaders: propagatedHeaders,
+          serviceProof: issueServiceProof(payload, process.env),
         };
 
         try {

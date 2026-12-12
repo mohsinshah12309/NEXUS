@@ -12,3 +12,5 @@ export * from './database/schema';
 export * from './database/uri';
 
 export * from './database/service-tls';
+
+export * from './service-proof';

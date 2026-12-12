@@ -28,7 +28,12 @@ import {
   createLLMProviderFromEnv,
 } from '@nexus/ai-core';
 import { Observability, extractW3CTraceparentFromHeaders } from '@nexus/observability';
-import { asAgentId, type ModelConfig } from '@nexus/shared';
+import {
+  verifyServiceProof,
+  type ServiceExecutionScope,
+  asAgentId,
+  type ModelConfig,
+} from '@nexus/shared';
 import type { ToolRegistry } from '@nexus/tool-registry';
 
 import { validateAgentHandoffs } from './agent-handoffs';
@@ -49,6 +54,7 @@ import {
 import { RuntimeToolAuthorization } from './runtime-tool-authorization';
 
 export interface IncidentWorkflowInput {
+  readonly serviceProof?: string | undefined;
   readonly approvalId?: string | undefined;
   readonly approvalExpiresAt?: string | undefined;
   readonly executionId: string;
@@ -87,6 +93,7 @@ export interface ActivityStageResult {
 }
 
 export interface LLMCompletionActivityInput {
+  readonly serviceProof?: string | undefined;
   readonly executionId: string;
   readonly organizationId: string;
   readonly stepName?: string | undefined;
@@ -108,6 +115,7 @@ export interface LLMCompletionActivityOutput {
 }
 
 export interface IncidentActivitiesDependencies {
+  readonly authorizeService?: ((input: ServiceExecutionScope) => void) | undefined;
   readonly observability?: Observability | undefined;
   readonly toolRegistry?: ToolRegistry | undefined;
   readonly runtimeToolAuthorization?: RuntimeToolAuthorization | undefined;
@@ -161,6 +169,7 @@ export function createIncidentActivities(
       readonly compensationReport?: CompensationExecutionReport | undefined;
     }>
   ): Promise<ActivityStageResult> {
+    deps.authorizeService?.(input);
     validateAgentHandoffs(input, input);
     const idempotencyKey = `${input.executionId}:${stage}`;
     const spanName =
@@ -565,6 +574,7 @@ export function createIncidentActivities(
     llmCompletionActivity: async (
       input: LLMCompletionActivityInput
     ): Promise<LLMCompletionActivityOutput> => {
+      deps.authorizeService?.(input);
       const trimmedStep = input.stepName?.trim() ?? '';
       const stepName = trimmedStep.length > 0 ? trimmedStep : 'llmCompletion';
       const trimmedKey = input.idempotencyKey?.trim() ?? '';
@@ -663,6 +673,13 @@ export function createRuntimeIncidentActivities(
 
   return createIncidentActivities({
     ...overrides,
+    authorizeService: (input): void => {
+      try {
+        verifyServiceProof(input, env);
+      } catch {
+        throw ApplicationFailure.nonRetryable('Service identity denied', 'NexusPolicyDenied');
+      }
+    },
     runtimeToolAuthorization,
     toolRegistry,
     historyStore,
