@@ -16,6 +16,7 @@ import { NexusButton, NexusModalDialog, WorkflowDagCanvas } from '../components/
 import { NexusWebApiClient, type NexusWebApiError } from './api-client';
 import {
   NEXUS_ACCESS_COOKIE,
+  NEXUS_OIDC_COOKIE,
   evaluateAuthMiddleware,
   isProtectedWebRoute,
   serializeHttpOnlySessionCookies,
@@ -43,6 +44,17 @@ describe('Phase 49 Next.js Frontend Foundation tests', () => {
       enforceAuth: true,
     });
     expect(allowed).toEqual({ allow: true });
+
+    expect(
+      evaluateAuthMiddleware({
+        pathname: '/dashboard',
+        cookieHeader: `${NEXUS_OIDC_COOKIE}=${'a'.repeat(43)}`,
+      })
+    ).toEqual({ allow: true });
+    expect(
+      evaluateAuthMiddleware({ pathname: '/dashboard', cookieHeader: `${NEXUS_OIDC_COOKIE}=bad` })
+        .allow
+    ).toBe(false);
 
     const cookies = serializeHttpOnlySessionCookies({
       accessToken: 'a.b.c',

@@ -45,7 +45,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
 
     const requestId = request.requestId ?? 'unknown';
     const method = request.method ?? 'UNKNOWN';
-    const path = request.url ?? 'unknown';
+    const path = request.url?.split('?')[0] ?? 'unknown';
 
     if (exception instanceof HttpException) {
       const statusCode = exception.getStatus();

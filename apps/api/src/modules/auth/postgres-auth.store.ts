@@ -172,6 +172,29 @@ export class PostgresAuthStore extends AuthStore {
     }
   }
 
+  async findExplicitOrganizationMembership(
+    userId: string,
+    organizationId: string
+  ): Promise<AuthOrganizationMembershipRecord | undefined> {
+    const rows = await this.databaseService
+      .getDb()
+      .select({
+        organizationId: organizationMembers.organizationId,
+        userId: organizationMembers.userId,
+        role: organizationMembers.role,
+        isOwner: organizationMembers.isOwner,
+      })
+      .from(organizationMembers)
+      .where(
+        and(
+          eq(organizationMembers.userId, userId),
+          eq(organizationMembers.organizationId, organizationId)
+        )
+      )
+      .limit(1);
+    return rows[0];
+  }
+
   async findOrganizationMembership(
     userId: string,
     organizationId: string

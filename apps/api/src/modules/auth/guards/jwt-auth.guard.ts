@@ -9,6 +9,7 @@ import {
   type ExecutionContext,
   ForbiddenException,
   Injectable,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 
@@ -21,8 +22,10 @@ import {
   type TenantContext,
 } from '../../../common/middleware/tenant-context.middleware';
 import { AuthService } from '../auth.service';
+import { OidcBrowserService, OIDC_SESSION_COOKIE, oidcCookieValue } from '../oidc-browser.service';
 
 interface RequestWithAuthHeaders {
+  readonly method?: string;
   readonly headers?: Readonly<Record<string, string | string[] | undefined>>;
   user?: AuthenticatedUser;
   organizationId?: string;
@@ -64,17 +67,36 @@ function extractBearerToken(
 export class JwtAuthGuard implements CanActivate {
   private readonly policyEngine = new PolicyEngine();
 
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    @Optional() private readonly oidc?: OidcBrowserService
+  ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<RequestWithAuthHeaders>();
     const token = extractBearerToken(request.headers);
 
-    if (token === undefined) {
-      throw new UnauthorizedException('Missing or invalid Authorization Bearer token');
+    const cookie = oidcCookieValue(
+      extractHeaderValue(request.headers, 'cookie'),
+      OIDC_SESSION_COOKIE
+    );
+    let user: AuthenticatedUser;
+    if (token !== undefined) {
+      user = await this.authService.verifyAccessToken(token);
+    } else {
+      if (
+        cookie === undefined ||
+        this.oidc === undefined ||
+        extractHeaderValue(request.headers, 'authorization') !== undefined
+      ) {
+        throw new UnauthorizedException('Missing or invalid authentication');
+      }
+      user = await this.oidc.authenticate(
+        cookie,
+        request.method ?? 'UNKNOWN',
+        extractHeaderValue(request.headers, 'origin')
+      );
     }
-
-    const user = await this.authService.verifyAccessToken(token);
     const headerOrgId = extractHeaderValue(request.headers, ORG_ID_HEADER);
 
     if (headerOrgId !== undefined) {
@@ -82,6 +104,8 @@ export class JwtAuthGuard implements CanActivate {
         throw new BadRequestException('Invalid X-Org-Id header: must be a valid UUID');
       }
 
+      if (headerOrgId !== user.organizationId && token === undefined)
+        throw new ForbiddenException('OIDC session is bound to its organization');
       if (headerOrgId !== user.organizationId) {
         const membership = await this.authService.resolveOrganizationMembership(
           user.userId,

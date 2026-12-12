@@ -11,6 +11,8 @@
 import Link from 'next/link';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
+import { OidcLogout } from '../auth/OidcLogout';
+
 export type NexusNavRoute =
   | 'dashboard'
   | 'agents'
@@ -308,6 +310,7 @@ export function NexusNavShell({
             <span>{activeItem?.label ?? currentRoute}</span>
           </div>
           <div className="nexus-utility-actions">
+            <OidcLogout />
             <span className="nexus-utility-pill">LIVE PROXY · /api/v1</span>
             <Link href="/settings" data-frequency="high">
               Workspace Config

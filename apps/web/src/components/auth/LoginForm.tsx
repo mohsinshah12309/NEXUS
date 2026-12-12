@@ -5,7 +5,7 @@
  * Phase 49: httpOnly JWT cookie sign-in following Modern Web Guidance (forms & autofill)
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { isTargetFormValid } from '../ui/form-helpers';
 import { NexusButton, NexusCard } from '../ui/primitives';
@@ -19,6 +19,18 @@ export function LoginForm({
   redirectTo = '/dashboard',
   apiBaseUrl = '/api/v1',
 }: LoginFormProps): JSX.Element {
+  const [oidcEnabled, setOidcEnabled] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch(`${apiBaseUrl}/auth/oidc/status`, { signal: controller.signal })
+      .then(async (response) => (response.ok ? ((await response.json()) as unknown) : undefined))
+      .then((body) => {
+        if (typeof body === 'object' && body !== null && 'enabled' in body)
+          setOidcEnabled(body.enabled === true);
+      })
+      .catch(() => undefined);
+    return (): void => controller.abort();
+  }, [apiBaseUrl]);
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -28,6 +40,11 @@ export function LoginForm({
       title="Sign in to NEXUS Operations"
       subtitle="Authenticated JWT sessions are stored in httpOnly cookies."
     >
+      {oidcEnabled ? (
+        <a className="nx-btn" href={`${apiBaseUrl}/auth/oidc/login`}>
+          Sign in with SSO
+        </a>
+      ) : null}
       <form
         method="POST"
         action={`${apiBaseUrl}/auth/login?redirect=${encodeURIComponent(redirectTo)}`}

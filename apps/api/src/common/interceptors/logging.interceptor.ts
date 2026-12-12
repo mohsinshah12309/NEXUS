@@ -40,7 +40,7 @@ export class LoggingInterceptor implements NestInterceptor {
               level: 'info',
               requestId: request.requestId ?? 'unknown',
               method: request.method ?? 'UNKNOWN',
-              url: request.url ?? 'unknown',
+              url: request.url?.split('?')[0] ?? 'unknown',
               statusCode: response.statusCode ?? 200,
               durationMs: Date.now() - startedAt,
             })
@@ -53,7 +53,7 @@ export class LoggingInterceptor implements NestInterceptor {
               level: 'warn',
               requestId: request.requestId ?? 'unknown',
               method: request.method ?? 'UNKNOWN',
-              url: request.url ?? 'unknown',
+              url: request.url?.split('?')[0] ?? 'unknown',
               durationMs: Date.now() - startedAt,
               error: message,
             })

@@ -8,7 +8,6 @@ import {
   type ExecutionContext,
   ForbiddenException,
   Injectable,
-  UnauthorizedException,
 } from '@nestjs/common';
 
 import type { AgentIdentityContext, AuthenticatedUser } from '@nexus/shared';
@@ -69,11 +68,7 @@ export class ActorAuthGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<ActorRequest>();
     const token = extractBearerToken(request.headers);
-    if (token === undefined) {
-      throw new UnauthorizedException('Missing or invalid Authorization Bearer token');
-    }
-
-    if (this.agentsService.isAgentTokenHint(token)) {
+    if (token !== undefined && this.agentsService.isAgentTokenHint(token)) {
       const agentIdentity = await this.agentsService.verifyAgentCredential(token);
       const headerOrgId = extractHeader(request.headers, ORG_ID_HEADER);
       if (headerOrgId !== undefined && headerOrgId !== agentIdentity.organizationId) {

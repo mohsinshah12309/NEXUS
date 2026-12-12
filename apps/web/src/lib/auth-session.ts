@@ -3,6 +3,8 @@
  * Phase 49: Frontend Next.js Initialization
  */
 
+export const NEXUS_OIDC_COOKIE = '__Host-nexus_oidc';
+
 export const NEXUS_ACCESS_COOKIE = 'nexus_access_token';
 export const NEXUS_REFRESH_COOKIE = 'nexus_refresh_token';
 
@@ -81,7 +83,9 @@ export function evaluateAuthMiddleware(params: {
   }
 
   const token = extractCookieValue(cookieHeader, NEXUS_ACCESS_COOKIE);
-  if (hasJwtStructure(token)) {
+  const oidc = extractCookieValue(cookieHeader, NEXUS_OIDC_COOKIE);
+  // This is a navigation hint only. The API validates the stored session and membership.
+  if (hasJwtStructure(token) || (oidc !== null && /^[A-Za-z0-9_-]{43}$/.test(oidc))) {
     return { allow: true };
   }
 

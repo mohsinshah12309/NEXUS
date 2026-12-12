@@ -73,6 +73,14 @@ export interface AuthOrganizationMembershipRecord {
 }
 
 export abstract class AuthStore {
+  // Explicit membership only; legacy home-organization fallback must not grant SSO access.
+  async findExplicitOrganizationMembership(
+    _userId: string,
+    _organizationId: string
+  ): Promise<AuthOrganizationMembershipRecord | undefined> {
+    return undefined;
+  }
+
   abstract findOrganizationById(
     organizationId: string
   ): Promise<AuthOrganizationRecord | undefined>;
