@@ -10,6 +10,8 @@ import {
   validateAgainstJsonSchema,
 } from '@nexus/tool-registry';
 
+import { resolveToolCredential } from './secrets';
+
 const SourceSchema = z
   .object({
     organizationId: z.string().min(1),
@@ -17,9 +19,17 @@ const SourceSchema = z
     toolName: z.enum(['read-logs', 'read-deployments']),
     sourceId: z.string().min(1).max(100),
     endpoint: z.string().url(),
-    tokenEnv: z.string().regex(/^[A-Z][A-Z0-9_]*$/),
+    tokenEnv: z
+      .string()
+      .regex(/^[A-Z][A-Z0-9_]*$/)
+      .optional(),
+    secretRef: z.string().min(1).optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (v) => (v.tokenEnv === undefined) !== (v.secretRef === undefined),
+    'Exactly one credential reference required'
+  );
 
 async function readBoundedJson(response: Response): Promise<unknown> {
   const reader = response.body?.getReader();
@@ -115,9 +125,12 @@ export function createOperationalToolRegistry(
             entry.toolName === builtin.name
         );
         if (source === undefined) return failure('TOOL_NOT_CONFIGURED');
-        const token = env[source.tokenEnv];
-        if (token === undefined || token.trim() === '')
+        let token: string;
+        try {
+          token = await resolveToolCredential(env, source.organizationId, source);
+        } catch {
           return failure('TOOL_CREDENTIAL_UNAVAILABLE');
+        }
         try {
           const url = new URL(source.endpoint);
           // The endpoint itself is scoped by operator configuration. Only schema-validated filters are forwarded.

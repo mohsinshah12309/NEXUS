@@ -12,21 +12,34 @@ import type { Tool, ToolCall, ToolResult } from '@nexus/shared';
 import type { ToolRegistry, RegisteredTool } from '@nexus/tool-registry';
 import { validateAgainstJsonSchema } from '@nexus/tool-registry';
 
+import { resolveToolCredential } from './secrets';
+
 const ConnectionSchema = z
   .object({
     organizationId: z.string().min(1),
     toolName: z.string().min(1),
     remoteName: z.string().min(1),
     endpoint: z.string().url(),
-    tokenEnv: z.string().regex(/^[A-Z][A-Z0-9_]*$/),
+    tokenEnv: z
+      .string()
+      .regex(/^[A-Z][A-Z0-9_]*$/)
+      .optional(),
+    secretRef: z.string().min(1).optional(),
     timeoutMs: z.number().int().min(100).max(60000).default(10000),
   })
-  .strict();
+  .strict()
+  .refine(
+    (v) => (v.tokenEnv === undefined) !== (v.secretRef === undefined),
+    'Exactly one credential reference required'
+  );
 export type McpConnection = z.infer<typeof ConnectionSchema>;
 
 export function createMcpTool(
   definition: Tool,
-  resolve: () => { connection: McpConnection; token: string } | undefined,
+  resolve: () =>
+    | { connection: McpConnection; token: string }
+    | undefined
+    | Promise<{ connection: McpConnection; token: string } | undefined>,
   options: { allowLocalHttp?: boolean } = {}
 ): RegisteredTool {
   return {
@@ -36,7 +49,7 @@ export function createMcpTool(
       let client: Client | undefined;
       let code = 'MCP_CONFIGURATION';
       try {
-        const configured = resolve();
+        const configured = await resolve();
         if (configured === undefined || configured.token.trim() === '') throw new Error();
         const { connection, token } = configured;
         const endpoint = new URL(connection.endpoint);
@@ -136,12 +149,15 @@ export function configureMcpTools(
     const registered = registry.get(name);
     if (registered === undefined) throw new Error('Unknown MCP tool');
     registry.register(
-      createMcpTool(registered.definition, () => {
+      createMcpTool(registered.definition, async () => {
         const connection = connections.find(
           (entry) => entry.toolName === name && entry.organizationId === organizationId()
         );
         if (connection === undefined) return undefined;
-        return { connection, token: env[connection.tokenEnv] ?? '' };
+        return {
+          connection,
+          token: await resolveToolCredential(env, connection.organizationId, connection),
+        };
       })
     );
   }
