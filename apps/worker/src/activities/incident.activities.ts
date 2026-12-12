@@ -38,6 +38,7 @@ import {
   createExecutionHistoryStoreFromEnv,
   executeIdempotentActivity,
 } from './execution-history';
+import { configureMcpTools } from './mcp-tools';
 import {
   createRecoveryVerifier,
   type RecoveryEvidence,
@@ -624,7 +625,10 @@ export function createRuntimeIncidentActivities(
     overrides.runtimeToolAuthorization ??
     new RuntimeToolAuthorization(historyStore.runtimePolicySource);
   const toolRegistry = runtimeToolAuthorization.wrap(
-    overrides.toolRegistry ?? createDefaultToolRegistry()
+    overrides.toolRegistry ??
+      configureMcpTools(createDefaultToolRegistry(), env, () =>
+        runtimeToolAuthorization.currentOrganizationId()
+      )
   );
   const triageAgent = overrides.triageAgent ?? new TriageAgent({ llmProvider, toolRegistry });
   const investigationAgent =

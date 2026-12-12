@@ -85,6 +85,10 @@ export class RuntimeToolAuthorization {
     return this.context.run({ input, allowMutations }, work);
   }
 
+  currentOrganizationId(): string | undefined {
+    return this.context.getStore()?.input.organizationId;
+  }
+
   wrap(registry: ToolRegistry): ToolRegistry {
     const guarded = new ToolRegistry();
     for (const definition of registry.list()) {
