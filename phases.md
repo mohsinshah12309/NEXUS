@@ -1447,12 +1447,12 @@ CORS controls browser access. Cron monitoring and self-pings do not guarantee th
 ### Phase 77: Policy enforcement
 
 **Priority:** Priority 1: core
-**Status:** Planned; unverified.
+**Status:** Implemented and locally verified; see docs/verification/phase-77.md.
 
-- [ ] Implement: Every tool invocation checks current agent identity, resource scope and approval state before execution.
-- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
-- [ ] Debug failures and repeat the relevant validators after the final edit.
-- [ ] Record evidence and create a local master commit; do not push yet.
+- [x] Implement: Every tool invocation checks current agent identity, resource scope and approval state before execution.
+- [x] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [x] Debug failures and repeat the relevant validators after the final edit.
+- [x] Record evidence and create a local master commit; do not push yet.
 
 ### Phase 78: MCP transport integration
 

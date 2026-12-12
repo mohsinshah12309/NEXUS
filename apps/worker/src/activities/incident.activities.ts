@@ -28,7 +28,8 @@ import {
   createLLMProviderFromEnv,
 } from '@nexus/ai-core';
 import { Observability, extractW3CTraceparentFromHeaders } from '@nexus/observability';
-import type { ModelConfig } from '@nexus/shared';
+import { asAgentId, type ModelConfig } from '@nexus/shared';
+import { type ToolRegistry, createDefaultToolRegistry } from '@nexus/tool-registry';
 
 import { validateAgentHandoffs } from './agent-handoffs';
 import {
@@ -42,6 +43,7 @@ import {
   type RecoveryEvidence,
   type RecoveryVerifier,
 } from './recovery-verifier';
+import { RuntimeToolAuthorization } from './runtime-tool-authorization';
 
 export interface IncidentWorkflowInput {
   readonly approvalId?: string | undefined;
@@ -103,6 +105,8 @@ export interface LLMCompletionActivityOutput {
 }
 
 export interface IncidentActivitiesDependencies {
+  readonly toolRegistry?: ToolRegistry | undefined;
+  readonly runtimeToolAuthorization?: RuntimeToolAuthorization | undefined;
   readonly recoveryVerifier?: RecoveryVerifier | undefined;
   readonly historyStore?: ExecutionHistoryStore | undefined;
   readonly llmProvider?: LLMProvider | undefined;
@@ -200,7 +204,13 @@ export function createIncidentActivities(
           heartbeatFn: deps.heartbeatFn,
           execute: async (emitHeartbeat) => {
             emitHeartbeat({ stage, incidentId: input.incidentId });
-            const stageOutcome = await executeStage(idempotencyKey);
+            const stageOutcome = await (deps.runtimeToolAuthorization !== undefined
+              ? deps.runtimeToolAuthorization.run(
+                  input,
+                  () => executeStage(idempotencyKey),
+                  stage === 'executeRemediation'
+                )
+              : executeStage(idempotencyKey));
             validateAgentHandoffs(input, stageOutcome);
             if (stageOutcome.tokenUsage !== undefined) {
               span.setAttributes({
@@ -435,18 +445,25 @@ export function createIncidentActivities(
             );
           }
 
-          const executionResult = await deps.executionAgent.executePlan({
-            executionId: input.executionId,
-            organizationId: input.organizationId,
-            agentId: input.agentId ?? 'execution-agent',
-            toolPermissions: input.toolPermissions ?? [
-              'scale-resource',
-              'restart-service',
-              'rollback-deployment',
-            ],
-            plan,
-            approvalStatus: input.approvalStatus,
-          });
+          const executionAgent = deps.executionAgent;
+          const withPlanContext = <T>(work: () => Promise<T>): Promise<T> =>
+            deps.runtimeToolAuthorization !== undefined
+              ? deps.runtimeToolAuthorization.run({ ...input, remediationPlan: plan }, work, true)
+              : work();
+          const executionResult = await withPlanContext(() =>
+            executionAgent.executePlan({
+              executionId: input.executionId,
+              organizationId: input.organizationId,
+              agentId: input.agentId ?? 'execution-agent',
+              toolPermissions: input.toolPermissions ?? [
+                'scale-resource',
+                'restart-service',
+                'rollback-deployment',
+              ],
+              plan,
+              approvalStatus: input.approvalStatus,
+            })
+          );
 
           let compensationReport: CompensationExecutionReport | undefined;
           if (executionResult.status === 'compensation_required') {
@@ -461,17 +478,42 @@ export function createIncidentActivities(
                   executionId: input.executionId,
                   organizationId: input.organizationId,
                   step: completedStep,
+                  ...(deps.toolRegistry !== undefined
+                    ? {
+                        compensate: async (): Promise<unknown> => {
+                          const rollback = deps.toolRegistry?.get(
+                            completedStep.compensationAction.toolName
+                          );
+                          if (rollback === undefined)
+                            throw new Error('Compensation tool unavailable');
+                          const key =
+                            input.executionId + ':' + completedStep.stepId + ':compensate';
+                          const result = await rollback.execute({
+                            id: key,
+                            idempotencyKey: key,
+                            toolId: rollback.definition.id,
+                            agentId: asAgentId(input.agentId ?? 'execution-agent'),
+                            input: completedStep.compensationAction.toolInput,
+                            requestedAt: new Date(),
+                          });
+                          if (!result.ok) throw new Error(result.error);
+                          return result.output;
+                        },
+                      }
+                    : {}),
                 });
               }
             }
-            compensationReport = await engine.rollback({
-              executionId: input.executionId,
-              organizationId: input.organizationId,
-              triggeredBy: executionResult.agentIdentity,
-              failureReason: executionResult.failureReason ?? 'Remediation step failed',
-              deadLetterSink: deps.compensationDeadLetterSink,
-              alertNotifier: deps.compensationAlertNotifier,
-            });
+            compensationReport = await withPlanContext(() =>
+              engine.rollback({
+                executionId: input.executionId,
+                organizationId: input.organizationId,
+                triggeredBy: executionResult.agentIdentity,
+                failureReason: executionResult.failureReason ?? 'Remediation step failed',
+                deadLetterSink: deps.compensationDeadLetterSink,
+                alertNotifier: deps.compensationAlertNotifier,
+              })
+            );
           }
 
           return {
@@ -578,17 +620,24 @@ export function createRuntimeIncidentActivities(
   const llmProvider = overrides.llmProvider ?? createLLMProviderFromEnv(env);
   const historyStore = overrides.historyStore ?? createExecutionHistoryStoreFromEnv(env);
 
-  const triageAgent = overrides.triageAgent ?? new TriageAgent({ llmProvider });
+  const runtimeToolAuthorization =
+    overrides.runtimeToolAuthorization ??
+    new RuntimeToolAuthorization(historyStore.runtimePolicySource);
+  const toolRegistry = runtimeToolAuthorization.wrap(
+    overrides.toolRegistry ?? createDefaultToolRegistry()
+  );
+  const triageAgent = overrides.triageAgent ?? new TriageAgent({ llmProvider, toolRegistry });
   const investigationAgent =
-    overrides.investigationAgent ?? new InvestigationAgent({ llmProvider });
+    overrides.investigationAgent ?? new InvestigationAgent({ llmProvider, toolRegistry });
   const rootCauseAnalyzer = overrides.rootCauseAnalyzer ?? new RootCauseAnalyzer({ llmProvider });
   const remediationPlanner =
     overrides.remediationPlanner ?? new RemediationPlanner({ llmProvider });
-  const executionAgent = overrides.executionAgent ?? new ExecutionAgent();
-  const compensationEngine = overrides.compensationEngine ?? new CompensationEngine();
+  const executionAgent = overrides.executionAgent ?? new ExecutionAgent({ toolRegistry });
 
   return createIncidentActivities({
     ...overrides,
+    runtimeToolAuthorization,
+    toolRegistry,
     historyStore,
     recoveryVerifier:
       overrides.recoveryVerifier ?? createRecoveryVerifier(env['RECOVERY_HEALTH_TARGETS_JSON']),
@@ -598,7 +647,6 @@ export function createRuntimeIncidentActivities(
     rootCauseAnalyzer,
     remediationPlanner,
     executionAgent,
-    compensationEngine,
   });
 }
 

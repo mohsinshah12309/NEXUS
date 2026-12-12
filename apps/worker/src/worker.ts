@@ -9,7 +9,7 @@ import path from 'node:path';
 import { Connection } from '@temporalio/client';
 import { NativeConnection, Worker } from '@temporalio/worker';
 
-import { incidentActivities } from './activities/incident.activities';
+import { createRuntimeIncidentActivities } from './activities/incident.activities';
 import { DEFAULT_TEMPORAL_ADDRESS, TEMPORAL_NAMESPACE, TEMPORAL_TASK_QUEUE } from './constants';
 
 export interface TemporalWorkerConfig {
@@ -173,10 +173,10 @@ export function resolveWorkflowsPath(baseDir = __dirname): string {
  */
 export async function connectAndStartWorker(
   config: TemporalWorkerConfig = resolveTemporalConfig(),
-  activities: Record<string, (...args: never[]) => Promise<unknown>> = incidentActivities as Record<
+  activities: Record<
     string,
     (...args: never[]) => Promise<unknown>
-  >
+  > = createRuntimeIncidentActivities() as Record<string, (...args: never[]) => Promise<unknown>>
 ): Promise<RunningTemporalWorker> {
   await ensureTemporalNamespace(config.address, config.namespace);
   const connection = await NativeConnection.connect({ address: config.address });

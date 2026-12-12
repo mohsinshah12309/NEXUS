@@ -12,6 +12,8 @@ import {
 } from '@nexus/agent-runtime';
 import { type LLMProvider, MockLLMProvider } from '@nexus/ai-core';
 
+import { RuntimeToolAuthorization } from './activities/runtime-tool-authorization';
+
 import {
   DEFAULT_TEMPORAL_ADDRESS,
   INCIDENT_ACTIVITY_RETRY_POLICY,
@@ -1016,10 +1018,26 @@ describe('Phase 18 Temporal Worker Initialization unit tests', () => {
       {
         historyStore: new InMemoryExecutionHistoryStore(),
         llmProvider: scriptedProvider,
+        runtimeToolAuthorization: new RuntimeToolAuthorization({
+          load: vi.fn().mockResolvedValue({
+            toolPermissions: [
+              'read-logs',
+              'read-deployments',
+              'read-runbooks',
+              'restart-service',
+              'scale-resource',
+            ],
+            scopes: ['resource:checkout-api'],
+            explicitlyDenied: false,
+            approvalValid: true,
+            policies: [],
+          }),
+        }),
       }
     );
 
     const input = {
+      agentId: 'runtime-agent',
       executionId: 'exec-runtime-agents-1',
       incidentId: 'inc-runtime-agents-1',
       organizationId: 'org-runtime-1',

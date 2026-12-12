@@ -99,6 +99,7 @@ export type ToolResult =
       readonly callId: string;
       readonly toolId: ToolId;
       readonly error: string;
+      readonly code?: string | undefined;
       readonly retryable: boolean;
       readonly durationMs: number;
     };

@@ -24,6 +24,10 @@ import {
   fingerprintOperation,
   type OperationJournal,
 } from './operation-journal';
+import {
+  PostgresRuntimePolicySource,
+  type RuntimePolicySource,
+} from './runtime-tool-authorization';
 
 export { INCIDENT_ACTIVITY_RETRY_POLICY, INCIDENT_ACTIVITY_TIMEOUTS } from '../activity-policy';
 
@@ -41,6 +45,7 @@ export interface ExecutionStepHistoryRecord {
 }
 
 export interface ExecutionHistoryStore {
+  readonly runtimePolicySource?: RuntimePolicySource | undefined;
   readonly operationJournal?: OperationJournal | undefined;
   findCompletedStep(
     executionId: string,
@@ -149,6 +154,12 @@ function isUndefinedTableError(error: unknown): boolean {
  * into `execution_steps` when the parent execution row exists in `executions`.
  */
 export class PostgresExecutionHistoryStore implements ExecutionHistoryStore {
+  readonly runtimePolicySource = new PostgresRuntimePolicySource({
+    query: async <TRow extends Record<string, unknown>>(
+      query: string,
+      values?: unknown[]
+    ): Promise<PostgresQueryResult<TRow>> => (await this.getExecutor()).query<TRow>(query, values),
+  });
   readonly operationJournal = new PostgresOperationJournal({
     query: async <TRow extends Record<string, unknown>>(
       query: string,

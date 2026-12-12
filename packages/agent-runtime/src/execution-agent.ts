@@ -318,7 +318,7 @@ export class ExecutionAgent {
                 toolName: step.toolName,
                 input: step.toolInput,
                 output: null,
-                status: 'failed',
+                status: rawExec.code === 'AUTHORIZATION_DENIED' ? 'blocked' : 'failed',
                 durationMs,
                 tokens: inputTokens,
                 error: rawExec.error,
@@ -329,8 +329,12 @@ export class ExecutionAgent {
               await this.recordStepToHistory(input, agentIdentity, failedRecord);
 
               return {
-                status: 'compensation_required' as const,
-                requiresCompensation: true,
+                status:
+                  rawExec.code === 'AUTHORIZATION_DENIED' && completedSteps.length === 0
+                    ? ('blocked' as const)
+                    : ('compensation_required' as const),
+                requiresCompensation:
+                  rawExec.code !== 'AUTHORIZATION_DENIED' || completedSteps.length > 0,
                 failedStepId: step.stepId,
                 failureReason: rawExec.error,
                 stepRecords,

@@ -261,3 +261,34 @@ describe('Phase 27 ExecutionAgent unit tests', () => {
     expect(timedOut.failureReason).toContain('Sandbox timeout');
   });
 });
+
+describe('Phase 77 denied runtime tools', () => {
+  it('reports blocked without pretending to compensate when no tool ran', async () => {
+    const registry = createDefaultToolRegistry();
+    const tool = registry.get('scale-resource');
+    if (tool === undefined) throw new Error('Missing fixture');
+    const execute = vi.fn().mockResolvedValue({
+      ok: false,
+      callId: 'denied',
+      toolId: tool.definition.id,
+      error: 'Runtime authorization denied',
+      code: 'AUTHORIZATION_DENIED',
+      retryable: false,
+      durationMs: 0,
+    });
+    registry.register({ definition: tool.definition, execute });
+    const result = await new ExecutionAgent({ toolRegistry: registry }).executePlan({
+      executionId: 'exec-run-1',
+      organizationId: 'org-run-1',
+      agentId: 'agent',
+      toolPermissions: ['scale-resource', 'restart-service'],
+      plan: createSamplePlan(),
+      approvalStatus: 'approved',
+    });
+    expect(result.status).toBe('blocked');
+    expect(result.requiresCompensation).toBe(false);
+    expect(result.stepRecords).toHaveLength(1);
+    expect(result.stepRecords[0]?.status).toBe('blocked');
+    expect(execute).toHaveBeenCalledTimes(1);
+  });
+});
