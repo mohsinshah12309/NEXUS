@@ -1537,12 +1537,12 @@ CORS controls browser access. Cron monitoring and self-pings do not guarantee th
 ### Phase 86: API key issuance and scopes
 
 **Priority:** Priority 2: advanced engineering
-**Status:** Planned; unverified.
+**Status:** Complete locally; see `docs/verification/phase-86.md`.
 
-- [ ] Implement: Display new keys once, store only hashes and enforce tenant, scope and expiry on requests.
-- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
-- [ ] Debug failures and repeat the relevant validators after the final edit.
-- [ ] Record evidence and create a local master commit; do not push yet.
+- [x] Implement: Display new keys once, store only hashes and enforce tenant, scope and expiry on requests.
+- [x] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [x] Debug failures and repeat the relevant validators after the final edit.
+- [x] Record evidence and create a local master commit; do not push yet.
 
 ### Phase 87: API key rotation and revocation
 

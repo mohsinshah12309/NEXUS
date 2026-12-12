@@ -10,6 +10,8 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { DatabaseModule } from '../../database/database.module';
 import { DatabaseService } from '../../database/database.service';
 
+import { ApiKeysController } from './api-keys.controller';
+import { ApiKeysService, PostgresApiKeysStore } from './api-keys.service';
 import { AUTH_RATE_LIMIT_MAX_REQUESTS, AUTH_RATE_LIMIT_WINDOW_MS } from './auth.constants';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
@@ -34,7 +36,7 @@ import { PostgresAuthStore } from './postgres-auth.store';
       },
     ]),
   ],
-  controllers: [AuthController, OidcController],
+  controllers: [AuthController, OidcController, ApiKeysController],
   providers: [
     PostgresAuthStore,
     {
@@ -63,6 +65,20 @@ import { PostgresAuthStore } from './postgres-auth.store';
           config
         );
       },
+    },
+    {
+      provide: ApiKeysService,
+      inject: [DatabaseService, AuthStore],
+      useFactory: (database: DatabaseService, users: AuthStore): ApiKeysService =>
+        new ApiKeysService(
+          new PostgresApiKeysStore({
+            query: <T extends Record<string, unknown>>(
+              sql: string,
+              values?: unknown[]
+            ): Promise<{ rows: T[] }> => database.getClient().pool.query<T>(sql, values),
+          }),
+          users
+        ),
     },
     AuthService,
     JwtAuthGuard,

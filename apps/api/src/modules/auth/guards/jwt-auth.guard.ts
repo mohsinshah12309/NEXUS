@@ -12,15 +12,18 @@ import {
   Optional,
   UnauthorizedException,
 } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 
 import { UUIDSchema } from '@nexus/contracts';
 import { PolicyEngine } from '@nexus/policy-engine';
-import { type AuthenticatedUser, asOrganizationId } from '@nexus/shared';
+import { type Permission, type AuthenticatedUser, asOrganizationId } from '@nexus/shared';
 
 import {
   ORG_ID_HEADER,
   type TenantContext,
 } from '../../../common/middleware/tenant-context.middleware';
+import { PERMISSIONS_METADATA_KEY } from '../../users/rbac.constants';
+import { ApiKeysService } from '../api-keys.service';
 import { AuthService } from '../auth.service';
 import { OidcBrowserService, OIDC_SESSION_COOKIE, oidcCookieValue } from '../oidc-browser.service';
 
@@ -69,7 +72,8 @@ export class JwtAuthGuard implements CanActivate {
 
   constructor(
     private readonly authService: AuthService,
-    @Optional() private readonly oidc?: OidcBrowserService
+    @Optional() private readonly oidc?: OidcBrowserService,
+    @Optional() private readonly apiKeys?: ApiKeysService
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -81,7 +85,18 @@ export class JwtAuthGuard implements CanActivate {
       OIDC_SESSION_COOKIE
     );
     let user: AuthenticatedUser;
-    if (token !== undefined) {
+    if (token?.startsWith('nexus_live_') === true) {
+      if (this.apiKeys === undefined) throw new UnauthorizedException('API keys unavailable');
+      const required = new Reflector().getAllAndOverride<readonly Permission[] | undefined>(
+        PERMISSIONS_METADATA_KEY,
+        [context.getHandler(), context.getClass()]
+      );
+      user = await this.apiKeys.authenticate(
+        token,
+        required,
+        extractHeaderValue(request.headers, ORG_ID_HEADER)
+      );
+    } else if (token !== undefined) {
       user = await this.authService.verifyAccessToken(token);
     } else {
       if (
