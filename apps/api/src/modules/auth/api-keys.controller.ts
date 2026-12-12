@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, Post, UseGuards } from '@nestjs/common';
+import { Body, Param, Controller, Get, Header, Post, UseGuards } from '@nestjs/common';
 import { ThrottlerGuard } from '@nestjs/throttler';
 
 import type { AuthenticatedUser } from '@nexus/shared';
@@ -18,6 +18,22 @@ export class ApiKeysController {
     @Body() input: unknown
   ): Promise<{ key: string; metadata: ApiKeyMetadata }> {
     return this.keys.issue(actor, input);
+  }
+  @Post(':id/revoke')
+  async revoke(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id') id: string
+  ): Promise<{ revoked: boolean }> {
+    return this.keys.revoke(actor, id);
+  }
+  @Post(':id/rotate')
+  @Header('Cache-Control', 'no-store')
+  async rotate(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() body: { overlapSeconds: number }
+  ): Promise<{ key: string; metadata: ApiKeyMetadata }> {
+    return this.keys.rotate(actor, id, body?.overlapSeconds);
   }
   @Get()
   @Header('Cache-Control', 'no-store')

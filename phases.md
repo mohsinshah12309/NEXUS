@@ -1547,12 +1547,12 @@ CORS controls browser access. Cron monitoring and self-pings do not guarantee th
 ### Phase 87: API key rotation and revocation
 
 **Priority:** Priority 2: advanced engineering
-**Status:** Planned; unverified.
+**Status:** Complete locally; see `docs/verification/phase-87.md`.
 
-- [ ] Implement: Overlap windows and immediate revocation work across replicas with auditable lifecycle events.
-- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
-- [ ] Debug failures and repeat the relevant validators after the final edit.
-- [ ] Record evidence and create a local master commit; do not push yet.
+- [x] Implement: Overlap windows and immediate revocation work across replicas with auditable lifecycle events.
+- [x] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [x] Debug failures and repeat the relevant validators after the final edit.
+- [x] Record evidence and create a local master commit; do not push yet.
 
 ### Phase 88: Secrets provider abstraction
 

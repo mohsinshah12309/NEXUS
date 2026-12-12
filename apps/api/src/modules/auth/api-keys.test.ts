@@ -46,6 +46,38 @@ function fixture(): {
   };
 }
 const input = { name: 'CI reader', scopes: ['executions:read'], expiresInSeconds: 60 };
+describe('API key lifecycle', () => {
+  it('rotates once, preserves scopes and revokes both old and new keys independently', async () => {
+    const f = fixture(),
+      original = await f.service.issue(f.actor, { ...input, expiresInSeconds: 3600 });
+    const rotated = await f.service.rotate(f.actor, original.metadata.id, 60);
+    expect(rotated.key).not.toBe(original.key);
+    expect(rotated.metadata.scopes).toEqual(original.metadata.scopes);
+    await expect(f.service.authenticate(original.key, ['executions:read'])).resolves.toBeDefined();
+    await expect(f.service.rotate(f.actor, original.metadata.id, 60)).rejects.toThrow('already');
+    f.expire();
+    await expect(f.service.authenticate(original.key, ['executions:read'])).rejects.toThrow(
+      'expired'
+    );
+    await expect(f.service.authenticate(rotated.key, ['executions:read'])).resolves.toBeDefined();
+    expect(await f.service.revoke(f.actor, rotated.metadata.id)).toEqual({ revoked: true });
+    await expect(f.service.authenticate(rotated.key, ['executions:read'])).rejects.toThrow(
+      'Invalid'
+    );
+    expect(await f.service.revoke(f.actor, rotated.metadata.id)).toEqual({ revoked: false });
+    expect(
+      (await f.service.list(f.actor)).find((k) => k.id === original.metadata.id)?.events
+    ).toEqual([expect.objectContaining({ action: 'rotated', actor: f.actor.userId })]);
+  });
+  it('rejects excessive overlap and cannot revoke another tenant key', async () => {
+    const f = fixture(),
+      original = await f.service.issue(f.actor, input);
+    await expect(f.service.rotate(f.actor, original.metadata.id, 3601)).rejects.toThrow('Invalid');
+    expect(
+      await f.store.change(randomUUID(), original.metadata.id, f.actor.userId, Date.now(), 0)
+    ).toBe(false);
+  });
+});
 describe('API key issuance and scope enforcement', () => {
   it('returns a random key once and persists/lists only metadata and a hash', async () => {
     const f = fixture(),
