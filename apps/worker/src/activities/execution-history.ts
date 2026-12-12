@@ -18,6 +18,7 @@ import {
   maskPostgresUri,
 } from '@nexus/shared';
 
+import { InMemoryUsageLedger, PostgresUsageLedger, type UsageLedger } from './llm-usage';
 import {
   InMemoryOperationJournal,
   PostgresOperationJournal,
@@ -45,6 +46,7 @@ export interface ExecutionStepHistoryRecord {
 }
 
 export interface ExecutionHistoryStore {
+  readonly usageLedger?: UsageLedger | undefined;
   readonly runtimePolicySource?: RuntimePolicySource | undefined;
   readonly operationJournal?: OperationJournal | undefined;
   findCompletedStep(
@@ -55,6 +57,7 @@ export interface ExecutionHistoryStore {
 }
 
 export class InMemoryExecutionHistoryStore implements ExecutionHistoryStore {
+  readonly usageLedger = new InMemoryUsageLedger();
   readonly operationJournal = new InMemoryOperationJournal();
   readonly records = new Map<string, ExecutionStepHistoryRecord>();
 
@@ -154,6 +157,12 @@ function isUndefinedTableError(error: unknown): boolean {
  * into `execution_steps` when the parent execution row exists in `executions`.
  */
 export class PostgresExecutionHistoryStore implements ExecutionHistoryStore {
+  readonly usageLedger = new PostgresUsageLedger({
+    query: async <TRow extends Record<string, unknown>>(
+      query: string,
+      values?: unknown[]
+    ): Promise<PostgresQueryResult<TRow>> => (await this.getExecutor()).query<TRow>(query, values),
+  });
   readonly runtimePolicySource = new PostgresRuntimePolicySource({
     query: async <TRow extends Record<string, unknown>>(
       query: string,

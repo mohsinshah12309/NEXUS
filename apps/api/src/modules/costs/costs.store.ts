@@ -82,7 +82,33 @@ export interface UpsertBudgetLimitInput {
   readonly createdBy: string;
 }
 
+export interface ProviderUsageSummary {
+  readonly available: boolean;
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  readonly knownCostUsd: number;
+  readonly pendingCalls: number;
+  readonly estimatedCalls: number;
+  readonly unpricedCalls: number;
+  readonly complete: boolean;
+}
 export abstract class CostsStore {
+  async getProviderUsageScoped(
+    _organizationId: string,
+    _executionId: string
+  ): Promise<ProviderUsageSummary> {
+    return {
+      available: false,
+      estimatedCalls: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      knownCostUsd: 0,
+      pendingCalls: 0,
+      unpricedCalls: 0,
+      complete: false,
+    };
+  }
+
   abstract listModelsScoped(organizationId: string): Promise<readonly CostModel[]>;
 
   abstract upsertModelScoped(input: UpsertCostModelInput): Promise<CostModel>;

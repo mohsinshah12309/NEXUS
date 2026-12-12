@@ -10,6 +10,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  ParseUUIDPipe,
   Post,
   Put,
   Query,
@@ -50,6 +51,7 @@ import { PermissionsGuard } from '../users/guards/permissions.guard';
 
 import { BudgetsService } from './budgets.service';
 import { CostsService } from './costs.service';
+import type { ProviderUsageSummary } from './costs.store';
 
 @ApiTags('costs')
 @ApiBearerAuth()
@@ -64,6 +66,19 @@ export class CostsController {
     private readonly costsService: CostsService,
     private readonly budgetsService: BudgetsService
   ) {}
+
+  @Get('executions/:executionId/provider-usage')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermission('executions:read')
+  @ApiOperation({
+    summary: 'Provider-call usage with known costs and explicit pending/unpriced counts',
+  })
+  getProviderUsage(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('executionId', new ParseUUIDPipe()) executionId: string
+  ): Promise<ProviderUsageSummary> {
+    return this.costsService.getProviderUsage(user.organizationId, executionId);
+  }
 
   @Get('models')
   @UseGuards(JwtAuthGuard, PermissionsGuard)

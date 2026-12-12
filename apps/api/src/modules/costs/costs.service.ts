@@ -24,7 +24,7 @@ import {
   roundUsd4,
 } from '@nexus/shared';
 
-import { CostsStore, type PersistedCostRecord } from './costs.store';
+import { CostsStore, type PersistedCostRecord, type ProviderUsageSummary } from './costs.store';
 
 function toCostModelDto(model: CostModel): CostModelDTO {
   return {
@@ -76,6 +76,10 @@ function formatPeriodKey(date: Date, granularity: 'daily' | 'monthly'): string {
 @Injectable()
 export class CostsService {
   constructor(private readonly costsStore: CostsStore) {}
+
+  getProviderUsage(organizationId: string, executionId: string): Promise<ProviderUsageSummary> {
+    return this.costsStore.getProviderUsageScoped(organizationId, executionId);
+  }
 
   async listModels(organizationId: string): Promise<readonly CostModelDTO[]> {
     const customModels = await this.costsStore.listModelsScoped(organizationId);

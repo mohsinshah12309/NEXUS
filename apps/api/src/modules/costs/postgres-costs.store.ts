@@ -26,6 +26,7 @@ import {
   type ListCostRecordsFilter,
   type PersistedBudgetLimit,
   type PersistedCostRecord,
+  type ProviderUsageSummary,
   type UpsertBudgetLimitInput,
   type UpsertCostModelInput,
   CostsStore,
@@ -86,6 +87,59 @@ function mapBudgetLimitRow(row: BudgetLimitRow): PersistedBudgetLimit {
 export class PostgresCostsStore extends TenantScopedPgRepository implements CostsStore {
   constructor(private readonly databaseService: DatabaseService) {
     super();
+  }
+
+  async getProviderUsageScoped(
+    organizationId: string,
+    executionId: string
+  ): Promise<ProviderUsageSummary> {
+    const org = this.requireOrganizationId(organizationId);
+    const pool = this.databaseService.getClient().pool;
+    const table = await pool.query<{ present: boolean }>(
+      "SELECT to_regclass('worker_llm_usage') IS NOT NULL AS present"
+    );
+    if (table.rows[0]?.present !== true)
+      return {
+        available: false,
+        estimatedCalls: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        knownCostUsd: 0,
+        pendingCalls: 0,
+        unpricedCalls: 0,
+        complete: false,
+      };
+    const result = await pool.query<{
+      estimated: string;
+      input_tokens: string;
+      output_tokens: string;
+      known_cost: string;
+      pending: string;
+      unpriced: string;
+    }>(
+      `
+      SELECT COALESCE(SUM((record->'usage'->>'inputTokens')::bigint),0)::text AS input_tokens,
+      COALESCE(SUM((record->'usage'->>'outputTokens')::bigint),0)::text AS output_tokens,
+      COALESCE(SUM((record->>'costUsd')::numeric),0)::text AS known_cost,
+      COUNT(*) FILTER (WHERE record IS NULL)::text AS pending,
+      COUNT(*) FILTER (WHERE record IS NOT NULL AND record->>'costUsd' IS NULL)::text AS unpriced,
+      COUNT(*) FILTER (WHERE record IS NOT NULL AND record->>'usageSource' IS DISTINCT FROM 'provider')::text AS estimated
+      FROM worker_llm_usage WHERE organization_id=$1 AND execution_id=$2`,
+      [org, executionId]
+    );
+    const row = result.rows[0];
+    const pendingCalls = Number(row?.pending ?? 0),
+      unpricedCalls = Number(row?.unpriced ?? 0);
+    return {
+      available: true,
+      estimatedCalls: Number(row?.estimated ?? 0),
+      inputTokens: Number(row?.input_tokens ?? 0),
+      outputTokens: Number(row?.output_tokens ?? 0),
+      knownCostUsd: Number(row?.known_cost ?? 0),
+      pendingCalls,
+      unpricedCalls,
+      complete: pendingCalls === 0 && unpricedCalls === 0 && Number(row?.estimated ?? 0) === 0,
+    };
   }
 
   async listModelsScoped(organizationId: string): Promise<readonly CostModel[]> {
@@ -222,7 +276,7 @@ export class PostgresCostsStore extends TenantScopedPgRepository implements Cost
   async upsertBudgetLimitScoped(input: UpsertBudgetLimitInput): Promise<PersistedBudgetLimit> {
     const db = this.databaseService.getDb();
     const scopedOrgId = this.requireOrganizationId(input.organizationId);
-    const scopeKey = input.agentId !== undefined && input.agentId !== null ? input.agentId : 'org';
+    const scopeKey = input.agentId ?? 'org';
 
     const rows = await db
       .insert(budgetLimits)

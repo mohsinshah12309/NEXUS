@@ -1487,12 +1487,12 @@ CORS controls browser access. Cron monitoring and self-pings do not guarantee th
 ### Phase 81: Token and cost accounting
 
 **Priority:** Priority 1: core
-**Status:** Planned; unverified.
+**Status:** Implemented and locally verified; see docs/verification/phase-81.md.
 
-- [ ] Implement: Persist provider-reported usage with versioned prices and idempotent cost aggregation.
-- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
-- [ ] Debug failures and repeat the relevant validators after the final edit.
-- [ ] Record evidence and create a local master commit; do not push yet.
+- [x] Implement: Persist provider-reported usage with versioned prices and idempotent cost aggregation.
+- [x] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [x] Debug failures and repeat the relevant validators after the final edit.
+- [x] Record evidence and create a local master commit; do not push yet.
 
 ### Phase 82: Offline incident evaluations
 

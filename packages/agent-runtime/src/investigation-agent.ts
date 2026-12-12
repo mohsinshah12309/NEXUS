@@ -97,6 +97,7 @@ export interface InvestigationInput {
 }
 
 export interface InvestigationResult {
+  readonly tokenUsage?: TokenUsage | undefined;
   readonly executionId: string;
   readonly incidentId: string;
   readonly organizationId: string;
@@ -323,7 +324,7 @@ export class InvestigationAgent {
       async () => {
         const modelConfig = normalizePositiveModelConfig(input.modelConfig);
         const toolCallLogs: InvestigationToolCallLog[] = [];
-        const tokenTotals: TokenUsage = { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
+        let tokenTotals: TokenUsage = { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
         let accumulatedTokens = 0;
 
         let possibleCauses: readonly PossibleCause[] = [];
@@ -371,6 +372,11 @@ export class InvestigationAgent {
             responseFormat: 'json',
             config: modelConfig,
           });
+          tokenTotals = {
+            inputTokens: tokenTotals.inputTokens + completion.usage.inputTokens,
+            outputTokens: tokenTotals.outputTokens + completion.usage.outputTokens,
+            totalTokens: tokenTotals.totalTokens + completion.usage.totalTokens,
+          };
           accumulatedTokens += completion.usage.totalTokens;
 
           const decision = parseStructuredJson(
@@ -465,7 +471,8 @@ export class InvestigationAgent {
           distinctToolsUsed,
           iterations: iterationsRun,
           promptInjectionSignalsDetected,
-          totalTokens: accumulatedTokens > 0 ? accumulatedTokens : tokenTotals.totalTokens,
+          totalTokens: accumulatedTokens,
+          tokenUsage: tokenTotals,
         };
       }
     );
@@ -484,6 +491,7 @@ export class InvestigationAgent {
       iterations: result.iterations,
       promptInjectionSignalsDetected: result.promptInjectionSignalsDetected,
       totalTokens: result.totalTokens,
+      tokenUsage: result.tokenUsage,
       traceSpanId: span.id,
       completedAt,
     };
@@ -501,11 +509,7 @@ export class InvestigationAgent {
       },
       output: investigationResult,
       durationMs,
-      tokenUsage: {
-        inputTokens: result.totalTokens,
-        outputTokens: 0,
-        totalTokens: result.totalTokens,
-      },
+      tokenUsage: result.tokenUsage,
       traceSpanId: span.id,
       recordedAt: completedAt,
     });

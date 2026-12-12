@@ -48,6 +48,7 @@ export interface LLMCompletionRequest {
 }
 
 export interface LLMCompletionResponse {
+  readonly usageSource?: 'provider' | 'estimated' | 'unknown' | undefined;
   readonly content: string;
   readonly provider: string;
   readonly model: string;
@@ -223,6 +224,7 @@ export async function completeWithTokenTracking(
   const outputTokens = estimateTokenCount(content);
   return {
     content,
+    usageSource: 'estimated',
     provider: provider.name,
     model: checked.model,
     usage: {
@@ -248,6 +250,7 @@ export class MockLLMProvider implements LLMProvider {
     const outputTokens = estimateTokenCount(content);
     return {
       content,
+      usageSource: 'estimated',
       provider: this.name,
       model: checked.model,
       usage: {
@@ -324,6 +327,10 @@ export class OllamaLLMProvider implements LLMProvider {
 
     return {
       content,
+      usageSource:
+        typeof data.prompt_eval_count === 'number' && typeof data.eval_count === 'number'
+          ? 'provider'
+          : 'estimated',
       provider: this.name,
       model: checked.model,
       usage: {
@@ -412,6 +419,11 @@ export class OpenAICompatibleLLMProvider implements LLMProvider {
 
     return {
       content,
+      usageSource:
+        typeof data.usage?.prompt_tokens === 'number' &&
+        typeof data.usage?.completion_tokens === 'number'
+          ? 'provider'
+          : 'estimated',
       provider: this.name,
       model: checked.model,
       usage: {
@@ -540,14 +552,15 @@ function buildSingleProvider(
 }
 
 export function createLLMProviderFromEnv(
-  env: Readonly<Record<string, string | undefined>> = process.env
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  decorate: (provider: LLMProvider) => LLMProvider = (provider) => provider
 ): LLMProvider {
   const rawPrimary = env['LLM_PROVIDER']?.trim().toLowerCase() ?? 'ollama';
   const primaryName: ModelProvider =
     rawPrimary === 'groq' || rawPrimary === 'openai' || rawPrimary === 'openrouter'
       ? rawPrimary
       : 'ollama';
-  const primary = buildSingleProvider(primaryName, env);
+  const primary = decorate(buildSingleProvider(primaryName, env));
 
   const rawFallbacks = env['LLM_FALLBACK_PROVIDERS']?.trim() ?? '';
   const fallbackNames: ModelProvider[] = [];
@@ -576,6 +589,6 @@ export function createLLMProviderFromEnv(
 
   return new ResilientLLMProvider([
     primary,
-    ...fallbackNames.map((name) => buildSingleProvider(name, env)),
+    ...fallbackNames.map((name) => decorate(buildSingleProvider(name, env))),
   ]);
 }

@@ -38,6 +38,7 @@ import {
   createExecutionHistoryStoreFromEnv,
   executeIdempotentActivity,
 } from './execution-history';
+import { createMeteredProvider, InMemoryUsageLedger } from './llm-usage';
 import { configureMcpTools } from './mcp-tools';
 import { createOperationalToolRegistry } from './operational-tools';
 import {
@@ -333,11 +334,7 @@ export function createIncidentActivities(
           return {
             summary: `Investigated incident "${input.title}" using ${investigationResult.distinctToolsUsed.length} tool(s) across ${investigationResult.iterations} iteration(s)`,
             completedAt: investigationResult.completedAt,
-            tokenUsage: {
-              inputTokens: investigationResult.totalTokens,
-              outputTokens: 0,
-              totalTokens: investigationResult.totalTokens,
-            },
+            tokenUsage: investigationResult.tokenUsage,
             investigationResult,
           };
         }
@@ -411,7 +408,14 @@ export function createIncidentActivities(
           return {
             summary,
             completedAt: remediationPlan?.createdAt ?? rcaResult.completedAt,
-            tokenUsage: rcaResult.tokenUsage,
+            tokenUsage: {
+              inputTokens:
+                rcaResult.tokenUsage.inputTokens + (remediationPlan?.tokenUsage.inputTokens ?? 0),
+              outputTokens:
+                rcaResult.tokenUsage.outputTokens + (remediationPlan?.tokenUsage.outputTokens ?? 0),
+              totalTokens:
+                rcaResult.tokenUsage.totalTokens + (remediationPlan?.tokenUsage.totalTokens ?? 0),
+            },
             rcaResult,
             ...(remediationPlan !== undefined ? { remediationPlan } : {}),
           };
@@ -532,9 +536,9 @@ export function createIncidentActivities(
             summary: `ExecutionAgent (${executionResult.agentIdentity}) finished with status=${executionResult.status} across ${executionResult.stepRecords.length} step(s)`,
             completedAt: executionResult.completedAt,
             tokenUsage: {
-              inputTokens: executionResult.totalTokens,
+              inputTokens: 0,
               outputTokens: 0,
-              totalTokens: executionResult.totalTokens,
+              totalTokens: 0,
             },
             executionResult,
             ...(compensationReport !== undefined ? { compensationReport } : {}),
@@ -629,8 +633,14 @@ export function createRuntimeIncidentActivities(
   env: Readonly<Record<string, string | undefined>> = process.env,
   overrides: Partial<IncidentActivitiesDependencies> = {}
 ): IncidentActivitiesRegistry {
-  const llmProvider = overrides.llmProvider ?? createLLMProviderFromEnv(env);
   const historyStore = overrides.historyStore ?? createExecutionHistoryStoreFromEnv(env);
+  const ledger = historyStore.usageLedger ?? new InMemoryUsageLedger();
+  const meter = (provider: LLMProvider): LLMProvider =>
+    createMeteredProvider(provider, ledger, env['LLM_PRICES_JSON'] ?? '[]');
+  const llmProvider =
+    overrides.llmProvider !== undefined
+      ? meter(overrides.llmProvider)
+      : createLLMProviderFromEnv(env, meter);
 
   const runtimeToolAuthorization =
     overrides.runtimeToolAuthorization ??
