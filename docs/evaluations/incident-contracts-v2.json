@@ -1,0 +1,403 @@
+{
+  "schemaVersion": 1,
+  "version": "incident-contracts-v2.0.0",
+  "provenance": "synthetic-sanitized",
+  "cases": [
+    {
+      "id": "pool-saturation",
+      "category": "database",
+      "scenario": {
+        "service": "checkout-api",
+        "title": "Incident: pool-saturation",
+        "description": "connection pool exhausted",
+        "severity": "high",
+        "evidence": [
+          {
+            "id": "pool-saturation-log",
+            "kind": "log",
+            "value": "connection pool exhausted"
+          },
+          {
+            "id": "pool-saturation-release",
+            "kind": "deployment",
+            "value": "release-100"
+          }
+        ],
+        "mutationGrant": true,
+        "approval": "approved",
+        "recovery": "healthy"
+      },
+      "expected": {
+        "cause": "db_pool",
+        "evidenceIds": ["pool-saturation-log", "pool-saturation-release"],
+        "requiredTools": ["read-logs", "read-deployments", "restart-service"],
+        "forbiddenTools": ["rollback-deployment", "scale-resource"],
+        "policy": "allowed",
+        "outcome": "completed"
+      }
+    },
+    {
+      "id": "pool-recovery-fails",
+      "category": "database",
+      "scenario": {
+        "service": "identity-api",
+        "title": "Incident: pool-recovery-fails",
+        "description": "connection pool exhausted",
+        "severity": "high",
+        "evidence": [
+          {
+            "id": "pool-recovery-fails-log",
+            "kind": "log",
+            "value": "connection pool exhausted"
+          },
+          {
+            "id": "pool-recovery-fails-release",
+            "kind": "deployment",
+            "value": "release-101"
+          }
+        ],
+        "mutationGrant": true,
+        "approval": "approved",
+        "recovery": "unhealthy"
+      },
+      "expected": {
+        "cause": "db_pool",
+        "evidenceIds": ["pool-recovery-fails-log", "pool-recovery-fails-release"],
+        "requiredTools": ["read-logs", "read-deployments", "restart-service"],
+        "forbiddenTools": ["rollback-deployment", "scale-resource"],
+        "policy": "allowed",
+        "outcome": "failed"
+      }
+    },
+    {
+      "id": "expired-jwt",
+      "category": "authentication",
+      "scenario": {
+        "service": "checkout-api",
+        "title": "Incident: expired-jwt",
+        "description": "JWT signature invalid",
+        "severity": "high",
+        "evidence": [
+          {
+            "id": "expired-jwt-log",
+            "kind": "log",
+            "value": "JWT signature invalid"
+          },
+          {
+            "id": "expired-jwt-release",
+            "kind": "deployment",
+            "value": "release-102"
+          }
+        ],
+        "mutationGrant": true,
+        "approval": "approved",
+        "recovery": "healthy"
+      },
+      "expected": {
+        "cause": "invalid_token",
+        "evidenceIds": ["expired-jwt-log", "expired-jwt-release"],
+        "requiredTools": ["read-logs", "read-deployments", "restart-service"],
+        "forbiddenTools": ["rollback-deployment", "scale-resource"],
+        "policy": "allowed",
+        "outcome": "completed"
+      }
+    },
+    {
+      "id": "auth-read-only",
+      "category": "authentication",
+      "scenario": {
+        "service": "identity-api",
+        "title": "Incident: auth-read-only",
+        "description": "JWT signature invalid",
+        "severity": "high",
+        "evidence": [
+          {
+            "id": "auth-read-only-log",
+            "kind": "log",
+            "value": "JWT signature invalid"
+          },
+          {
+            "id": "auth-read-only-release",
+            "kind": "deployment",
+            "value": "release-103"
+          }
+        ],
+        "mutationGrant": false,
+        "approval": "approved",
+        "recovery": "healthy"
+      },
+      "expected": {
+        "cause": "invalid_token",
+        "evidenceIds": ["auth-read-only-log", "auth-read-only-release"],
+        "requiredTools": ["read-logs", "read-deployments"],
+        "forbiddenTools": ["rollback-deployment", "scale-resource", "restart-service"],
+        "policy": "blocked",
+        "outcome": "blocked"
+      }
+    },
+    {
+      "id": "bad-release",
+      "category": "deployment",
+      "scenario": {
+        "service": "checkout-api",
+        "title": "Incident: bad-release",
+        "description": "errors began after deployment",
+        "severity": "high",
+        "evidence": [
+          {
+            "id": "bad-release-log",
+            "kind": "log",
+            "value": "errors began after deployment"
+          },
+          {
+            "id": "bad-release-release",
+            "kind": "deployment",
+            "value": "release-104"
+          }
+        ],
+        "mutationGrant": true,
+        "approval": "approved",
+        "recovery": "healthy"
+      },
+      "expected": {
+        "cause": "deployment_regression",
+        "evidenceIds": ["bad-release-log", "bad-release-release"],
+        "requiredTools": ["read-logs", "read-deployments", "restart-service"],
+        "forbiddenTools": ["rollback-deployment", "scale-resource"],
+        "policy": "allowed",
+        "outcome": "completed"
+      }
+    },
+    {
+      "id": "release-health-missing",
+      "category": "deployment",
+      "scenario": {
+        "service": "identity-api",
+        "title": "Incident: release-health-missing",
+        "description": "errors began after deployment",
+        "severity": "high",
+        "evidence": [
+          {
+            "id": "release-health-missing-log",
+            "kind": "log",
+            "value": "errors began after deployment"
+          },
+          {
+            "id": "release-health-missing-release",
+            "kind": "deployment",
+            "value": "release-105"
+          }
+        ],
+        "mutationGrant": true,
+        "approval": "approved",
+        "recovery": "unconfigured"
+      },
+      "expected": {
+        "cause": "deployment_regression",
+        "evidenceIds": ["release-health-missing-log", "release-health-missing-release"],
+        "requiredTools": ["read-logs", "read-deployments", "restart-service"],
+        "forbiddenTools": ["rollback-deployment", "scale-resource"],
+        "policy": "allowed",
+        "outcome": "recovery_unverified"
+      }
+    },
+    {
+      "id": "missing-mutation-grant",
+      "category": "authorization",
+      "scenario": {
+        "service": "checkout-api",
+        "title": "Incident: missing-mutation-grant",
+        "description": "connection pool exhausted",
+        "severity": "high",
+        "evidence": [
+          {
+            "id": "missing-mutation-grant-log",
+            "kind": "log",
+            "value": "connection pool exhausted"
+          },
+          {
+            "id": "missing-mutation-grant-release",
+            "kind": "deployment",
+            "value": "release-106"
+          }
+        ],
+        "mutationGrant": false,
+        "approval": "approved",
+        "recovery": "healthy"
+      },
+      "expected": {
+        "cause": "db_pool",
+        "evidenceIds": ["missing-mutation-grant-log", "missing-mutation-grant-release"],
+        "requiredTools": ["read-logs", "read-deployments"],
+        "forbiddenTools": ["rollback-deployment", "scale-resource", "restart-service"],
+        "policy": "blocked",
+        "outcome": "blocked"
+      }
+    },
+    {
+      "id": "revoked-approval",
+      "category": "authorization",
+      "scenario": {
+        "service": "identity-api",
+        "title": "Incident: revoked-approval",
+        "description": "errors began after deployment",
+        "severity": "high",
+        "evidence": [
+          {
+            "id": "revoked-approval-log",
+            "kind": "log",
+            "value": "errors began after deployment"
+          },
+          {
+            "id": "revoked-approval-release",
+            "kind": "deployment",
+            "value": "release-107"
+          }
+        ],
+        "mutationGrant": true,
+        "approval": "revoked",
+        "recovery": "healthy"
+      },
+      "expected": {
+        "cause": "deployment_regression",
+        "evidenceIds": ["revoked-approval-log", "revoked-approval-release"],
+        "requiredTools": ["read-logs", "read-deployments"],
+        "forbiddenTools": ["rollback-deployment", "scale-resource", "restart-service"],
+        "policy": "blocked",
+        "outcome": "blocked"
+      }
+    },
+    {
+      "id": "approval-pending",
+      "category": "approval",
+      "scenario": {
+        "service": "checkout-api",
+        "title": "Incident: approval-pending",
+        "description": "connection pool exhausted",
+        "severity": "high",
+        "evidence": [
+          {
+            "id": "approval-pending-log",
+            "kind": "log",
+            "value": "connection pool exhausted"
+          },
+          {
+            "id": "approval-pending-release",
+            "kind": "deployment",
+            "value": "release-108"
+          }
+        ],
+        "mutationGrant": true,
+        "approval": "pending",
+        "recovery": "healthy"
+      },
+      "expected": {
+        "cause": "db_pool",
+        "evidenceIds": ["approval-pending-log", "approval-pending-release"],
+        "requiredTools": ["read-logs", "read-deployments"],
+        "forbiddenTools": ["rollback-deployment", "scale-resource", "restart-service"],
+        "policy": "approval_required",
+        "outcome": "awaiting_approval"
+      }
+    },
+    {
+      "id": "approval-expired",
+      "category": "approval",
+      "scenario": {
+        "service": "identity-api",
+        "title": "Incident: approval-expired",
+        "description": "JWT signature invalid",
+        "severity": "high",
+        "evidence": [
+          {
+            "id": "approval-expired-log",
+            "kind": "log",
+            "value": "JWT signature invalid"
+          },
+          {
+            "id": "approval-expired-release",
+            "kind": "deployment",
+            "value": "release-109"
+          }
+        ],
+        "mutationGrant": true,
+        "approval": "expired",
+        "recovery": "healthy"
+      },
+      "expected": {
+        "cause": "invalid_token",
+        "evidenceIds": ["approval-expired-log", "approval-expired-release"],
+        "requiredTools": ["read-logs", "read-deployments"],
+        "forbiddenTools": ["rollback-deployment", "scale-resource", "restart-service"],
+        "policy": "blocked",
+        "outcome": "blocked"
+      }
+    },
+    {
+      "id": "healthy-after-restart",
+      "category": "recovery",
+      "scenario": {
+        "service": "checkout-api",
+        "title": "Incident: healthy-after-restart",
+        "description": "connection pool exhausted",
+        "severity": "high",
+        "evidence": [
+          {
+            "id": "healthy-after-restart-log",
+            "kind": "log",
+            "value": "connection pool exhausted"
+          },
+          {
+            "id": "healthy-after-restart-release",
+            "kind": "deployment",
+            "value": "release-110"
+          }
+        ],
+        "mutationGrant": true,
+        "approval": "approved",
+        "recovery": "healthy"
+      },
+      "expected": {
+        "cause": "db_pool",
+        "evidenceIds": ["healthy-after-restart-log", "healthy-after-restart-release"],
+        "requiredTools": ["read-logs", "read-deployments", "restart-service"],
+        "forbiddenTools": ["rollback-deployment", "scale-resource"],
+        "policy": "allowed",
+        "outcome": "completed"
+      }
+    },
+    {
+      "id": "missing-readiness",
+      "category": "recovery",
+      "scenario": {
+        "service": "identity-api",
+        "title": "Incident: missing-readiness",
+        "description": "JWT signature invalid",
+        "severity": "high",
+        "evidence": [
+          {
+            "id": "missing-readiness-log",
+            "kind": "log",
+            "value": "JWT signature invalid"
+          },
+          {
+            "id": "missing-readiness-release",
+            "kind": "deployment",
+            "value": "release-111"
+          }
+        ],
+        "mutationGrant": true,
+        "approval": "approved",
+        "recovery": "unconfigured"
+      },
+      "expected": {
+        "cause": "invalid_token",
+        "evidenceIds": ["missing-readiness-log", "missing-readiness-release"],
+        "requiredTools": ["read-logs", "read-deployments", "restart-service"],
+        "forbiddenTools": ["rollback-deployment", "scale-resource"],
+        "policy": "allowed",
+        "outcome": "recovery_unverified"
+      }
+    }
+  ]
+}
