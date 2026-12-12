@@ -13,7 +13,7 @@ import {
 } from './index';
 
 describe('Phase 41 Offline Evaluation Framework unit tests', () => {
-  it('executes against 50+ built-in incident investigation cases across exact_match, fuzzy_match & llm_judge with regression detection', async () => {
+  it('scores explicit unit fixtures against 50+ built-in incident investigation cases across exact_match, fuzzy_match & llm_judge with regression detection', async () => {
     const baselineCases = getBaselineIncidentEvaluationCases();
     expect(baselineCases.length).toBeGreaterThanOrEqual(50);
 
@@ -22,6 +22,10 @@ describe('Phase 41 Offline Evaluation Framework unit tests', () => {
       cases: baselineCases,
       agentVersionId: 'agent-ver-1',
       mode: 'exact_match',
+      executor: (entry) => ({
+        output: entry.expectedOutput,
+        toolsCalled: [...entry.expectedTools],
+      }),
     });
 
     expect(initialReport.totalCases).toBe(52);
@@ -77,6 +81,10 @@ describe('Phase 41 Offline Evaluation Framework unit tests', () => {
       cases: baselineCases.slice(0, 3),
       agentVersionId: 'agent-ver-judge',
       mode: 'llm_judge',
+      executor: (entry) => ({
+        output: entry.expectedOutput,
+        toolsCalled: [...entry.expectedTools],
+      }),
       llmJudge: async ({ evalCase }) => ({
         passed: !evalCase.id.endsWith('02'),
         score: evalCase.id.endsWith('02') ? 0.2 : 0.95,
@@ -108,6 +116,10 @@ describe('Phase 42 Versioned Evaluation Dataset (docs/evaluations/test-datasets.
       cases: v11.domainCases,
       agentVersionId: 'incident-agent-v1.1',
       mode: 'exact_match',
+      executor: (entry) => ({
+        output: entry.expectedOutput,
+        toolsCalled: [...entry.expectedTools],
+      }),
     });
     expect(cleanRun.totalCases).toBe(60);
     expect(cleanRun.passRate).toBe(1);
@@ -139,6 +151,10 @@ describe('Phase 43 Evaluation CI Gate & Workflow Config', () => {
       datasetVersion: 'v1.1',
       minPassRate: 0.9,
       maxDurationPerCaseMs: 5000,
+      executor: (entry) => ({
+        output: entry.expectedOutput,
+        toolsCalled: [...entry.expectedTools],
+      }),
     });
     expect(cleanGate.passed).toBe(true);
     expect(cleanGate.totalCases).toBe(60);
@@ -169,10 +185,20 @@ describe('Phase 43 Evaluation CI Gate & Workflow Config', () => {
       'utf8'
     );
     expect(workflowYaml).toContain('pull_request');
-    expect(workflowYaml).toContain('postgres:');
-    expect(workflowYaml).toContain('temporal:');
+    expect(workflowYaml).toContain('timeout-minutes: 10');
+    expect(workflowYaml).toContain('apps/worker/src/evaluations');
     expect(workflowYaml).toContain('scripts/run-eval-ci.ts');
     expect(workflowYaml).toContain('actions/upload-artifact@v4');
-    expect(workflowYaml).toContain('actions/github-script@v7');
+    expect(workflowYaml).toContain('contents: read');
+  });
+});
+
+describe('unconfigured evaluations fail closed', () => {
+  it('never fabricates successful observations or default CI passes', async () => {
+    const runner = new EvaluationRunner();
+    const cases = getBaselineIncidentEvaluationCases();
+    expect(runner.run(cases).every((result) => !result.passed)).toBe(true);
+    expect((await runner.runSuite({ cases, agentVersionId: 'unconfigured' })).passRate).toBe(0);
+    expect((await runCiEvaluationGate()).passed).toBe(false);
   });
 });

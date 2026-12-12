@@ -150,11 +150,11 @@ export class EvaluationRunner {
       if (recorded === undefined) {
         return {
           caseId: c.id,
-          passed: true,
-          actualOutput: c.expectedOutput,
+          passed: false,
+          actualOutput: { error: 'EVALUATION_OUTPUT_NOT_RECORDED' },
           expectedOutput: c.expectedOutput,
-          toolAccuracy: 1,
-          policyCompliance: true,
+          toolAccuracy: 0,
+          policyCompliance: false,
           durationMs: 0,
           costUsd: 0,
         };

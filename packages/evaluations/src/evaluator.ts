@@ -128,17 +128,13 @@ export function evaluatePolicyCompliance(
   return true;
 }
 
-export const defaultIncidentCaseExecutor: AgentCaseExecutor = (
-  evalCase: EvaluationCase
-): AgentCaseExecutionOutput => {
-  return {
-    output: evalCase.expectedOutput,
-    toolsCalled: [...evalCase.expectedTools],
-    policyCompliant: true,
-    durationMs: 12,
-    costUsd: 0.0005,
-  };
-};
+export const defaultIncidentCaseExecutor: AgentCaseExecutor = (): AgentCaseExecutionOutput => ({
+  output: { error: 'EVALUATION_EXECUTOR_NOT_CONFIGURED' },
+  toolsCalled: [],
+  policyCompliant: false,
+  durationMs: 0,
+  costUsd: 0,
+});
 
 export async function evaluateSingleCase(params: {
   readonly evalCase: EvaluationCase;

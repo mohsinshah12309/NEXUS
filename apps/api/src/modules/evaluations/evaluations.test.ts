@@ -204,10 +204,10 @@ describe('Phase 41 API EvaluationsService & Controller unit tests', () => {
       includeBaselineSuite: true,
     });
     expect(run1.totalCases).toBe(52);
-    expect(run1.passRate).toBe(1);
+    expect(run1.passRate).toBe(0);
     expect(run1.regressionDelta).toBeNull();
 
-    // Simulate second run where first case returns wrong tool -> passRate drops slightly
+    // Explicit scorer fixture improves on the unconfigured run but still fails one case.
     const run2 = await service.runOfflineEvaluation({
       organizationId: ORG_ID,
       userId: USER.userId,
@@ -225,7 +225,7 @@ describe('Phase 41 API EvaluationsService & Controller unit tests', () => {
     });
     expect(run2.failedCount).toBe(1);
     expect(run2.previousRunId).toBe(run1.runId);
-    expect(run2.regressionDelta).toBeLessThan(0);
+    expect(run2.regressionDelta).toBeGreaterThan(0);
 
     // Custom case upsert & list
     const savedCase = await controller.upsertCase(USER, {

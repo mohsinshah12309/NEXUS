@@ -147,7 +147,7 @@ export class InvestigationAgent {
     if (toolName === 'read-logs') {
       return { service: primaryService, level: 'error', limit: 25 };
     }
-    return { service: primaryService, limit: 5 };
+    return { service: primaryService };
   }
 
   private async invokeSingleTool(params: {

@@ -146,6 +146,11 @@ describe('Functional End-to-End Platform Workflows', () => {
     const evalReport = await runner.runSuite({
       agentVersionId: 'triage-agent-v3',
       cases: dataset.cases.slice(0, 6),
+      // Explicit score fixture for rollout mechanics, not a model accuracy measurement.
+      executor: (entry) => ({
+        output: entry.expectedOutput,
+        toolsCalled: [...entry.expectedTools],
+      }),
     });
 
     expect(evalReport.passRate).toBeGreaterThanOrEqual(0.8);
@@ -334,10 +339,10 @@ describe('Functional End-to-End Platform Workflows', () => {
       expectedApiKey: 'mcp-secret-123',
       readOnly: true,
       dataProvider: {
-        listExecutions: async () => [{ id: 'exec-1', status: 'completed' }],
-        inspectExecution: async (id) => ({ id, steps: [] }),
-        listAgents: async () => [{ id: 'agent-1', name: 'triage-v1' }],
-        listPendingApprovals: async () => [],
+        listExecutions: async (): Promise<unknown[]> => [{ id: 'exec-1', status: 'completed' }],
+        inspectExecution: async (id): Promise<unknown> => ({ id, steps: [] }),
+        listAgents: async (): Promise<unknown[]> => [{ id: 'agent-1', name: 'triage-v1' }],
+        listPendingApprovals: async (): Promise<unknown[]> => [],
       },
     });
 

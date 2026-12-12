@@ -25,7 +25,8 @@
     "zod": "^3.22.0",
     "@nexus/tool-registry": "*",
     "@nexus/policy-engine": "*",
-    "@modelcontextprotocol/sdk": "^1.0.0"
+    "@modelcontextprotocol/sdk": "^1.0.0",
+    "@nexus/evaluations": "*"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",

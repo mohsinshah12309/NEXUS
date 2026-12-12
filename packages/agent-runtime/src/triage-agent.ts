@@ -283,7 +283,7 @@ export class TriageAgent {
       const toolInput =
         toolName === 'read-logs'
           ? { service: targetService, level: 'error', limit: 20 }
-          : { service: targetService, limit: 5 };
+          : { service: targetService };
 
       const execResult = await registeredTool.execute({
         id: createStepRecordId(),

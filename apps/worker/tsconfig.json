@@ -8,10 +8,21 @@
     "types": ["node"]
   },
   "references": [
-    { "path": "../../packages/shared" },
-    { "path": "../../packages/ai-core" },
-    { "path": "../../packages/observability" },
-    { "path": "../../packages/agent-runtime" }
+    {
+      "path": "../../packages/shared"
+    },
+    {
+      "path": "../../packages/ai-core"
+    },
+    {
+      "path": "../../packages/observability"
+    },
+    {
+      "path": "../../packages/agent-runtime"
+    },
+    {
+      "path": "../../packages/evaluations"
+    }
   ],
   "include": ["src/**/*.ts"],
   "exclude": ["node_modules", "dist", "build", "**/*.test.ts", "**/*.spec.ts"]

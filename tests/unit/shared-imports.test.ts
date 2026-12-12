@@ -91,6 +91,6 @@ describe('Cross-package @nexus/shared integration', () => {
         tags: ['triage'],
       },
     ]);
-    expect(results[0]?.passed).toBe(true);
+    expect(results[0]?.passed).toBe(false);
   });
 });

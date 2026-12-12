@@ -1507,12 +1507,12 @@ CORS controls browser access. Cron monitoring and self-pings do not guarantee th
 ### Phase 83: CI evaluation regression gates
 
 **Priority:** Priority 1: core
-**Status:** Planned; unverified.
+**Status:** Implemented and locally verified; see docs/verification/phase-83.md.
 
-- [ ] Implement: CI runs the real deterministic agent pipeline and fails on accuracy, grounding or policy regressions.
-- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
-- [ ] Debug failures and repeat the relevant validators after the final edit.
-- [ ] Record evidence and create a local master commit; do not push yet.
+- [x] Implement: CI runs the real deterministic agent pipeline and fails on accuracy, grounding or policy regressions.
+- [x] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [x] Debug failures and repeat the relevant validators after the final edit.
+- [x] Record evidence and create a local master commit; do not push yet.
 
 ### Phase 84: OIDC authorization code flow
 

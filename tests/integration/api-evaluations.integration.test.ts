@@ -131,7 +131,7 @@ describe.runIf(hasLivePostgres)(
       expect(runRes.status).toBe(201);
       const report = OfflineEvaluationReportResponse.parse(await runRes.json());
       expect(report.totalCases).toBe(52);
-      expect(report.passRate).toBe(1);
+      expect(report.passRate).toBe(0);
 
       const getRes = await fetch(`${baseUrl}/evaluations/runs/${report.runId}`, {
         headers: { authorization: `Bearer ${auth.accessToken}` },
