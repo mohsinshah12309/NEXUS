@@ -29,7 +29,7 @@ import {
 } from '@nexus/ai-core';
 import { Observability, extractW3CTraceparentFromHeaders } from '@nexus/observability';
 import { asAgentId, type ModelConfig } from '@nexus/shared';
-import { type ToolRegistry, createDefaultToolRegistry } from '@nexus/tool-registry';
+import type { ToolRegistry } from '@nexus/tool-registry';
 
 import { validateAgentHandoffs } from './agent-handoffs';
 import {
@@ -39,6 +39,7 @@ import {
   executeIdempotentActivity,
 } from './execution-history';
 import { configureMcpTools } from './mcp-tools';
+import { createOperationalToolRegistry } from './operational-tools';
 import {
   createRecoveryVerifier,
   type RecoveryEvidence,
@@ -626,8 +627,10 @@ export function createRuntimeIncidentActivities(
     new RuntimeToolAuthorization(historyStore.runtimePolicySource);
   const toolRegistry = runtimeToolAuthorization.wrap(
     overrides.toolRegistry ??
-      configureMcpTools(createDefaultToolRegistry(), env, () =>
-        runtimeToolAuthorization.currentOrganizationId()
+      configureMcpTools(
+        createOperationalToolRegistry(env, () => runtimeToolAuthorization.currentOrganizationId()),
+        env,
+        () => runtimeToolAuthorization.currentOrganizationId()
       )
   );
   const triageAgent = overrides.triageAgent ?? new TriageAgent({ llmProvider, toolRegistry });

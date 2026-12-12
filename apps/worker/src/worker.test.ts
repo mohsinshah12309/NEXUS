@@ -11,6 +11,7 @@ import {
   TriageAgent,
 } from '@nexus/agent-runtime';
 import { type LLMProvider, MockLLMProvider } from '@nexus/ai-core';
+import { createDefaultToolRegistry } from '@nexus/tool-registry';
 
 import { RuntimeToolAuthorization } from './activities/runtime-tool-authorization';
 
@@ -1018,6 +1019,7 @@ describe('Phase 18 Temporal Worker Initialization unit tests', () => {
       {
         historyStore: new InMemoryExecutionHistoryStore(),
         llmProvider: scriptedProvider,
+        toolRegistry: createDefaultToolRegistry(), // Explicit dry-run fixture; runtime defaults never simulate evidence.
         runtimeToolAuthorization: new RuntimeToolAuthorization({
           load: vi.fn().mockResolvedValue({
             toolPermissions: [
