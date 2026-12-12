@@ -35,6 +35,30 @@ export class FileSecretProvider implements SecretProvider {
     }
   }
 }
+const Lease = z
+  .object({
+    version: z.string().min(1),
+    value: z.string().min(1).max(32768),
+    expiresAt: z.number().int().positive(),
+    revoked: z.boolean(),
+  })
+  .strict();
+/** The issuing vault/sidecar atomically replaces this lease document; workers never cache it. */
+export class FileLeaseSecretProvider implements SecretProvider {
+  constructor(
+    private readonly files: SecretProvider = new FileSecretProvider(),
+    private readonly now: () => number = Date.now
+  ) {}
+  async resolve(locator: string): Promise<string> {
+    try {
+      const lease = Lease.parse(JSON.parse(await this.files.resolve(locator)) as unknown);
+      if (lease.revoked || lease.expiresAt <= this.now() + 5000) throw new Error();
+      return lease.value;
+    } catch {
+      throw new Error('SECRET_LEASE_UNAVAILABLE');
+    }
+  }
+}
 const Bindings = z
   .array(
     z
@@ -73,6 +97,7 @@ export function runtimeSecrets(env: Readonly<Record<string, string | undefined>>
   return new SecretResolver(() => env['NEXUS_SECRET_BINDINGS_JSON'] ?? '[]', {
     env: new EnvironmentSecretProvider(env),
     file: new FileSecretProvider(),
+    lease: new FileLeaseSecretProvider(),
   });
 }
 export async function resolveToolCredential(

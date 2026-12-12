@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
+  FileLeaseSecretProvider,
   EnvironmentSecretProvider,
   FileSecretProvider,
   SecretResolver,
@@ -67,5 +68,34 @@ describe('runtime secret providers', () => {
       resolveToolCredential({ TOKEN: 'legacy' }, 'one', { secretRef: 'missing', tokenEnv: 'TOKEN' })
     ).rejects.toThrow('SECRET_UNAVAILABLE');
     await expect(resolveToolCredential({}, 'one', {})).rejects.toThrow('SECRET_UNAVAILABLE');
+  });
+});
+
+describe('credential lease rotation', () => {
+  it('observes renewal and rotation without restart, and rejects expired/revoked leases', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'nexus-leases-'));
+    try {
+      const path = join(directory, 'lease.json');
+      let now = Date.now();
+      const provider = new FileLeaseSecretProvider(new FileSecretProvider(), () => now);
+      const lease = { version: '1', value: 'first-secret', expiresAt: now + 10000, revoked: false };
+      await writeFile(path, JSON.stringify(lease));
+      expect(await provider.resolve(path)).toBe('first-secret');
+      now += 6000;
+      await expect(provider.resolve(path)).rejects.toThrow('SECRET_LEASE_UNAVAILABLE');
+      await writeFile(path, JSON.stringify({ ...lease, expiresAt: now + 10000 }));
+      expect(await provider.resolve(path)).toBe('first-secret');
+      await writeFile(
+        path,
+        JSON.stringify({ ...lease, version: '2', value: 'rotated-secret', expiresAt: now + 10000 })
+      );
+      expect(await provider.resolve(path)).toBe('rotated-secret');
+      await writeFile(path, JSON.stringify({ ...lease, revoked: true, expiresAt: now + 10000 }));
+      await expect(provider.resolve(path)).rejects.toThrow('SECRET_LEASE_UNAVAILABLE');
+      await writeFile(path, 'partial-replacement');
+      await expect(provider.resolve(path)).rejects.toThrow('SECRET_LEASE_UNAVAILABLE');
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 });
