@@ -4,7 +4,8 @@ export function configureKnowledgeTools(
   registry: ToolRegistry,
   store: PostgresKnowledgeStore | undefined,
   organizationId: () => string | undefined,
-  resources: (tool: Tool) => Promise<readonly string[]>
+  resources: (tool: Tool) => Promise<readonly string[]>,
+  agentId: () => string | undefined = () => undefined
 ): ToolRegistry {
   if (store === undefined) return registry;
   const result = new ToolRegistry();
@@ -40,7 +41,8 @@ export function configureKnowledgeTools(
             tenant,
             input.query,
             () => resources(definition),
-            input.limit ?? 5
+            input.limit ?? 5,
+            agentId()
           );
           return {
             ok: true,

@@ -91,6 +91,10 @@ export class RuntimeToolAuthorization {
     return this.context.getStore()?.input.organizationId;
   }
 
+  currentAgentId(): string | undefined {
+    return this.context.getStore()?.input.agentId;
+  }
+
   async currentRetrievalResources(tool: Tool): Promise<readonly string[]> {
     const input = this.context.getStore()?.input;
     if (input?.agentId === undefined || this.source === undefined) return [];

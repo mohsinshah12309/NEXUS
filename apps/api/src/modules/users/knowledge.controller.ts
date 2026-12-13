@@ -13,6 +13,7 @@ import {
 import { z } from 'zod';
 
 import {
+  AgentMemoryInputSchema,
   KnowledgeInputSchema,
   PostgresKnowledgeStore,
   type KnowledgeDocument,
@@ -34,6 +35,26 @@ export class KnowledgeController {
   private store(): PostgresKnowledgeStore {
     this.knowledge ??= new PostgresKnowledgeStore(this.database.getClient().pool);
     return this.knowledge;
+  }
+  @Post('memory')
+  @RequirePermission('settings:write')
+  async remember(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Body(new ZodValidationPipe(AgentMemoryInputSchema))
+    input: z.infer<typeof AgentMemoryInputSchema>
+  ): Promise<KnowledgeDocument> {
+    try {
+      return await this.store().remember(actor.organizationId, actor.userId, input);
+    } catch (error) {
+      if (error instanceof Error && error.message === 'Memory source execution unavailable')
+        throw new NotFoundException('Memory source execution unavailable');
+      throw error;
+    }
+  }
+  @Delete('memory/expired')
+  @RequirePermission('settings:write')
+  async purgeExpired(@CurrentUser() actor: AuthenticatedUser): Promise<{ deleted: number }> {
+    return { deleted: await this.store().purgeExpired(actor.organizationId) };
   }
   @Post()
   @RequirePermission('settings:write')

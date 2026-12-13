@@ -61,7 +61,7 @@ it('wires real runbook matches and denies missing trusted tenant before querying
     ok: true,
     output: { matches: [{ summary: 'evidence' }] },
   });
-  expect(search).toHaveBeenCalledWith('org', 'database', expect.any(Function), 5);
+  expect(search).toHaveBeenCalledWith('org', 'database', expect.any(Function), 5, undefined);
   tenant = undefined;
   expect(await tool.execute(call)).toMatchObject({ ok: false, code: 'RETRIEVAL_DENIED' });
   expect(search).toHaveBeenCalledOnce();

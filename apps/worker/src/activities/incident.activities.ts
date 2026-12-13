@@ -667,7 +667,8 @@ export function createRuntimeIncidentActivities(
             ),
             historyStore.knowledgeStore,
             () => runtimeToolAuthorization.currentOrganizationId(),
-            (tool) => runtimeToolAuthorization.currentRetrievalResources(tool)
+            (tool) => runtimeToolAuthorization.currentRetrievalResources(tool),
+            () => runtimeToolAuthorization.currentAgentId()
           ),
           env,
           () => runtimeToolAuthorization.currentOrganizationId()
