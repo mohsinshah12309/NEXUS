@@ -44,6 +44,7 @@ import {
   createExecutionHistoryStoreFromEnv,
   executeIdempotentActivity,
 } from './execution-history';
+import { configureKnowledgeTools } from './knowledge-tools';
 import { createMeteredProvider, InMemoryUsageLedger } from './llm-usage';
 import { configureMcpTools } from './mcp-tools';
 import { createOperationalToolRegistry } from './operational-tools';
@@ -660,8 +661,13 @@ export function createRuntimeIncidentActivities(
     overrides.toolRegistry ??
       configureSandboxTools(
         configureMcpTools(
-          createOperationalToolRegistry(env, () =>
-            runtimeToolAuthorization.currentOrganizationId()
+          configureKnowledgeTools(
+            createOperationalToolRegistry(env, () =>
+              runtimeToolAuthorization.currentOrganizationId()
+            ),
+            historyStore.knowledgeStore,
+            () => runtimeToolAuthorization.currentOrganizationId(),
+            (tool) => runtimeToolAuthorization.currentRetrievalResources(tool)
           ),
           env,
           () => runtimeToolAuthorization.currentOrganizationId()

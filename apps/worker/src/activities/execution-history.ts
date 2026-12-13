@@ -6,6 +6,7 @@
 import { ApplicationFailure, Context } from '@temporalio/activity';
 
 import type { TokenUsage } from '@nexus/ai-core';
+import { PostgresKnowledgeStore } from '@nexus/shared';
 import {
   type PostgresClientHandle,
   type PostgresLogger,
@@ -46,6 +47,7 @@ export interface ExecutionStepHistoryRecord {
 }
 
 export interface ExecutionHistoryStore {
+  readonly knowledgeStore?: PostgresKnowledgeStore | undefined;
   readonly usageLedger?: UsageLedger | undefined;
   readonly runtimePolicySource?: RuntimePolicySource | undefined;
   readonly operationJournal?: OperationJournal | undefined;
@@ -157,6 +159,12 @@ function isUndefinedTableError(error: unknown): boolean {
  * into `execution_steps` when the parent execution row exists in `executions`.
  */
 export class PostgresExecutionHistoryStore implements ExecutionHistoryStore {
+  readonly knowledgeStore = new PostgresKnowledgeStore({
+    query: async <TRow extends Record<string, unknown>>(
+      query: string,
+      values?: unknown[]
+    ): Promise<PostgresQueryResult<TRow>> => (await this.getExecutor()).query<TRow>(query, values),
+  });
   readonly usageLedger = new PostgresUsageLedger({
     query: async <TRow extends Record<string, unknown>>(
       query: string,

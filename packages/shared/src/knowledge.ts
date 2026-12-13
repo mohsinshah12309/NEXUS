@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
 
-import type { Pool } from 'pg';
 import { z } from 'zod';
 
 import { redactSensitiveText } from './redaction';
@@ -81,9 +80,25 @@ export function prepareKnowledge(organizationId: string, raw: unknown): Knowledg
     updatedAt: new Date().toISOString(),
   };
 }
+export interface KnowledgeQueryExecutor {
+  query<T extends Record<string, unknown> = Record<string, unknown>>(
+    sql: string,
+    values?: unknown[]
+  ): Promise<{ readonly rows: readonly T[] }>;
+}
+export interface KnowledgeMatch {
+  title: string;
+  path: string;
+  summary: string;
+  documentId: string;
+  version: number;
+  chunkId: string;
+  contentHash: string;
+  score: number;
+}
 export class PostgresKnowledgeStore {
   private ready: Promise<void> | undefined;
-  constructor(private readonly pool: Pool) {}
+  constructor(private readonly pool: KnowledgeQueryExecutor) {}
   private async initialize(): Promise<void> {
     this.ready ??= this.pool
       .query(
@@ -116,7 +131,7 @@ export class PostgresKnowledgeStore {
               input.expectedVersion,
             ]
           );
-    if (result.rowCount !== 1) throw new Error('Knowledge version conflict');
+    if (result.rows.length !== 1) throw new Error('Knowledge version conflict');
     return document;
   }
   async get(organizationId: string, id: string): Promise<KnowledgeDocument | undefined> {
@@ -135,6 +150,59 @@ export class PostgresKnowledgeStore {
       'DELETE FROM knowledge_documents WHERE organization_id=$1 AND id=$2 AND version=$3 RETURNING id',
       [organizationId, id, expectedVersion]
     );
-    if (result.rowCount !== 1) throw new Error('Knowledge version conflict');
+    if (result.rows.length !== 1) throw new Error('Knowledge version conflict');
+  }
+  async search(
+    organizationId: string,
+    query: string,
+    loadResources: () => Promise<readonly string[]>,
+    limit = 5
+  ): Promise<KnowledgeMatch[]> {
+    if (
+      organizationId.trim().length === 0 ||
+      query.length < 2 ||
+      query.length > 4000 ||
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > 20
+    )
+      throw new Error('Invalid retrieval request');
+    await this.initialize();
+    const resources = [...(await loadResources())];
+    if (resources.length === 0) return [];
+    const rows = await this.pool.query<{ record: KnowledgeDocument }>(
+      `SELECT record FROM knowledge_documents WHERE organization_id=$1 AND record->'resources' <@ to_jsonb($2::text[]) ORDER BY id LIMIT 100`,
+      [organizationId, resources]
+    );
+    const queryVector = embedKnowledge(query);
+    const candidates = rows.rows
+      .flatMap(({ record }) =>
+        record.chunks.map((chunk) => ({
+          title: record.title,
+          path: record.source,
+          summary: chunk.text,
+          documentId: record.id,
+          version: record.version,
+          chunkId: chunk.id,
+          contentHash: record.contentHash,
+          score: chunk.embedding.reduce(
+            (sum, value, index) => sum + value * (queryVector[index] ?? 0),
+            0
+          ),
+        }))
+      )
+      .filter((match) => match.score > 0)
+      .sort((a, b) => b.score - a.score || a.chunkId.localeCompare(b.chunkId))
+      .slice(0, limit);
+    // Re-read current document ACL/version and current agent grants before assembling context.
+    const currentResources = [...(await loadResources())];
+    if (currentResources.length === 0 || candidates.length === 0) return [];
+    const current = await this.pool.query<{ id: string; version: number }>(
+      `SELECT id,version FROM knowledge_documents WHERE organization_id=$1 AND id=ANY($2::text[]) AND record->'resources' <@ to_jsonb($3::text[])`,
+      [organizationId, candidates.map((match) => match.documentId), currentResources]
+    );
+    return candidates.filter((match) =>
+      current.rows.some((row) => row.id === match.documentId && row.version === match.version)
+    );
   }
 }

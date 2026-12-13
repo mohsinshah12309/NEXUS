@@ -91,6 +91,54 @@ export class RuntimeToolAuthorization {
     return this.context.getStore()?.input.organizationId;
   }
 
+  async currentRetrievalResources(tool: Tool): Promise<readonly string[]> {
+    const input = this.context.getStore()?.input;
+    if (input?.agentId === undefined || this.source === undefined) return [];
+    const snapshot = await this.source.load(input, tool);
+    if (
+      snapshot === undefined ||
+      snapshot.explicitlyDenied ||
+      !snapshot.toolPermissions.includes('read-runbooks')
+    )
+      return [];
+    if (!snapshot.scopes.includes('resource:*') && !snapshot.scopes.includes('resource:runbooks'))
+      return [];
+    const decision = this.engine.evaluatePolicyAsCode({
+      request: {
+        agentId: asAgentId(input.agentId),
+        organizationId: asOrganizationId(input.organizationId),
+        action: tool.name,
+        resource: 'runbooks',
+        riskLevel: tool.riskLevel,
+        isIrreversible: tool.isIrreversible,
+      },
+      context: {
+        actorOrganizationId: input.organizationId,
+        organizationPolicies: [
+          ...snapshot.policies,
+          {
+            id: 'retrieval-grant',
+            name: 'Read grant',
+            description: 'Current persisted tool grant',
+            effect: 'allow',
+            priority: 0,
+            condition: { action: tool.name },
+          },
+        ],
+      },
+    });
+    if (
+      (!decision.allowed && !decision.requiresApproval) ||
+      ((decision.requiresApproval || input.remediationPlan?.requiresHumanApproval === true) &&
+        !snapshot.approvalValid)
+    )
+      return [];
+    return input.affectedServices.filter(
+      (resource) =>
+        snapshot.scopes.includes('resource:*') || snapshot.scopes.includes(`resource:${resource}`)
+    );
+  }
+
   wrap(registry: ToolRegistry): ToolRegistry {
     const guarded = new ToolRegistry();
     for (const definition of registry.list()) {
