@@ -379,7 +379,7 @@ export class InvestigationAgent {
           };
           accumulatedTokens += completion.usage.totalTokens;
 
-          const decision = parseStructuredJson(
+          const decision = await parseStructuredJson(
             completion.content,
             InvestigationDecisionSchema,
             'InvestigationAgent'

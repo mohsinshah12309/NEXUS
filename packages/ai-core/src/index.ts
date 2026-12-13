@@ -465,6 +465,7 @@ export class OpenAICompatibleLLMProvider implements LLMProvider {
         messages,
         temperature: checked.temperature,
         max_tokens: checked.maxTokens,
+        ...(request.responseFormat === 'json' ? { response_format: { type: 'json_object' } } : {}),
       }),
     });
 

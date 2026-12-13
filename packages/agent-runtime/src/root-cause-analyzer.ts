@@ -298,7 +298,7 @@ export class RootCauseAnalyzer {
           config: modelConfig,
         });
 
-        const parsed = parseStructuredJson(
+        const parsed = await parseStructuredJson(
           completion.content,
           RootCauseLlmResponseSchema,
           'RootCauseAnalyzer'

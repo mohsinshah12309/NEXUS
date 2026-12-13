@@ -174,7 +174,7 @@ export class TriageAgent {
           config: modelConfig,
         });
 
-        const assessment = parseStructuredJson(
+        const assessment = await parseStructuredJson(
           completion.content,
           TriageAssessmentSchema,
           'TriageAgent'
