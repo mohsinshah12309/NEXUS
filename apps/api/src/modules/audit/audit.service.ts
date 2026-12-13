@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 /**
  * @nexus/api - Audit Service
  * Phase 12: Logs and queries security & RBAC permission audit events
@@ -6,7 +7,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 
 import type { AuditLogResponseDTO } from '@nexus/contracts';
-import type { Permission } from '@nexus/shared';
+import {
+  redactSensitive,
+  safeLogJson,
+  type AuthenticatedUser,
+  type Permission,
+} from '@nexus/shared';
 
 import { type AuditLogRecord, AuditStore, type CreateAuditLogInput } from './audit.store';
 
@@ -47,7 +53,7 @@ export class AuditService {
 
   async recordPermissionDenied(input: PermissionDeniedAuditInput): Promise<AuditLogRecord> {
     this.logger.warn(
-      JSON.stringify({
+      safeLogJson({
         event: 'permission_check_failed',
         organizationId: input.organizationId,
         actorUserId: input.actorUserId,
@@ -74,7 +80,7 @@ export class AuditService {
 
   async recordSecurityEvent(input: CreateAuditLogInput): Promise<AuditLogRecord> {
     this.logger.log(
-      JSON.stringify({
+      safeLogJson({
         event: 'audit_event',
         organizationId: input.organizationId,
         actorUserId: input.actorUserId ?? null,
@@ -85,6 +91,52 @@ export class AuditService {
     );
 
     return this.auditStore.insertAuditLog(input);
+  }
+
+  async exportEvidence(
+    actor: AuthenticatedUser
+  ): Promise<{
+    manifest: {
+      version: number;
+      organizationId: string;
+      count: number;
+      complete: boolean;
+      retention: string;
+      sha256: string;
+      accessEventId: string;
+    };
+    records: unknown[];
+  }> {
+    const rows = await this.auditStore.listAuditLogsScoped(actor.organizationId, 200);
+    if (rows.some((row) => row.organizationId !== actor.organizationId))
+      throw new Error('Audit export tenant mismatch');
+    const records = rows.map((row) =>
+      redactSensitive({
+        ...toAuditLogResponse(row),
+        ipAddress: row.ipAddress === null ? null : '[REDACTED]',
+      })
+    );
+    const sha256 = createHash('sha256').update(JSON.stringify(records)).digest('hex');
+    const access = await this.auditStore.insertAuditLog({
+      organizationId: actor.organizationId,
+      actorUserId: actor.userId,
+      action: 'audit.export',
+      resource: 'audit/evidence',
+      outcome: 'allowed',
+      reason: `Exported ${records.length} records; sha256=${sha256}`,
+    });
+    return {
+      manifest: {
+        version: 1,
+        organizationId: actor.organizationId,
+        count: records.length,
+        complete: rows.length < 200,
+        retention: 'append-only; retained until operator-managed archive migration',
+        sha256,
+        accessEventId: access.id,
+      },
+      records,
+    };
   }
 
   async listAuditLogs(

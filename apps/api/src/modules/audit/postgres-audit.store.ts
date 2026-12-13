@@ -11,6 +11,7 @@ import { auditLogs } from '@nexus/shared';
 import { DatabaseService } from '../../database/database.service';
 import { TenantScopedPgRepository } from '../../database/tenant-scoped.repository';
 
+import { AUDIT_APPEND_ONLY_SQL } from './audit-integrity';
 import { type AuditLogRecord, AuditStore, type CreateAuditLogInput } from './audit.store';
 
 const AUDIT_SELECT_COLUMNS = {
@@ -34,7 +35,21 @@ export class PostgresAuditStore extends TenantScopedPgRepository implements Audi
     super();
   }
 
+  private integrityReady: Promise<void> | undefined;
+  private async ensureIntegrity(): Promise<void> {
+    this.integrityReady ??= this.databaseService
+      .getClient()
+      .pool.query(AUDIT_APPEND_ONLY_SQL)
+      .then(() => undefined)
+      .catch((error: unknown) => {
+        this.integrityReady = undefined;
+        throw error;
+      });
+    await this.integrityReady;
+  }
+
   async insertAuditLog(input: CreateAuditLogInput): Promise<AuditLogRecord> {
+    await this.ensureIntegrity();
     const db = this.databaseService.getDb();
     const scopedOrgId = this.requireOrganizationId(input.organizationId);
 
@@ -66,6 +81,7 @@ export class PostgresAuditStore extends TenantScopedPgRepository implements Audi
     limit = 50,
     resource?: string
   ): Promise<readonly AuditLogRecord[]> {
+    await this.ensureIntegrity();
     const db = this.databaseService.getDb();
     const boundedLimit = Math.min(Math.max(limit, 1), 200);
     const resourceFilter =

@@ -7,6 +7,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Param,
@@ -65,6 +66,18 @@ export class UserController {
     @CurrentUser() user: AuthenticatedUser
   ): Promise<readonly AuditLogResponseDTO[]> {
     return this.auditService.listAuditLogs(user.organizationId);
+  }
+
+  @Get('audit-logs/export')
+  @Header('Cache-Control', 'no-store')
+  @RequirePermission('settings:write')
+  @ApiOperation({
+    summary: 'Export a bounded, redacted audit evidence bundle with an integrity checksum',
+  })
+  async exportAuditEvidence(
+    @CurrentUser() user: AuthenticatedUser
+  ): ReturnType<AuditService['exportEvidence']> {
+    return this.auditService.exportEvidence(user);
   }
 
   @Get(':id/roles')
