@@ -1,3 +1,4 @@
+export { VersionedLLMProvider, versionHash, type LLMVersionManifest } from './versions';
 /**
  * @nexus/ai-core - LLM Provider Abstraction, Token Counting & Prompt Security Controls
  * Phase 6, Phase 19 & Phases 21-23: Real Ollama/Groq/OpenAI providers, token limits, secret masking, and prompt injection defense
@@ -8,6 +9,7 @@ import { redactSensitiveText, type ModelConfig, type ModelProvider } from '@nexu
 import { PolicyRoutedProvider } from './routing';
 export { PolicyRoutedProvider } from './routing';
 import { LLMGatewayError, gatewayFetch, streamCompletion, type LLMStreamEvent } from './streaming';
+import { VersionedLLMProvider, type LLMVersionManifest } from './versions';
 export { LLMGatewayError, type LLMStreamEvent } from './streaming';
 
 export const MAX_LLM_INPUT_TOKENS = 4000;
@@ -52,6 +54,7 @@ export interface LLMContextEvidence {
   readonly priority: number;
 }
 export interface LLMCompletionRequest {
+  readonly versions?: LLMVersionManifest | undefined;
   readonly contextEvidence?: readonly LLMContextEvidence[] | undefined;
   readonly contextWindowTokens?: number | undefined;
   readonly signal?: AbortSignal | undefined;
@@ -62,6 +65,7 @@ export interface LLMCompletionRequest {
 }
 
 export interface LLMCompletionResponse {
+  readonly versions?: LLMVersionManifest | undefined;
   readonly usageSource?: 'provider' | 'estimated' | 'unknown' | undefined;
   readonly content: string;
   readonly provider: string;
@@ -748,7 +752,21 @@ export function createLLMProviderFromEnv(
       : 'ollama';
   if (rawPrimary !== 'ollama' && rawPrimary !== 'openrouter')
     throw new Error('Free-only runtime permits only Ollama and OpenRouter');
-  const primary = decorate(buildSingleProvider(primaryName, env));
+  const configure = (name: ModelProvider): LLMProvider =>
+    new VersionedLLMProvider(
+      decorate(buildSingleProvider(name, env)),
+      env['LLM_PROMPT_CATALOG_JSON'],
+      JSON.stringify([
+        name,
+        env['OLLAMA_MODEL'] ?? 'qwen2.5-coder:7b',
+        env['OPENROUTER_MODEL'] ?? 'openrouter/free',
+        name === 'ollama'
+          ? (env['OLLAMA_BASE_URL'] ?? 'http://127.0.0.1:11434')
+          : OPENROUTER_CHAT_ENDPOINT,
+      ]),
+      budgetLLMContext
+    );
+  const primary = configure(primaryName);
 
   const rawFallbacks = env['LLM_FALLBACK_PROVIDERS']?.trim() ?? '';
   const fallbackNames: ModelProvider[] = [];
@@ -769,10 +787,7 @@ export function createLLMProviderFromEnv(
     if ((env['OPENROUTER_API_KEY']?.trim().length ?? 0) > 0) fallbackNames.push('openrouter');
   }
 
-  const providers = [
-    primary,
-    ...fallbackNames.map((name) => decorate(buildSingleProvider(name, env))),
-  ];
+  const providers = [primary, ...fallbackNames.map(configure)];
   const routingPolicy = env['LLM_ROUTING_POLICY_JSON'];
   if (routingPolicy !== undefined)
     return new PolicyRoutedProvider(

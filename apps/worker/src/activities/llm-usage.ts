@@ -7,6 +7,7 @@ import {
   type LLMProvider,
   type LLMCompletionResponse,
   type TokenUsage,
+  type LLMVersionManifest,
 } from '@nexus/ai-core';
 import { Observability } from '@nexus/observability';
 
@@ -23,6 +24,7 @@ const RateSchema = z
   .strict();
 type Price = z.infer<typeof RateSchema>;
 export interface UsageReservation {
+  readonly versions?: LLMVersionManifest | undefined;
   readonly id: string;
   readonly organizationId: string;
   readonly executionId: string;
@@ -56,7 +58,7 @@ export class InMemoryUsageLedger implements UsageLedger {
   readonly entries = new Map<string, UsageReservation | UsageRecord>();
   async reserve(record: UsageReservation): Promise<void> {
     if (this.entries.has(record.id)) throw new Error('Duplicate usage reservation');
-    this.entries.set(record.id, record);
+    this.entries.set(record.id, structuredClone(record));
   }
   async complete(record: UsageRecord): Promise<void> {
     const previous = this.entries.get(record.id);
@@ -64,10 +66,11 @@ export class InMemoryUsageLedger implements UsageLedger {
       previous === undefined ||
       previous.organizationId !== record.organizationId ||
       previous.executionId !== record.executionId ||
+      JSON.stringify(previous.versions ?? null) !== JSON.stringify(record.versions ?? null) ||
       ('usage' in previous && fingerprint(previous) !== fingerprint(record))
     )
       throw new Error('Usage binding conflict');
-    this.entries.set(record.id, record);
+    this.entries.set(record.id, structuredClone(record));
   }
   async totals(organizationId: string, executionId: string): Promise<UsageTotals> {
     let estimatedCalls = 0;
@@ -118,7 +121,7 @@ export class PostgresUsageLedger implements UsageLedger {
   async complete(record: UsageRecord): Promise<void> {
     await this.initialize();
     const result = await this.executor.query(
-      `UPDATE worker_llm_usage SET record=$4::jsonb,fingerprint=$5 WHERE id=$1 AND organization_id=$2 AND execution_id=$3 AND (fingerprint IS NULL OR fingerprint=$5) RETURNING id`,
+      `UPDATE worker_llm_usage SET record=$4::jsonb,fingerprint=$5 WHERE id=$1 AND organization_id=$2 AND execution_id=$3 AND (fingerprint IS NULL OR fingerprint=$5) AND (reservation->'versions') IS NOT DISTINCT FROM ($4::jsonb->'versions') RETURNING id`,
       [
         record.id,
         record.organizationId,
@@ -180,6 +183,7 @@ export function createMeteredProvider(
       executionId: scope.executionId,
       provider: provider.name,
       requestedModel: request.config?.model ?? 'provider-default',
+      ...(request.versions !== undefined ? { versions: request.versions } : {}),
     };
     await ledger.reserve(reservation);
     const { result } = await observability.withExecutionSpan('llm.call', {}, async (span) => {
@@ -216,6 +220,14 @@ export function createMeteredProvider(
       };
       await ledger.complete(record);
       span.setAttributes({
+        ...(request.versions !== undefined
+          ? {
+              'llm.prompt.version': request.versions.promptVersion,
+              'llm.context.version': request.versions.contextVersion,
+              'llm.configuration.version': request.versions.configurationVersion,
+              'llm.catalog.version': request.versions.catalogVersion,
+            }
+          : {}),
         'llm.provider': response.provider,
         'llm.model': response.model,
         'tokens.input': inputTokens,

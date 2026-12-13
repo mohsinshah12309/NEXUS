@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { LLMGatewayError, ResilientLLMProvider, type LLMProvider } from '@nexus/ai-core';
+import {
+  VersionedLLMProvider,
+  LLMGatewayError,
+  ResilientLLMProvider,
+  type LLMProvider,
+} from '@nexus/ai-core';
 import { Observability } from '@nexus/observability';
 
 import { InMemoryExecutionHistoryStore } from './activities/execution-history';
@@ -135,4 +140,28 @@ describe('durable LLM usage accounting', () => {
       createMeteredProvider(fixture(), ledger, JSON.stringify([...rates, rates[0]]))
     ).toThrow('Duplicate model price');
   });
+});
+
+it('persists immutable request versions before inference and preserves them in usage records', async () => {
+  const ledger = new InMemoryUsageLedger();
+  const provider = new VersionedLLMProvider(createMeteredProvider(fixture(), ledger, prices));
+  await run(() => provider.complete({ prompt: 'context', systemPrompt: 'policy' }));
+  const entry = [...ledger.entries.values()][0];
+  expect(entry?.versions?.promptVersion).toMatch(/^[a-f0-9]{64}$/);
+  expect(entry?.versions?.contextVersion).toMatch(/^[a-f0-9]{64}$/);
+});
+
+it('rejects changing the reserved version manifest during completion', async () => {
+  const ledger = new InMemoryUsageLedger();
+  await run(() =>
+    new VersionedLLMProvider(createMeteredProvider(fixture(), ledger, prices)).complete({
+      prompt: 'context',
+      systemPrompt: 'policy',
+    })
+  );
+  const record = [...ledger.entries.values()][0] as UsageRecord;
+  if (record.versions === undefined) throw new Error('Missing versions');
+  await expect(
+    ledger.complete({ ...record, versions: { ...record.versions, promptVersion: '0'.repeat(64) } })
+  ).rejects.toThrow('binding');
 });

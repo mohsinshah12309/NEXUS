@@ -27,6 +27,12 @@ it.runIf(process.env['NEXUS_LOCAL_POSTGRES_TEST'] === '1')(
         executionId: 'exec',
         provider: 'fixture',
         requestedModel: 'mock',
+        versions: {
+          promptVersion: 'a'.repeat(64),
+          contextVersion: 'b'.repeat(64),
+          configurationVersion: 'c'.repeat(64),
+          catalogVersion: 'd'.repeat(64),
+        },
       };
       await first.reserve(reservation);
       const second = new PostgresUsageLedger(pool);
@@ -44,6 +50,12 @@ it.runIf(process.env['NEXUS_LOCAL_POSTGRES_TEST'] === '1')(
         },
         costUsd: 0.00016,
       };
+      await expect(
+        second.complete({
+          ...record,
+          versions: { ...reservation.versions, promptVersion: 'e'.repeat(64) },
+        })
+      ).rejects.toThrow('binding conflict');
       await Promise.all(Array.from({ length: 12 }, () => second.complete(record)));
       expect(await api.getProviderUsageScoped('org', 'exec')).toMatchObject({
         available: true,
