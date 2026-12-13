@@ -50,6 +50,39 @@ const Case = z
       .strict(),
   })
   .strict();
+export const IncidentEvaluationCaseSchema = Case;
+export const ReviewedFeedbackSchema = z
+  .object({
+    schemaVersion: z.literal(1),
+    records: z
+      .array(
+        z
+          .object({
+            id: z.string().uuid(),
+            executionId: z.string().uuid(),
+            submittedBy: z.string().uuid(),
+            reviewedBy: z.string().uuid(),
+            status: z.literal('approved'),
+            correction: Case,
+            sha256: z.string().regex(/^[a-f0-9]{64}$/),
+          })
+          .strict()
+      )
+      .max(1000),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    for (const record of value.records)
+      if (
+        record.submittedBy === record.reviewedBy ||
+        createHash('sha256').update(JSON.stringify(record.correction)).digest('hex') !==
+          record.sha256
+      )
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Invalid feedback review or checksum',
+        });
+  });
 const Dataset = z
   .object({
     schemaVersion: z.literal(1),
@@ -100,14 +133,27 @@ export type IncidentObservation = z.infer<typeof IncidentObservationSchema>;
 export function parseIncidentEvaluationDataset(input: unknown): IncidentEvaluationDataset {
   return Dataset.parse(input);
 }
-export function loadIncidentEvaluationDataset(filePath: string): {
+export function loadIncidentEvaluationDataset(
+  filePath: string,
+  feedbackPath?: string
+): {
   dataset: IncidentEvaluationDataset;
   sha256: string;
 } {
   const content = readFileSync(filePath, 'utf8');
+  const dataset = parseIncidentEvaluationDataset(JSON.parse(content));
+  const feedback = feedbackPath === undefined ? '' : readFileSync(feedbackPath, 'utf8');
+  const reviewed =
+    feedbackPath === undefined ? [] : ReviewedFeedbackSchema.parse(JSON.parse(feedback)).records;
   return {
-    dataset: parseIncidentEvaluationDataset(JSON.parse(content)),
-    sha256: createHash('sha256').update(content).digest('hex'),
+    dataset: parseIncidentEvaluationDataset({
+      ...dataset,
+      cases: [
+        ...dataset.cases,
+        ...reviewed.map((record) => ({ ...record.correction, id: `feedback-${record.id}` })),
+      ],
+    }),
+    sha256: createHash('sha256').update(content).update(feedback).digest('hex'),
   };
 }
 export function scoreIncidentObservation(

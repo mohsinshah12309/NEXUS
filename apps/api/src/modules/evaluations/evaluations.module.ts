@@ -13,12 +13,13 @@ import { UsersModule } from '../users/users.module';
 import { EvaluationsController } from './evaluations.controller';
 import { EvaluationsService } from './evaluations.service';
 import { EvaluationsStore } from './evaluations.store';
+import { FeedbackController } from './feedback.controller';
 import { OnlineEvaluationService } from './online-evaluation.service';
 import { PostgresEvaluationsStore } from './postgres-evaluations.store';
 
 @Module({
   imports: [DatabaseModule, AuthModule, UsersModule, AuditModule],
-  controllers: [EvaluationsController],
+  controllers: [EvaluationsController, FeedbackController],
   providers: [
     PostgresEvaluationsStore,
     {

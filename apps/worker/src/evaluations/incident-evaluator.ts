@@ -282,7 +282,8 @@ export async function executeIncidentScenario(
 
 export async function runIncidentContractGate(
   datasetPath: string,
-  maxCaseDurationMs = 5000
+  maxCaseDurationMs = 5000,
+  feedbackPath?: string
 ): Promise<{
   version: string;
   datasetSha256: string;
@@ -297,7 +298,7 @@ export async function runIncidentContractGate(
 }> {
   if (!Number.isFinite(maxCaseDurationMs) || maxCaseDurationMs <= 0)
     throw new Error('Invalid evaluation deadline');
-  const { dataset, sha256 } = loadIncidentEvaluationDataset(datasetPath);
+  const { dataset, sha256 } = loadIncidentEvaluationDataset(datasetPath, feedbackPath);
   const results = [];
   for (const entry of dataset.cases) {
     const started = Date.now();

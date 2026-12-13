@@ -7,6 +7,10 @@ async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const datasetIndex = args.indexOf('--dataset');
   const outputIndex = args.indexOf('--output');
+  const feedbackIndex = args.indexOf('--feedback');
+  const feedback = path.resolve(
+    feedbackIndex >= 0 ? (args[feedbackIndex + 1] ?? '') : 'docs/evaluations/reviewed-feedback.json'
+  );
   const dataset = path.resolve(
     datasetIndex >= 0
       ? (args[datasetIndex + 1] ?? '')
@@ -17,7 +21,8 @@ async function main(): Promise<void> {
   );
   const report = await runIncidentContractGate(
     dataset,
-    Number(process.env['EVAL_MAX_CASE_DURATION_MS'] ?? '5000')
+    Number(process.env['EVAL_MAX_CASE_DURATION_MS'] ?? '5000'),
+    feedback
   );
   await mkdir(output, { recursive: true });
   const passed = report.results.filter((entry) => entry.passed).length;
