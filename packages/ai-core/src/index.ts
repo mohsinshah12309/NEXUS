@@ -3,7 +3,7 @@
  * Phase 6, Phase 19 & Phases 21-23: Real Ollama/Groq/OpenAI providers, token limits, secret masking, and prompt injection defense
  */
 
-import type { ModelConfig, ModelProvider } from '@nexus/shared';
+import { redactSensitiveText, type ModelConfig, type ModelProvider } from '@nexus/shared';
 
 export const MAX_LLM_INPUT_TOKENS = 4000;
 export const MAX_LLM_OUTPUT_TOKENS = 1000;
@@ -94,7 +94,7 @@ export function maskSensitiveSecrets(input: string): string {
   for (const { pattern, replacement } of SECRET_PATTERNS) {
     masked = masked.replace(pattern, replacement);
   }
-  return masked;
+  return redactSensitiveText(masked);
 }
 
 const INJECTION_PATTERNS: readonly RegExp[] = [

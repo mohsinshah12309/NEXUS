@@ -16,3 +16,5 @@ export * from './database/service-tls';
 export * from './service-proof';
 
 export * from './egress';
+
+export * from './redaction';

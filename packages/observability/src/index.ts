@@ -8,6 +8,7 @@ import crypto from 'node:crypto';
 
 import { SpanStatusCode, context as otelContext, propagation, trace } from '@opentelemetry/api';
 
+import { redactSensitive, redactSensitiveText } from '@nexus/shared';
 import type {
   AgentCredentialId,
   AgentId,
@@ -280,7 +281,7 @@ export class Observability {
     const mergedContext = this.mergeWithActiveContext(context);
     const attributes = buildAttributes(mergedContext);
 
-    const otelSpan = this.tracer.startSpan(name, { attributes });
+    const otelSpan = this.tracer.startSpan(redactSensitiveText(name), { attributes });
     const spanContext = otelSpan.spanContext();
     otelSpan.setStatus({ code: SpanStatusCode.OK });
     otelSpan.end();
@@ -388,8 +389,12 @@ export class Observability {
         : otelContext.active();
 
     return this.contextStorage.run(merged, async () => {
-      const attributes = buildCanonicalSpanAttributes(merged);
-      const otelSpan = this.tracer.startSpan(name, { attributes }, parentOtelCtx);
+      const attributes = redactSensitive(buildCanonicalSpanAttributes(merged)) as SpanAttributes;
+      const otelSpan = this.tracer.startSpan(
+        redactSensitiveText(name),
+        { attributes },
+        parentOtelCtx
+      );
       const activeOtelCtx = trace.setSpan(parentOtelCtx, otelSpan);
 
       return otelContext.with(activeOtelCtx, async () => {
@@ -419,6 +424,11 @@ export class Observability {
           traceId: resolvedTraceId,
           traceparent,
           addEvent: (event, eventAttrs): void => {
+            event = redactSensitiveText(event);
+            eventAttrs =
+              eventAttrs === undefined
+                ? undefined
+                : (redactSensitive(eventAttrs) as SpanAttributes);
             otelSpan.addEvent(event, eventAttrs);
             recordedEvents.push({
               name: event,
@@ -427,11 +437,12 @@ export class Observability {
             });
           },
           setAttributes: (extraAttrs): void => {
+            extraAttrs = redactSensitive(extraAttrs) as SpanAttributes;
             otelSpan.setAttributes(extraAttrs);
             Object.assign(dynamicAttributes, extraAttrs);
           },
           addLink: (link): void => {
-            recordedLinks.push(link);
+            recordedLinks.push(redactSensitive(link) as SpanLinkRecord);
           },
         };
 
@@ -448,7 +459,7 @@ export class Observability {
             spanId: resolvedSpanId,
             traceId: resolvedTraceId,
             ...(parsedParent?.spanId !== undefined ? { parentSpanId: parsedParent.spanId } : {}),
-            name,
+            name: redactSensitiveText(name),
             category: classifySpanCategory(name),
             startTimeMs: startedAt,
             endTimeMs: endedAt,
@@ -480,12 +491,14 @@ export class Observability {
         } catch (error: unknown) {
           const endedAt = Date.now();
           const durationMs = Math.max(0, endedAt - startedAt);
-          const message = error instanceof Error ? error.message : String(error);
+          const message = redactSensitiveText(
+            error instanceof Error ? error.message : String(error)
+          );
           this.traceStore.recordSpan({
             spanId: resolvedSpanId,
             traceId: resolvedTraceId,
             ...(parsedParent?.spanId !== undefined ? { parentSpanId: parsedParent.spanId } : {}),
-            name,
+            name: redactSensitiveText(name),
             category: classifySpanCategory(name),
             startTimeMs: startedAt,
             endTimeMs: endedAt,
@@ -502,7 +515,7 @@ export class Observability {
             events: recordedEvents,
             links: recordedLinks,
           });
-          otelSpan.recordException(error instanceof Error ? error : new Error(message));
+          otelSpan.recordException(new Error(message));
           otelSpan.setStatus({ code: SpanStatusCode.ERROR, message });
           otelSpan.end();
           throw error;

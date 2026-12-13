@@ -12,6 +12,8 @@ import {
 } from '@nestjs/common';
 import { type Observable, tap } from 'rxjs';
 
+import { safeLogJson } from '@nexus/shared';
+
 interface LoggedRequest {
   readonly method?: string;
   readonly url?: string;
@@ -36,7 +38,7 @@ export class LoggingInterceptor implements NestInterceptor {
       tap({
         next: (): void => {
           this.logger.log(
-            JSON.stringify({
+            safeLogJson({
               level: 'info',
               requestId: request.requestId ?? 'unknown',
               method: request.method ?? 'UNKNOWN',
@@ -49,7 +51,7 @@ export class LoggingInterceptor implements NestInterceptor {
         error: (error: unknown): void => {
           const message = error instanceof Error ? error.message : String(error);
           this.logger.warn(
-            JSON.stringify({
+            safeLogJson({
               level: 'warn',
               requestId: request.requestId ?? 'unknown',
               method: request.method ?? 'UNKNOWN',

@@ -1,8 +1,3 @@
-/**
- * @nexus/api - Global Exception Filter
- * Phase 8: Standardized API error responses without leaking stack traces
- */
-
 import {
   type ArgumentsHost,
   Catch,
@@ -11,6 +6,12 @@ import {
   HttpStatus,
   Logger,
 } from '@nestjs/common';
+
+import { safeLogJson } from '@nexus/shared';
+/**
+ * @nexus/api - Global Exception Filter
+ * Phase 8: Standardized API error responses without leaking stack traces
+ */
 
 interface HttpRequestLike {
   readonly method?: string;
@@ -52,7 +53,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       const rawResponse = exception.getResponse();
 
       this.logger.warn(
-        JSON.stringify({
+        safeLogJson({
           level: 'warn',
           requestId,
           method,
@@ -95,7 +96,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     const errorStack = exception instanceof Error ? exception.stack : undefined;
 
     this.logger.error(
-      JSON.stringify({
+      safeLogJson({
         level: 'error',
         requestId,
         method,
