@@ -5,6 +5,8 @@
 
 import { redactSensitiveText, type ModelConfig, type ModelProvider } from '@nexus/shared';
 
+import { PolicyRoutedProvider } from './routing';
+export { PolicyRoutedProvider } from './routing';
 import { gatewayFetch, streamCompletion, type LLMStreamEvent } from './streaming';
 export { LLMGatewayError, type LLMStreamEvent } from './streaming';
 
@@ -663,12 +665,15 @@ export function createLLMProviderFromEnv(
     if ((env['OPENROUTER_API_KEY']?.trim().length ?? 0) > 0) fallbackNames.push('openrouter');
   }
 
-  if (fallbackNames.length === 0) {
-    return primary;
-  }
-
-  return new ResilientLLMProvider([
+  const providers = [
     primary,
     ...fallbackNames.map((name) => decorate(buildSingleProvider(name, env))),
-  ]);
+  ];
+  const routingPolicy = env['LLM_ROUTING_POLICY_JSON'];
+  if (routingPolicy !== undefined)
+    return new PolicyRoutedProvider(
+      routingPolicy,
+      new Map(providers.map((provider) => [provider.name, provider]))
+    );
+  return providers.length === 1 ? primary : new ResilientLLMProvider(providers);
 }
