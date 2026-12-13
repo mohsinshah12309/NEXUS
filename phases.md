@@ -1727,12 +1727,12 @@ CORS controls browser access. Cron monitoring and self-pings do not guarantee th
 ### Phase 105: Context window budgeting
 
 **Priority:** Priority 2: advanced engineering
-**Status:** Planned; unverified.
+**Status:** Implemented and verified locally. Evidence: docs/verification/phase-105.md.
 
-- [ ] Implement: Reserve output tokens, rank evidence and truncate safely without removing mandatory policy instructions.
-- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
-- [ ] Debug failures and repeat the relevant validators after the final edit.
-- [ ] Record evidence and create a local master commit; do not push yet.
+- [x] Implement: Reserve output tokens, rank evidence and truncate safely without removing mandatory policy instructions.
+- [x] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [x] Debug failures and repeat the relevant validators after the final edit.
+- [x] Record evidence and create a local master commit; do not push yet.
 
 ### Phase 106: Prompt and context versions
 
