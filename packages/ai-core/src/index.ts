@@ -7,7 +7,7 @@ import { redactSensitiveText, type ModelConfig, type ModelProvider } from '@nexu
 
 import { PolicyRoutedProvider } from './routing';
 export { PolicyRoutedProvider } from './routing';
-import { gatewayFetch, streamCompletion, type LLMStreamEvent } from './streaming';
+import { LLMGatewayError, gatewayFetch, streamCompletion, type LLMStreamEvent } from './streaming';
 export { LLMGatewayError, type LLMStreamEvent } from './streaming';
 
 export const MAX_LLM_INPUT_TOKENS = 4000;
@@ -515,56 +515,95 @@ export class OpenAICompatibleLLMProvider implements LLMProvider {
  */
 export class ResilientLLMProvider implements LLMProvider {
   readonly name: string;
-
-  constructor(private readonly providers: readonly LLMProvider[]) {
+  constructor(
+    private readonly providers: readonly LLMProvider[],
+    private readonly timeoutMs = 60000
+  ) {
+    if (
+      providers.length < 1 ||
+      providers.length > 4 ||
+      !Number.isInteger(timeoutMs) ||
+      timeoutMs < 1 ||
+      timeoutMs > 60000
+    )
+      throw new Error('Invalid bounded provider chain');
     const primary = providers[0];
-    if (primary === undefined) {
-      throw new Error('ResilientLLMProvider requires at least one underlying provider');
-    }
+    if (primary === undefined) throw new Error('Missing primary provider');
     this.name = primary.name;
   }
-
   async generate(prompt: string, config?: ModelConfig): Promise<string> {
-    const response = await this.complete({ prompt, config });
-    return response.content;
+    return (await this.complete({ prompt, config })).content;
   }
-
   async complete(request: LLMCompletionRequest): Promise<LLMCompletionResponse> {
-    const errors: string[] = [];
-    const primary = this.providers[0];
-    for (const candidate of this.providers) {
+    const deadline = AbortSignal.timeout(this.timeoutMs);
+    const signal =
+      request.signal === undefined ? deadline : AbortSignal.any([request.signal, deadline]);
+    for (const [index, candidate] of this.providers.entries()) {
+      if (signal.aborted)
+        throw new LLMGatewayError(
+          request.signal?.aborted === true ? 'cancelled' : 'timeout',
+          false
+        );
+      const candidateRequest: LLMCompletionRequest = {
+        ...request,
+        signal,
+        ...(index > 0
+          ? {
+              config: {
+                ...(request.config?.temperature !== undefined
+                  ? { temperature: request.config.temperature }
+                  : {}),
+                ...(request.config?.maxTokens !== undefined
+                  ? { maxTokens: request.config.maxTokens }
+                  : {}),
+              },
+            }
+          : {}),
+      };
       try {
-        if (typeof candidate.complete === 'function') {
-          const isPrimary = candidate === primary;
-          const candidateRequest: LLMCompletionRequest = isPrimary
-            ? request
-            : {
-                prompt: request.prompt,
-                systemPrompt: request.systemPrompt,
-                responseFormat: request.responseFormat,
-              };
-          return await candidate.complete(candidateRequest);
-        }
-        const content = await candidate.generate(request.prompt);
-        const inputTokens = estimateTokenCount(request.prompt);
-        const outputTokens = estimateTokenCount(content);
-        return {
-          content,
-          provider: candidate.name,
-          model: request.config?.model ?? candidate.name,
-          usage: {
-            inputTokens,
-            outputTokens,
-            totalTokens: inputTokens + outputTokens,
-          },
-          durationMs: 1,
-        };
-      } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : String(err);
-        errors.push(`${candidate.name}: ${message}`);
+        return await abortableCompletion(candidate, candidateRequest, signal);
+      } catch (error) {
+        if (signal.aborted)
+          throw new LLMGatewayError(
+            request.signal?.aborted === true ? 'cancelled' : 'timeout',
+            false
+          );
+        if (!(error instanceof LLMGatewayError) || !error.retryable) throw error;
       }
     }
-    throw new Error(`All configured LLM providers failed (${errors.join(' | ')})`);
+    throw new LLMGatewayError('unavailable', true);
+  }
+}
+async function abortableCompletion(
+  provider: LLMProvider,
+  request: LLMCompletionRequest,
+  signal: AbortSignal
+): Promise<LLMCompletionResponse> {
+  let onAbort: (() => void) | undefined;
+  const cancelled = new Promise<never>((_resolve, reject) => {
+    onAbort = (): void => reject(new LLMGatewayError('cancelled', false));
+    signal.addEventListener('abort', onAbort, { once: true });
+    if (signal.aborted) onAbort();
+  });
+  try {
+    const operation =
+      provider.complete !== undefined
+        ? provider.complete(request)
+        : provider.generate(request.prompt).then((content) => {
+            const inputTokens = estimateTokenCount(request.prompt),
+              outputTokens = estimateTokenCount(content);
+            return {
+              content,
+              provider: provider.name,
+              model: request.config?.model ?? provider.name,
+              usage: { inputTokens, outputTokens, totalTokens: inputTokens + outputTokens },
+              usageSource: 'estimated' as const,
+              durationMs: 0,
+            };
+          });
+    return await Promise.race([operation, cancelled]);
+  } finally {
+    if (onAbort !== undefined) signal.removeEventListener('abort', onAbort);
   }
 }
 

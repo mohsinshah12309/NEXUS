@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { ResilientLLMProvider, type LLMProvider } from '@nexus/ai-core';
+import { LLMGatewayError, ResilientLLMProvider, type LLMProvider } from '@nexus/ai-core';
 import { Observability } from '@nexus/observability';
 
 import { InMemoryExecutionHistoryStore } from './activities/execution-history';
@@ -110,7 +110,10 @@ describe('durable LLM usage accounting', () => {
   it('captures failed and successful fallback attempts separately', async () => {
     const ledger = new InMemoryUsageLedger();
     const first = createMeteredProvider(
-      { name: 'failed', generate: vi.fn().mockRejectedValue(new Error('outage')) },
+      {
+        name: 'failed',
+        generate: vi.fn().mockRejectedValue(new LLMGatewayError('unavailable', true)),
+      },
       ledger
     );
     const second = createMeteredProvider(fixture(), ledger, prices);
