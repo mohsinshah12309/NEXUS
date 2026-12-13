@@ -131,6 +131,7 @@ jobs:
           --health-retries 10
 
     env:
+      NEXUS_LOCAL_POSTGRES_TEST: '1'
       DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/nexus_relational
       TEMPORAL_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/nexus_temporal
       TEMPORAL_ADDRESS: 127.0.0.1:7233
