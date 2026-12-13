@@ -11,6 +11,7 @@ import { TemporalModule } from '../temporal/temporal.module';
 import { UsersModule } from '../users/users.module';
 import { WorkflowsModule } from '../workflows/workflows.module';
 
+import { A2AController } from './a2a.controller';
 import { CheckpointResumeService } from './checkpoint-resume.service';
 import { ExecutionsController } from './executions.controller';
 import { ExecutionsService } from './executions.service';
@@ -32,7 +33,7 @@ import { ReplayService } from './replay.service';
     CostsModule,
     DlqModule,
   ],
-  controllers: [ExecutionsController],
+  controllers: [ExecutionsController, A2AController],
   providers: [
     PostgresExecutionsStore,
     {

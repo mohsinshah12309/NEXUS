@@ -15,6 +15,8 @@ export const TEMPORAL_INCIDENT_TASK_QUEUE = 'nexus-incident-queue';
 export const TEMPORAL_INCIDENT_WORKFLOW = 'IncidentInvestigationWorkflow';
 
 export interface StartIncidentWorkflowPayload {
+  readonly agentId?: string | undefined;
+  readonly toolPermissions?: readonly string[] | undefined;
   readonly serviceProof?: string | undefined;
   readonly workflowId?: string | undefined;
   readonly executionId: string;
@@ -180,7 +182,8 @@ export class TemporalService implements OnModuleDestroy {
   }
 
   async startIncidentInvestigationWorkflow(
-    payload: StartIncidentWorkflowPayload
+    payload: StartIncidentWorkflowPayload,
+    rejectDuplicate = false
   ): Promise<StartedTemporalWorkflowHandle> {
     const { client, namespace } = await this.ensureClient();
     const workflowId = nonEmptyOrFallback(
@@ -209,6 +212,7 @@ export class TemporalService implements OnModuleDestroy {
             taskQueue: TEMPORAL_INCIDENT_TASK_QUEUE,
             workflowId,
             args: [enrichedPayload],
+            ...(rejectDuplicate ? { workflowIdReusePolicy: 'REJECT_DUPLICATE' as const } : {}),
           });
 
           return {
@@ -228,6 +232,20 @@ export class TemporalService implements OnModuleDestroy {
     );
 
     return result;
+  }
+
+  async inspectA2AWorkflow(workflowId: string): Promise<{ state: string; result?: unknown }> {
+    const { client } = await this.ensureClient();
+    const handle = client.workflow.getHandle(workflowId);
+    const description = await handle.describe();
+    return {
+      state: description.status.name,
+      ...(description.status.name === 'COMPLETED' ? { result: await handle.result() } : {}),
+    };
+  }
+  async cancelA2AWorkflow(workflowId: string): Promise<void> {
+    const { client } = await this.ensureClient();
+    await client.workflow.getHandle(workflowId).cancel();
   }
 
   async getWorkflowResult<TResult = unknown>(workflowId: string): Promise<TResult> {
