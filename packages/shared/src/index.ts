@@ -20,3 +20,5 @@ export * from './egress';
 export * from './redaction';
 
 export * from './knowledge';
+
+export * from './domain-events';
