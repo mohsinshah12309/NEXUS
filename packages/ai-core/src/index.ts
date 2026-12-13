@@ -5,6 +5,9 @@
 
 import { redactSensitiveText, type ModelConfig, type ModelProvider } from '@nexus/shared';
 
+import { gatewayFetch, streamCompletion, type LLMStreamEvent } from './streaming';
+export { LLMGatewayError, type LLMStreamEvent } from './streaming';
+
 export const MAX_LLM_INPUT_TOKENS = 4000;
 export const MAX_LLM_OUTPUT_TOKENS = 1000;
 
@@ -26,6 +29,7 @@ export const ALLOWED_LLM_MODELS = new Set<string>([
   'qwen/qwen-2.5-coder-32b-instruct:free',
   'google/gemma-3-27b-it:free',
   'mistralai/mistral-small-3.1-24b-instruct:free',
+  'openrouter/free',
   'mock',
 ]);
 
@@ -41,6 +45,7 @@ export interface LLMMessage {
 }
 
 export interface LLMCompletionRequest {
+  readonly signal?: AbortSignal | undefined;
   readonly systemPrompt?: string | undefined;
   readonly prompt: string;
   readonly config?: Partial<ModelConfig> | undefined;
@@ -58,6 +63,7 @@ export interface LLMCompletionResponse {
 
 export interface LLMProvider {
   readonly name: string;
+  stream?(request: LLMCompletionRequest): AsyncIterable<LLMStreamEvent>;
   generate(prompt: string, config?: ModelConfig): Promise<string>;
   complete?(request: LLMCompletionRequest): Promise<LLMCompletionResponse>;
 }
@@ -271,6 +277,30 @@ export class OllamaLLMProvider implements LLMProvider {
     private readonly defaultModel = 'qwen2.5-coder:7b'
   ) {}
 
+  stream(request: LLMCompletionRequest): AsyncIterable<LLMStreamEvent> {
+    const checked = validateLLMRequestControls({
+      ...request,
+      config: { ...request.config, model: request.config?.model ?? this.defaultModel },
+    });
+    return streamCompletion(
+      `${this.baseUrl.replace(/\/+$/, '')}/api/chat`,
+      { 'content-type': 'application/json' },
+      {
+        model: checked.model,
+        messages: [
+          ...(checked.safeSystemPrompt !== undefined
+            ? [{ role: 'system', content: checked.safeSystemPrompt }]
+            : []),
+          { role: 'user', content: checked.safePrompt },
+        ],
+        options: { temperature: checked.temperature, num_predict: checked.maxTokens },
+        ...(request.responseFormat === 'json' ? { format: 'json' } : {}),
+      },
+      'ollama',
+      request.signal
+    );
+  }
+
   async generate(prompt: string, config?: ModelConfig): Promise<string> {
     const response = await this.complete({ prompt, config });
     return response.content;
@@ -294,8 +324,13 @@ export class OllamaLLMProvider implements LLMProvider {
     }
     messages.push({ role: 'user', content: checked.safePrompt });
 
-    const res = await fetch(`${this.baseUrl.replace(/\/+$/, '')}/api/chat`, {
+    const res = await gatewayFetch(`${this.baseUrl.replace(/\/+$/, '')}/api/chat`, {
       method: 'POST',
+      signal:
+        request.signal === undefined
+          ? AbortSignal.timeout(60000)
+          : AbortSignal.any([request.signal, AbortSignal.timeout(60000)]),
+      redirect: 'error',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         model: checked.model,
@@ -308,10 +343,6 @@ export class OllamaLLMProvider implements LLMProvider {
         },
       }),
     });
-
-    if (!res.ok) {
-      throw new Error(`Ollama API error ${res.status}: ${await res.text()}`);
-    }
 
     const data = (await res.json()) as {
       readonly message?: { readonly content?: string };
@@ -352,6 +383,39 @@ export class OpenAICompatibleLLMProvider implements LLMProvider {
     private readonly extraHeaders: Readonly<Record<string, string>> = {}
   ) {}
 
+  stream(request: LLMCompletionRequest): AsyncIterable<LLMStreamEvent> {
+    if (!this.apiKey.trim()) throw new Error('API key not configured');
+    const model = request.config?.model ?? this.defaultModel;
+    if (this.name === 'openrouter' && !model.endsWith(':free') && model !== 'openrouter/free')
+      throw new Error('Free-only OpenRouter model required');
+    const checked = validateLLMRequestControls({
+      ...request,
+      config: { ...request.config, model },
+    });
+    return streamCompletion(
+      this.endpoint,
+      {
+        'content-type': 'application/json',
+        Authorization: `Bearer ${this.apiKey}`,
+        ...this.extraHeaders,
+      },
+      {
+        model: checked.model,
+        messages: [
+          ...(checked.safeSystemPrompt !== undefined
+            ? [{ role: 'system', content: checked.safeSystemPrompt }]
+            : []),
+          { role: 'user', content: checked.safePrompt },
+        ],
+        temperature: checked.temperature,
+        max_tokens: checked.maxTokens,
+        ...(request.responseFormat === 'json' ? { response_format: { type: 'json_object' } } : {}),
+      },
+      'openai',
+      request.signal
+    );
+  }
+
   async generate(prompt: string, config?: ModelConfig): Promise<string> {
     const response = await this.complete({ prompt, config });
     return response.content;
@@ -362,6 +426,9 @@ export class OpenAICompatibleLLMProvider implements LLMProvider {
       throw new Error(`API key not configured for provider "${this.name}"`);
     }
 
+    const model = request.config?.model ?? this.defaultModel;
+    if (this.name === 'openrouter' && !model.endsWith(':free') && model !== 'openrouter/free')
+      throw new Error('Free-only OpenRouter model required');
     const startedAt = Date.now();
     const checked = validateLLMRequestControls({
       ...request,
@@ -379,8 +446,13 @@ export class OpenAICompatibleLLMProvider implements LLMProvider {
     }
     messages.push({ role: 'user', content: checked.safePrompt });
 
-    const res = await fetch(this.endpoint, {
+    const res = await gatewayFetch(this.endpoint, {
       method: 'POST',
+      signal:
+        request.signal === undefined
+          ? AbortSignal.timeout(60000)
+          : AbortSignal.any([request.signal, AbortSignal.timeout(60000)]),
+      redirect: 'error',
       headers: {
         'content-type': 'application/json',
         Authorization: `Bearer ${this.apiKey}`,
@@ -393,10 +465,6 @@ export class OpenAICompatibleLLMProvider implements LLMProvider {
         max_tokens: checked.maxTokens,
       }),
     });
-
-    if (!res.ok) {
-      throw new Error(`${this.name} API error ${res.status}: ${await res.text()}`);
-    }
 
     const data = (await res.json()) as {
       readonly choices?: readonly { readonly message?: { readonly content?: string } }[];
@@ -513,7 +581,11 @@ function buildSingleProvider(
 ): LLMProvider {
   if (providerName === 'openrouter') {
     const endpoint = pickNonEmptyEnv(env, 'OPENAICOMPATIBLE_BASE_URL', OPENROUTER_CHAT_ENDPOINT);
-    const defaultModel = pickNonEmptyEnv(env, 'OPENROUTER_MODEL', OPENROUTER_DEFAULT_MODEL);
+    const defaultModel = pickNonEmptyEnv(env, 'OPENROUTER_MODEL', 'openrouter/free');
+    if (endpoint !== OPENROUTER_CHAT_ENDPOINT)
+      throw new Error('Free-only OpenRouter endpoint must be the official endpoint');
+    if (!defaultModel.endsWith(':free') && defaultModel !== 'openrouter/free')
+      throw new Error('Free-only OpenRouter model required');
     return new OpenAICompatibleLLMProvider(
       'openrouter',
       endpoint,
@@ -547,6 +619,14 @@ function buildSingleProvider(
     );
   }
   const baseUrl = pickNonEmptyEnv(env, 'OLLAMA_BASE_URL', 'http://127.0.0.1:11434');
+  const local = new URL(baseUrl);
+  if (
+    !['127.0.0.1', 'localhost', '[::1]', 'ollama'].includes(local.hostname) ||
+    local.username ||
+    local.password ||
+    !['http:', 'https:'].includes(local.protocol)
+  )
+    throw new Error('Free-only Ollama requires a local endpoint');
   const defaultModel = pickNonEmptyEnv(env, 'OLLAMA_MODEL', 'qwen2.5-coder:7b');
   return new OllamaLLMProvider(baseUrl, defaultModel);
 }
@@ -560,6 +640,8 @@ export function createLLMProviderFromEnv(
     rawPrimary === 'groq' || rawPrimary === 'openai' || rawPrimary === 'openrouter'
       ? rawPrimary
       : 'ollama';
+  if (rawPrimary !== 'ollama' && rawPrimary !== 'openrouter')
+    throw new Error('Free-only runtime permits only Ollama and OpenRouter');
   const primary = decorate(buildSingleProvider(primaryName, env));
 
   const rawFallbacks = env['LLM_FALLBACK_PROVIDERS']?.trim() ?? '';
@@ -567,11 +649,10 @@ export function createLLMProviderFromEnv(
   if (rawFallbacks.length > 0) {
     for (const token of rawFallbacks.split(',')) {
       const normalized = token.trim().toLowerCase();
+      if (normalized !== 'ollama' && normalized !== 'openrouter')
+        throw new Error('Free-only fallback permits only Ollama and OpenRouter');
       if (
-        (normalized === 'ollama' ||
-          normalized === 'groq' ||
-          normalized === 'openai' ||
-          normalized === 'openrouter') &&
+        (normalized === 'ollama' || normalized === 'openrouter') &&
         normalized !== primaryName &&
         !fallbackNames.includes(normalized)
       ) {
@@ -580,7 +661,6 @@ export function createLLMProviderFromEnv(
     }
   } else if (primaryName === 'ollama') {
     if ((env['OPENROUTER_API_KEY']?.trim().length ?? 0) > 0) fallbackNames.push('openrouter');
-    if ((env['GROQ_API_KEY']?.trim().length ?? 0) > 0) fallbackNames.push('groq');
   }
 
   if (fallbackNames.length === 0) {

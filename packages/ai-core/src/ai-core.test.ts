@@ -154,7 +154,7 @@ describe('@nexus/ai-core Phase 19 LLM & security unit tests', () => {
             maxTokens: 32,
           },
         })
-      ).rejects.toThrow('Ollama API error 500');
+      ).rejects.toThrow('LLM gateway: unavailable');
     } finally {
       await new Promise<void>((resolve, reject) => {
         server.close((err) => (err !== undefined ? reject(err) : resolve()));
@@ -203,7 +203,7 @@ describe('@nexus/ai-core Phase 19 LLM & security unit tests', () => {
         LLM_PROVIDER: 'ollama',
         OLLAMA_BASE_URL: 'http://127.0.0.1:11434',
         OPENROUTER_API_KEY: 'or-env-key',
-        LLM_FALLBACK_PROVIDERS: 'openrouter,groq',
+        LLM_FALLBACK_PROVIDERS: 'openrouter',
       });
       expect(envRouter).toBeInstanceOf(ResilientLLMProvider);
     } finally {
