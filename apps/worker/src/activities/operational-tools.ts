@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 
 import { injectW3CTraceHeaders } from '@nexus/observability';
-import type { ToolResult } from '@nexus/shared';
+import { createEgressFetch, type ToolResult } from '@nexus/shared';
 import {
   createDefaultToolRegistry,
   ToolRegistry,
@@ -81,7 +81,11 @@ export function createOperationalToolRegistry(
       throw new Error('Diagnostic sources require HTTPS without credentials, queries or fragments');
     }
   }
-  const request = options.request ?? fetch;
+  const request =
+    options.request ??
+    (options.allowLocalHttp === true
+      ? fetch
+      : createEgressFetch(sources.map((source) => new URL(source.endpoint).origin)));
   const registry = new ToolRegistry();
   for (const builtin of createDefaultToolRegistry().list()) {
     registry.register({

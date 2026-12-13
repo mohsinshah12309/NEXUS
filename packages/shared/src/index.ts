@@ -14,3 +14,5 @@ export * from './database/uri';
 export * from './database/service-tls';
 
 export * from './service-proof';
+
+export * from './egress';

@@ -8,7 +8,7 @@ import type { JsonSchemaType } from '@modelcontextprotocol/sdk/validation/types.
 import { z } from 'zod';
 
 import { injectW3CTraceHeaders } from '@nexus/observability';
-import type { Tool, ToolCall, ToolResult } from '@nexus/shared';
+import { createEgressFetch, type Tool, type ToolCall, type ToolResult } from '@nexus/shared';
 import type { ToolRegistry, RegisteredTool } from '@nexus/tool-registry';
 import { validateAgainstJsonSchema } from '@nexus/tool-registry';
 
@@ -75,7 +75,11 @@ export function createMcpTool(
           },
           // Pin all HTTP requests to this endpoint; never forward credentials through redirects.
           fetch: (url, init): Promise<Response> =>
-            fetch(url, { ...init, redirect: 'error', signal }),
+            (localHttp ? fetch : createEgressFetch([endpoint.origin]))(url, {
+              ...init,
+              redirect: 'error',
+              signal,
+            }),
         });
         client = new Client({ name: 'nexus-worker', version: '1.0.0' });
         code = 'MCP_TRANSPORT_FAILURE';
