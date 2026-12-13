@@ -37,6 +37,7 @@ import {
 import type { ToolRegistry } from '@nexus/tool-registry';
 
 import { validateAgentHandoffs } from './agent-handoffs';
+import { configureSandboxTools } from './container-sandbox';
 import {
   type ExecutionHistoryStore,
   InMemoryExecutionHistoryStore,
@@ -657,8 +658,14 @@ export function createRuntimeIncidentActivities(
     new RuntimeToolAuthorization(historyStore.runtimePolicySource);
   const toolRegistry = runtimeToolAuthorization.wrap(
     overrides.toolRegistry ??
-      configureMcpTools(
-        createOperationalToolRegistry(env, () => runtimeToolAuthorization.currentOrganizationId()),
+      configureSandboxTools(
+        configureMcpTools(
+          createOperationalToolRegistry(env, () =>
+            runtimeToolAuthorization.currentOrganizationId()
+          ),
+          env,
+          () => runtimeToolAuthorization.currentOrganizationId()
+        ),
         env,
         () => runtimeToolAuthorization.currentOrganizationId()
       )
