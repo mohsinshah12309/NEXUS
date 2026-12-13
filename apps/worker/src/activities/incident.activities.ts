@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 /**
  * @nexus/worker - Durable Temporal Activities with Idempotency, Heartbeats, History & LLM Token Counting
  * Phase 18 & Phase 19: Temporal Activity Registration
@@ -6,6 +7,8 @@
 import { ApplicationFailure, Context } from '@temporalio/activity';
 
 import {
+  AgentTeamBus,
+  type AgentTeamMessage,
   type CompensationAlertNotifier,
   type CompensationDeadLetterSink,
   CompensationEngine,
@@ -79,6 +82,7 @@ export interface IncidentWorkflowInput {
 }
 
 export interface ActivityStageResult {
+  readonly handoffMessage?: AgentTeamMessage | undefined;
   readonly recoveryEvidence?: RecoveryEvidence | undefined;
   readonly stage: string;
   readonly status: 'completed';
@@ -235,6 +239,32 @@ export function createIncidentActivities(
                 )
               : executeStage(idempotencyKey));
             validateAgentHandoffs(input, stageOutcome);
+            const sender = `${input.agentId ?? 'agent'}:${stage}`;
+            const messageBus = new AgentTeamBus(input.organizationId, input.executionId, 1, [
+              sender,
+            ]);
+            const handoffMessage = messageBus
+              .mailbox(sender)
+              .publish({
+                fromAgentId: sender,
+                type: 'handoff',
+                round: 1,
+                subject: `${stage} completed`,
+                idempotencyKey,
+                payload: {
+                  stage,
+                  incidentId: input.incidentId,
+                  artifactSha256: createHash('sha256')
+                    .update(JSON.stringify(stageOutcome))
+                    .digest('hex'),
+                },
+              });
+            messageBus.close();
+            span.addEvent('agent.handoff', {
+              messageId: handoffMessage.id,
+              sender,
+              correlationId: handoffMessage.correlationId,
+            });
             if (stageOutcome.tokenUsage !== undefined) {
               span.setAttributes({
                 'tokens.input': stageOutcome.tokenUsage.inputTokens,
@@ -252,6 +282,7 @@ export function createIncidentActivities(
                 : {}),
               result: {
                 stage,
+                handoffMessage,
                 status: 'completed',
                 summary: stageOutcome.summary,
                 idempotencyKey,
