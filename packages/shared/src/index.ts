@@ -18,3 +18,5 @@ export * from './service-proof';
 export * from './egress';
 
 export * from './redaction';
+
+export * from './knowledge';

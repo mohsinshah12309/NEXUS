@@ -10,6 +10,7 @@ import { AuditModule } from '../audit/audit.module';
 import { AuthModule } from '../auth/auth.module';
 
 import { PermissionsGuard } from './guards/permissions.guard';
+import { KnowledgeController } from './knowledge.controller';
 import { PostgresUsersStore } from './postgres-users.store';
 import { UserController } from './users.controller';
 import { UsersService } from './users.service';
@@ -17,7 +18,7 @@ import { UsersStore } from './users.store';
 
 @Module({
   imports: [DatabaseModule, AuthModule, AuditModule],
-  controllers: [UserController],
+  controllers: [UserController, KnowledgeController],
   providers: [
     PostgresUsersStore,
     {
