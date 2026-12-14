@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg';
 import { z } from 'zod';
 
 import {
@@ -26,7 +27,7 @@ export interface EventProjectionView {
 export class PostgresEventProjection {
   private ready: Promise<void> | undefined;
   constructor(private readonly events: PostgresEventStore) {}
-  private async initialize(): Promise<void> {
+  async initialize(): Promise<void> {
     await this.events.initialize();
     this.ready ??= (async (): Promise<void> => {
       const db = await this.events.pool.connect();
@@ -80,6 +81,26 @@ export class PostgresEventProjection {
       updatedAt: row.updated_at?.toISOString() ?? null,
     };
   }
+  async rebuildInTransaction(
+    db: PoolClient,
+    organizationId: string,
+    executionId: string
+  ): Promise<void> {
+    await db.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))', [
+      organizationId,
+      executionId,
+    ]);
+    const state = replayExecutionEvents(
+      organizationId,
+      executionId,
+      await this.events.readWith(db, organizationId, executionId)
+    );
+    if (state !== undefined)
+      await db.query(
+        `INSERT INTO execution_event_views(organization_id,execution_id,version,state) VALUES($1,$2,$3,$4::jsonb) ON CONFLICT(organization_id,execution_id) DO UPDATE SET version=EXCLUDED.version,state=EXCLUDED.state,updated_at=now() WHERE execution_event_views.version<=EXCLUDED.version`,
+        [organizationId, executionId, state.version, JSON.stringify(state)]
+      );
+  }
   async rebuild(organizationId: string, executionId: string): Promise<EventProjectionView> {
     z.string().uuid().parse(organizationId);
     z.string().uuid().parse(executionId);
@@ -87,20 +108,7 @@ export class PostgresEventProjection {
     const db = await this.events.pool.connect();
     try {
       await db.query('BEGIN');
-      await db.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))', [
-        organizationId,
-        executionId,
-      ]);
-      const state = replayExecutionEvents(
-        organizationId,
-        executionId,
-        await this.events.readWith(db, organizationId, executionId)
-      );
-      if (state !== undefined)
-        await db.query(
-          `INSERT INTO execution_event_views(organization_id,execution_id,version,state) VALUES($1,$2,$3,$4::jsonb) ON CONFLICT(organization_id,execution_id) DO UPDATE SET version=EXCLUDED.version,state=EXCLUDED.state,updated_at=now() WHERE execution_event_views.version<=EXCLUDED.version`,
-          [organizationId, executionId, state.version, JSON.stringify(state)]
-        );
+      await this.rebuildInTransaction(db, organizationId, executionId);
       await db.query('COMMIT');
     } catch (error) {
       await db.query('ROLLBACK');

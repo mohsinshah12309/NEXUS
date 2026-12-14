@@ -26,3 +26,5 @@ export * from './domain-events';
 export * from './event-store';
 
 export * from './event-projection';
+
+export * from './event-outbox';

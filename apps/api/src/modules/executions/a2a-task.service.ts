@@ -1,5 +1,14 @@
+import { randomUUID } from 'node:crypto';
+
 import type { Pool } from 'pg';
 import { z } from 'zod';
+
+import {
+  PostgresEventStore,
+  PostgresEventOutbox,
+  replayExecutionEvents,
+  type DomainEvent,
+} from '@nexus/shared';
 
 import type { StartIncidentWorkflowPayload } from '../temporal/temporal.service';
 
@@ -62,9 +71,15 @@ export class A2ATaskService {
   constructor(
     private readonly pool: Pool,
     private readonly temporal: A2ATemporal
-  ) {}
+  ) {
+    this.events = new PostgresEventStore(pool);
+    this.outbox = new PostgresEventOutbox(this.events);
+  }
+  private readonly events: PostgresEventStore;
+  private readonly outbox: PostgresEventOutbox;
   private ready: Promise<void> | undefined;
   private async initialize(): Promise<void> {
+    await this.outbox.initialize();
     this.ready ??= (async (): Promise<void> => {
       const db = await this.pool.connect();
       try {
@@ -85,6 +100,132 @@ export class A2ATaskService {
       throw error;
     });
     await this.ready;
+  }
+  private event(
+    org: string,
+    id: string,
+    sequence: number,
+    payload: DomainEvent['payload']
+  ): DomainEvent {
+    return {
+      schemaVersion: 1,
+      eventId: randomUUID(),
+      organizationId: org,
+      aggregateType: 'execution',
+      aggregateId: id,
+      sequence,
+      correlationId: id,
+      causationId: null,
+      occurredAt: new Date().toISOString(),
+      producer: 'api',
+      payload,
+    };
+  }
+  private async claimTask(
+    org: string,
+    id: string,
+    incidentId: string,
+    workflowId: string,
+    messageId: string,
+    agentId: string,
+    workflowVersionId: string
+  ): Promise<TaskRow> {
+    const db = await this.pool.connect();
+    try {
+      await db.query('BEGIN');
+      const inserted = await db.query<TaskRow>(
+        `INSERT INTO a2a_tasks(organization_id,id,context_id,workflow_id,message_id,incident_id) VALUES($1,$2,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING *`,
+        [org, id, workflowId, messageId, incidentId]
+      );
+      const row = inserted.rows[0];
+      if (row === undefined)
+        throw new ProtocolError(-32602, 'Concurrent message; retry the same request');
+      await this.outbox.appendInTransaction(db, org, id, 0, [
+        this.event(org, id, 1, { type: 'execution.created', data: { agentId, workflowVersionId } }),
+      ]);
+      await db.query('COMMIT');
+      return row;
+    } catch (error) {
+      await db.query('ROLLBACK');
+      throw error;
+    } finally {
+      db.release();
+    }
+  }
+  private async recordObservedState(org: string, task: TaskRow, observed: string): Promise<string> {
+    const db = await this.pool.connect();
+    try {
+      await db.query('BEGIN');
+      await db.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))', [org, task.id]);
+      const locked = await db.query<{ terminal: string | null }>(
+        'SELECT terminal FROM a2a_tasks WHERE organization_id=$1 AND id=$2 FOR UPDATE',
+        [org, task.id]
+      );
+      const current = locked.rows[0];
+      if (current === undefined) throw new ProtocolError(-32001, 'Task not found');
+      if (current.terminal !== null) {
+        await db.query('COMMIT');
+        return current.terminal;
+      }
+      const history = await this.events.readWith(db, org, task.id),
+        batch: DomainEvent[] = [];
+      let state = replayExecutionEvents(org, task.id, history);
+      if (state === undefined) {
+        const source = await db.query<{ agent_id: string | null; workflow_version_id: string }>(
+          'SELECT agent_id,workflow_version_id FROM executions WHERE organization_id::text=$1 AND id=$2 AND deleted_at IS NULL',
+          [org, task.id]
+        );
+        const value = source.rows[0];
+        if (value === undefined) throw new ProtocolError(-32001, 'Task not found');
+        batch.push(
+          this.event(org, task.id, 1, {
+            type: 'execution.created',
+            data: { agentId: value.agent_id, workflowVersionId: value.workflow_version_id },
+          })
+        );
+        state = replayExecutionEvents(org, task.id, batch);
+      }
+      if (state === undefined) throw new Error('Missing event state');
+      const target =
+        observed === 'working'
+          ? 'running'
+          : observed === 'canceled'
+            ? 'cancelled'
+            : observed === 'completed'
+              ? 'completed'
+              : 'failed';
+      let previous = state.status;
+      if (previous === 'pending' && target === 'completed') {
+        batch.push(
+          this.event(org, task.id, history.length + batch.length + 1, {
+            type: 'execution.status_changed',
+            data: { from: 'pending', to: 'running' },
+          })
+        );
+        previous = 'running';
+      }
+      if (previous !== target)
+        batch.push(
+          this.event(org, task.id, history.length + batch.length + 1, {
+            type: 'execution.status_changed',
+            data: { from: previous, to: target },
+          })
+        );
+      if (batch.length > 0)
+        await this.outbox.appendInTransaction(db, org, task.id, history.length, batch);
+      if (observed !== 'working')
+        await db.query(
+          'UPDATE a2a_tasks SET terminal=$3 WHERE organization_id=$1 AND id=$2 AND terminal IS NULL',
+          [org, task.id, observed]
+        );
+      await db.query('COMMIT');
+      return observed;
+    } catch (error) {
+      await db.query('ROLLBACK');
+      throw error;
+    } finally {
+      db.release();
+    }
   }
   async dispatch(organizationId: string, raw: unknown): Promise<Record<string, unknown>> {
     const parsed = Request.safeParse(raw);
@@ -129,14 +270,15 @@ export class A2ATaskService {
           const value = source.rows[0];
           if (value === undefined) throw new ProtocolError(-32001, 'Task not found');
           const workflowId = `incident-${organizationId.slice(0, 8)}-${data.executionId}`;
-          const inserted = await this.pool.query<TaskRow>(
-            `INSERT INTO a2a_tasks (organization_id,id,context_id,workflow_id,message_id,incident_id) VALUES ($1,$2,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING *`,
-            [organizationId, data.executionId, workflowId, message.messageId, data.incidentId]
+          task = await this.claimTask(
+            organizationId,
+            data.executionId,
+            data.incidentId,
+            workflowId,
+            message.messageId,
+            value.agent_id,
+            value.workflow_version_id
           );
-          const claimed = inserted.rows[0];
-          if (claimed === undefined)
-            throw new ProtocolError(-32602, 'Concurrent message; retry the same request');
-          task = claimed;
           // Durable claim precedes the external side effect. Unknown starts are never automatically reissued.
           try {
             await this.temporal.startIncidentInvestigationWorkflow(
@@ -195,11 +337,7 @@ export class A2ATaskService {
                     result.data.status === 'rejected'
                   ? 'rejected'
                   : 'failed';
-        if (state !== 'working')
-          await this.pool.query(
-            'UPDATE a2a_tasks SET terminal=$3 WHERE organization_id=$1 AND id=$2 AND terminal IS NULL',
-            [organizationId, task.id, state]
-          );
+        state = await this.recordObservedState(organizationId, task, state);
       } else if (request.method === 'tasks/cancel')
         throw new ProtocolError(-32002, 'Task cannot be canceled');
       return {

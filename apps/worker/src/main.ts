@@ -11,6 +11,7 @@ import { initializeNexusOpenTelemetry } from '@nexus/observability';
 
 import { createExecutionHistoryStoreFromEnv } from './activities/execution-history';
 import { createRuntimeIncidentActivities } from './activities/incident.activities';
+import { runEventRelay } from './event-relay';
 import { runWorkerWithReconnect } from './worker';
 
 loadEnv({ path: path.resolve(process.cwd(), '.env') });
@@ -27,6 +28,7 @@ async function bootstrap(): Promise<void> {
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
 
+  const eventRelay = runEventRelay(abortController.signal);
   try {
     await runWorkerWithReconnect({
       activities,
@@ -43,6 +45,8 @@ async function bootstrap(): Promise<void> {
       },
     });
   } finally {
+    abortController.abort();
+    await eventRelay;
     await historyStore.close?.().catch(() => undefined);
     await telemetry.shutdown();
   }

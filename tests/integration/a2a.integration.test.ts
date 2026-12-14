@@ -75,6 +75,13 @@ it.runIf(process.env['NEXUS_LOCAL_POSTGRES_TEST'] === '1')(
         error: { code: -32001 },
       });
       expect(temporal.startIncidentInvestigationWorkflow).not.toHaveBeenCalled();
+      await pool.query(
+        `CREATE FUNCTION fail_outbox_fixture() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN RAISE EXCEPTION 'injected outbox failure'; END $f$;CREATE TRIGGER fail_outbox_fixture BEFORE INSERT ON domain_event_outbox FOR EACH STATEMENT EXECUTE FUNCTION fail_outbox_fixture()`
+      );
+      expect(await service.dispatch(org, request)).toMatchObject({ error: { code: -32603 } });
+      expect((await pool.query('SELECT * FROM a2a_tasks')).rows).toHaveLength(0);
+      expect(temporal.startIncidentInvestigationWorkflow).not.toHaveBeenCalled();
+      await pool.query('DROP TRIGGER fail_outbox_fixture ON domain_event_outbox');
       expect(await service.dispatch(org, request)).toMatchObject({
         result: { id: execution, status: { state: 'working' } },
       });
