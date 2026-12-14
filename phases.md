@@ -1837,12 +1837,12 @@ CORS controls browser access. Cron monitoring and self-pings do not guarantee th
 ### Phase 116: Circuit breakers
 
 **Priority:** Priority 3: production quality
-**Status:** Planned; unverified.
+**Status:** Implemented; verified locally. See docs/verification/phase-116.md.
 
-- [ ] Implement: Providers and tools enforce closed, open and bounded half-open probes with observable recovery.
-- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
-- [ ] Debug failures and repeat the relevant validators after the final edit.
-- [ ] Record evidence and create a local master commit; do not push yet.
+- [x] Implement: Providers and tools enforce closed, open and bounded half-open probes with observable recovery.
+- [x] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [x] Debug failures and repeat the relevant validators after the final edit.
+- [x] Record evidence and create a local master commit; do not push yet.
 
 ### Phase 117: Bulkhead isolation
 

@@ -32,3 +32,5 @@ export * from './event-outbox';
 export * from './rate-limit';
 
 export * from './quota';
+
+export * from './circuit-breaker';

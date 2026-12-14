@@ -40,6 +40,7 @@ import {
 import type { ToolRegistry } from '@nexus/tool-registry';
 
 import { validateAgentHandoffs } from './agent-handoffs';
+import { configureCircuitTools } from './circuit-tools';
 import { configureSandboxTools } from './container-sandbox';
 import {
   type ExecutionHistoryStore,
@@ -675,6 +676,7 @@ export function createRuntimeIncidentActivities(
   overrides: Partial<IncidentActivitiesDependencies> = {}
 ): IncidentActivitiesRegistry {
   const historyStore = overrides.historyStore ?? createExecutionHistoryStoreFromEnv(env);
+  const circuitObservability = new Observability();
   const ledger = historyStore.usageLedger ?? new InMemoryUsageLedger();
   const meter = (provider: LLMProvider): LLMProvider =>
     createMeteredProvider(
@@ -686,30 +688,44 @@ export function createRuntimeIncidentActivities(
   const llmProvider =
     overrides.llmProvider !== undefined
       ? meter(overrides.llmProvider)
-      : createLLMProviderFromEnv(env, meter);
+      : createLLMProviderFromEnv(env, meter, (provider, state): void => {
+          void circuitObservability
+            .withExecutionSpan('dependency.circuit.transition', {}, async (span) => {
+              span.setAttributes({
+                'dependency.kind': 'llm',
+                'llm.provider': provider,
+                'circuit.state': state.state,
+                'circuit.failures': state.failures,
+              });
+            })
+            .catch(() => undefined);
+        });
 
   const runtimeToolAuthorization =
     overrides.runtimeToolAuthorization ??
     new RuntimeToolAuthorization(historyStore.runtimePolicySource);
   const toolRegistry = runtimeToolAuthorization.wrap(
-    overrides.toolRegistry ??
-      configureSandboxTools(
-        configureMcpTools(
-          configureKnowledgeTools(
-            createOperationalToolRegistry(env, () =>
-              runtimeToolAuthorization.currentOrganizationId()
+    configureCircuitTools(
+      overrides.toolRegistry ??
+        configureSandboxTools(
+          configureMcpTools(
+            configureKnowledgeTools(
+              createOperationalToolRegistry(env, () =>
+                runtimeToolAuthorization.currentOrganizationId()
+              ),
+              historyStore.knowledgeStore,
+              () => runtimeToolAuthorization.currentOrganizationId(),
+              (tool) => runtimeToolAuthorization.currentRetrievalResources(tool),
+              () => runtimeToolAuthorization.currentAgentId()
             ),
-            historyStore.knowledgeStore,
-            () => runtimeToolAuthorization.currentOrganizationId(),
-            (tool) => runtimeToolAuthorization.currentRetrievalResources(tool),
-            () => runtimeToolAuthorization.currentAgentId()
+            env,
+            () => runtimeToolAuthorization.currentOrganizationId()
           ),
           env,
           () => runtimeToolAuthorization.currentOrganizationId()
         ),
-        env,
-        () => runtimeToolAuthorization.currentOrganizationId()
-      )
+      () => runtimeToolAuthorization.currentOrganizationId()
+    )
   );
   const triageAgent = overrides.triageAgent ?? new TriageAgent({ llmProvider, toolRegistry });
   const investigationAgent =

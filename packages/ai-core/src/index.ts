@@ -4,8 +4,14 @@ export { VersionedLLMProvider, versionHash, type LLMVersionManifest } from './ve
  * Phase 6, Phase 19 & Phases 21-23: Real Ollama/Groq/OpenAI providers, token limits, secret masking, and prompt injection defense
  */
 
-import { redactSensitiveText, type ModelConfig, type ModelProvider } from '@nexus/shared';
+import {
+  redactSensitiveText,
+  type CircuitSnapshot,
+  type ModelConfig,
+  type ModelProvider,
+} from '@nexus/shared';
 
+import { CircuitBreakingProvider } from './circuit-provider';
 import { PolicyRoutedProvider } from './routing';
 export { PolicyRoutedProvider } from './routing';
 import { LLMGatewayError, gatewayFetch, streamCompletion, type LLMStreamEvent } from './streaming';
@@ -743,7 +749,8 @@ function buildSingleProvider(
 
 export function createLLMProviderFromEnv(
   env: Readonly<Record<string, string | undefined>> = process.env,
-  decorate: (provider: LLMProvider) => LLMProvider = (provider) => provider
+  decorate: (provider: LLMProvider) => LLMProvider = (provider) => provider,
+  onCircuitTransition?: (provider: string, state: CircuitSnapshot) => void
 ): LLMProvider {
   const rawPrimary = env['LLM_PROVIDER']?.trim().toLowerCase() ?? 'ollama';
   const primaryName: ModelProvider =
@@ -754,7 +761,9 @@ export function createLLMProviderFromEnv(
     throw new Error('Free-only runtime permits only Ollama and OpenRouter');
   const configure = (name: ModelProvider): LLMProvider =>
     new VersionedLLMProvider(
-      decorate(buildSingleProvider(name, env)),
+      new CircuitBreakingProvider(decorate(buildSingleProvider(name, env)), {
+        onTransition: (state) => onCircuitTransition?.(name, state),
+      }),
       env['LLM_PROMPT_CATALOG_JSON'],
       JSON.stringify([
         name,
@@ -796,3 +805,5 @@ export function createLLMProviderFromEnv(
     );
   return providers.length === 1 ? primary : new ResilientLLMProvider(providers);
 }
+
+export { CircuitBreakingProvider } from './circuit-provider';
