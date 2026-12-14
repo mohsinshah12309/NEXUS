@@ -34,3 +34,5 @@ export * from './rate-limit';
 export * from './quota';
 
 export * from './circuit-breaker';
+
+export * from './bulkhead';

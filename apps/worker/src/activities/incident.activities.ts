@@ -31,6 +31,7 @@ import {
   createLLMProviderFromEnv,
 } from '@nexus/ai-core';
 import { Observability, extractW3CTraceparentFromHeaders } from '@nexus/observability';
+import { Bulkhead } from '@nexus/shared';
 import {
   verifyServiceProof,
   type ServiceExecutionScope,
@@ -40,6 +41,7 @@ import {
 import type { ToolRegistry } from '@nexus/tool-registry';
 
 import { validateAgentHandoffs } from './agent-handoffs';
+import { BulkheadLLMProvider, configureBulkheadTools } from './bulkhead';
 import { configureCircuitTools } from './circuit-tools';
 import { configureSandboxTools } from './container-sandbox';
 import {
@@ -677,13 +679,17 @@ export function createRuntimeIncidentActivities(
 ): IncidentActivitiesRegistry {
   const historyStore = overrides.historyStore ?? createExecutionHistoryStoreFromEnv(env);
   const circuitObservability = new Observability();
+  const bulkhead = new Bulkhead(JSON.parse(env['NEXUS_BULKHEAD_JSON'] ?? '{}') as unknown);
   const ledger = historyStore.usageLedger ?? new InMemoryUsageLedger();
   const meter = (provider: LLMProvider): LLMProvider =>
-    createMeteredProvider(
-      provider,
-      ledger,
-      env['LLM_PRICES_JSON'] ?? '[]',
-      historyStore.quotaStore
+    new BulkheadLLMProvider(
+      createMeteredProvider(
+        provider,
+        ledger,
+        env['LLM_PRICES_JSON'] ?? '[]',
+        historyStore.quotaStore
+      ),
+      bulkhead
     );
   const llmProvider =
     overrides.llmProvider !== undefined
@@ -705,25 +711,29 @@ export function createRuntimeIncidentActivities(
     overrides.runtimeToolAuthorization ??
     new RuntimeToolAuthorization(historyStore.runtimePolicySource);
   const toolRegistry = runtimeToolAuthorization.wrap(
-    configureCircuitTools(
-      overrides.toolRegistry ??
-        configureSandboxTools(
-          configureMcpTools(
-            configureKnowledgeTools(
-              createOperationalToolRegistry(env, () =>
-                runtimeToolAuthorization.currentOrganizationId()
+    configureBulkheadTools(
+      configureCircuitTools(
+        overrides.toolRegistry ??
+          configureSandboxTools(
+            configureMcpTools(
+              configureKnowledgeTools(
+                createOperationalToolRegistry(env, () =>
+                  runtimeToolAuthorization.currentOrganizationId()
+                ),
+                historyStore.knowledgeStore,
+                () => runtimeToolAuthorization.currentOrganizationId(),
+                (tool) => runtimeToolAuthorization.currentRetrievalResources(tool),
+                () => runtimeToolAuthorization.currentAgentId()
               ),
-              historyStore.knowledgeStore,
-              () => runtimeToolAuthorization.currentOrganizationId(),
-              (tool) => runtimeToolAuthorization.currentRetrievalResources(tool),
-              () => runtimeToolAuthorization.currentAgentId()
+              env,
+              () => runtimeToolAuthorization.currentOrganizationId()
             ),
             env,
             () => runtimeToolAuthorization.currentOrganizationId()
           ),
-          env,
-          () => runtimeToolAuthorization.currentOrganizationId()
-        ),
+        () => runtimeToolAuthorization.currentOrganizationId()
+      ),
+      bulkhead,
       () => runtimeToolAuthorization.currentOrganizationId()
     )
   );

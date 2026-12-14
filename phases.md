@@ -1847,12 +1847,12 @@ CORS controls browser access. Cron monitoring and self-pings do not guarantee th
 ### Phase 117: Bulkhead isolation
 
 **Priority:** Priority 3: production quality
-**Status:** Planned; unverified.
+**Status:** Implemented; verified locally. See docs/verification/phase-117.md.
 
-- [ ] Implement: Per-tenant and workload concurrency pools prevent one tenant exhausting all capacity.
-- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
-- [ ] Debug failures and repeat the relevant validators after the final edit.
-- [ ] Record evidence and create a local master commit; do not push yet.
+- [x] Implement: Per-tenant and workload concurrency pools prevent one tenant exhausting all capacity.
+- [x] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [x] Debug failures and repeat the relevant validators after the final edit.
+- [x] Record evidence and create a local master commit; do not push yet.
 
 ### Phase 118: Backpressure
 
