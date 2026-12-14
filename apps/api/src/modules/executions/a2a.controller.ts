@@ -19,8 +19,9 @@ import { RequirePermission } from '../users/decorators/require-permission.decora
 import { PermissionsGuard } from '../users/guards/permissions.guard';
 
 import { A2ATaskService, a2aAgentCard } from './a2a-task.service';
+import { SharedRateLimitGuard } from './shared-rate-limit.guard';
 @Controller('a2a')
-@UseGuards(JwtAuthGuard, PermissionsGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard, SharedRateLimitGuard)
 export class A2AController {
   private tasks: A2ATaskService | undefined;
   constructor(

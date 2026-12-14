@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 
+import { getGlobalTraceStore } from '@nexus/observability';
 import { InMemoryIdempotencyStore, type AuthenticatedUser } from '@nexus/shared';
 
 import type { AuditService } from '../audit/audit.service';
@@ -872,6 +873,8 @@ describe('Phase 38 Execution Explorer API unit tests', () => {
     expect(stats.successRate).toBe(1);
     expect(stats.totalCostUsd).toBe(0.02);
 
+    // Exercise persisted-step fallback, as after an API process restart.
+    getGlobalTraceStore().clear();
     const traceJson = await controller.getExecutionTrace(ADMIN_USER, created.id);
     expect(traceJson.format).toBe('nexus-otel-trace-v1');
     expect(traceJson.report.executionId).toBe(created.id);
@@ -884,11 +887,13 @@ describe('Phase 38 Execution Explorer API unit tests', () => {
 
     const guard = new OrgRateLimitGuard();
     const headers: Record<string, string> = {};
-    const makeCtx = (orgId: string) =>
+    const makeCtx = (orgId: string): never =>
       ({
         switchToHttp: () => ({
-          getRequest: () => ({ user: { organizationId: orgId } }),
-          getResponse: () => ({
+          getRequest: (): { user: { organizationId: string } } => ({
+            user: { organizationId: orgId },
+          }),
+          getResponse: (): { setHeader: (k: string, v: string) => void } => ({
             setHeader: (k: string, v: string): void => {
               headers[k] = v;
             },

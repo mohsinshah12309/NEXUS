@@ -20,6 +20,7 @@ import { ExecutionsStore } from './executions.store';
 import { OrgRateLimitGuard } from './org-rate-limit.guard';
 import { PostgresExecutionsStore } from './postgres-executions.store';
 import { ReplayService } from './replay.service';
+import { SharedRateLimitGuard } from './shared-rate-limit.guard';
 
 @Module({
   imports: [
@@ -45,6 +46,7 @@ import { ReplayService } from './replay.service';
     ReplayService,
     CheckpointResumeService,
     OrgRateLimitGuard,
+    SharedRateLimitGuard,
   ],
   exports: [
     ExecutionsService,
@@ -52,6 +54,7 @@ import { ReplayService } from './replay.service';
     ReplayService,
     CheckpointResumeService,
     OrgRateLimitGuard,
+    SharedRateLimitGuard,
   ],
 })
 export class ExecutionsModule {}

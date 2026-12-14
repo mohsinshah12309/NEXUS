@@ -14,8 +14,10 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RequirePermission } from '../users/decorators/require-permission.decorator';
 import { PermissionsGuard } from '../users/guards/permissions.guard';
+
+import { SharedRateLimitGuard } from './shared-rate-limit.guard';
 @Controller('executions/:executionId/event-state')
-@UseGuards(JwtAuthGuard, PermissionsGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard, SharedRateLimitGuard)
 export class EventStateController {
   private projection: PostgresEventProjection | undefined;
   constructor(private readonly database: DatabaseService) {}

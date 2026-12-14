@@ -28,3 +28,5 @@ export * from './event-store';
 export * from './event-projection';
 
 export * from './event-outbox';
+
+export * from './rate-limit';

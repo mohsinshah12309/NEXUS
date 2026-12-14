@@ -15,6 +15,10 @@ it('guards JSON-RPC over HTTP with authentication, tenant membership and executi
     userId = randomUUID();
   let permissions: string[] = [];
   const database = vi.fn(() => ({ pool: {} }));
+  const rateGuard = token('modules/executions/shared-rate-limit.guard', 'SharedRateLimitGuard') as {
+    prototype: { canActivate: () => Promise<boolean> };
+  };
+  const rateLimit = vi.spyOn(rateGuard.prototype, 'canActivate').mockResolvedValue(true);
   const providers = [
     ['database/database.service', 'DatabaseService', { getClient: database }],
     ['modules/temporal/temporal.service', 'TemporalService', {}],
@@ -80,5 +84,6 @@ it('guards JSON-RPC over HTTP with authentication, tenant membership and executi
     });
   } finally {
     await app.close();
+    rateLimit.mockRestore();
   }
 });

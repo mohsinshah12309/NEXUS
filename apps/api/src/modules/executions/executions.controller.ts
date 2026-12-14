@@ -84,8 +84,8 @@ import { WorkflowsService } from '../workflows/workflows.service';
 
 import { CheckpointResumeService } from './checkpoint-resume.service';
 import { type ExecutionCreatedWithTrace, ExecutionsService } from './executions.service';
-import { OrgRateLimitGuard } from './org-rate-limit.guard';
 import { ReplayService } from './replay.service';
+import { SharedRateLimitGuard } from './shared-rate-limit.guard';
 
 interface RequestWithIp {
   readonly ip?: string | undefined;
@@ -115,7 +115,7 @@ export class ExecutionsController {
   ) {}
 
   @Get()
-  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @UseGuards(JwtAuthGuard, PermissionsGuard, SharedRateLimitGuard)
   @RequirePermission('executions:read')
   @ApiOperation({
     summary:
@@ -137,7 +137,7 @@ export class ExecutionsController {
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
-  @UseGuards(ActorAuthGuard, PermissionsGuard)
+  @UseGuards(ActorAuthGuard, PermissionsGuard, SharedRateLimitGuard)
   @RequirePermission('executions:write')
   @UseInterceptors(IdempotencyInterceptor)
   @IdempotentRoute({ required: false })
@@ -155,7 +155,7 @@ export class ExecutionsController {
 
   @Post('workflows/incident')
   @HttpCode(HttpStatus.CREATED)
-  @UseGuards(ActorAuthGuard, PermissionsGuard)
+  @UseGuards(ActorAuthGuard, PermissionsGuard, SharedRateLimitGuard)
   @RequirePermission('executions:write')
   @ApiOperation({
     summary:
@@ -208,7 +208,7 @@ export class ExecutionsController {
 
   @Post('approve')
   @HttpCode(HttpStatus.OK)
-  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @UseGuards(JwtAuthGuard, PermissionsGuard, SharedRateLimitGuard)
   @RequirePermission('executions:approve')
   @ApiOperation({ summary: 'Approve or reject a pending execution approval request' })
   approveExecution(
@@ -234,7 +234,7 @@ export class ExecutionsController {
 
   @Post('retention/prune')
   @HttpCode(HttpStatus.OK)
-  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @UseGuards(JwtAuthGuard, PermissionsGuard, SharedRateLimitGuard)
   @RequirePermission('settings:write')
   @ApiOperation({
     summary:
@@ -254,7 +254,7 @@ export class ExecutionsController {
   }
 
   @Get('search')
-  @UseGuards(JwtAuthGuard, PermissionsGuard, OrgRateLimitGuard)
+  @UseGuards(JwtAuthGuard, PermissionsGuard, SharedRateLimitGuard)
   @RequirePermission('executions:read')
   @ApiOperation({
     summary:
@@ -268,7 +268,7 @@ export class ExecutionsController {
   }
 
   @Get('stats')
-  @UseGuards(JwtAuthGuard, PermissionsGuard, OrgRateLimitGuard)
+  @UseGuards(JwtAuthGuard, PermissionsGuard, SharedRateLimitGuard)
   @RequirePermission('executions:read')
   @ApiOperation({
     summary: 'Aggregate execution success rate, average duration, and cost per organization',
@@ -281,7 +281,7 @@ export class ExecutionsController {
   }
 
   @Get(':id')
-  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @UseGuards(JwtAuthGuard, PermissionsGuard, SharedRateLimitGuard)
   @RequirePermission('executions:read')
   @ApiOperation({ summary: 'Get persisted execution record along with immutable step timeline' })
   async getExecution(
@@ -297,7 +297,7 @@ export class ExecutionsController {
   }
 
   @Get(':id/trace')
-  @UseGuards(JwtAuthGuard, PermissionsGuard, OrgRateLimitGuard)
+  @UseGuards(JwtAuthGuard, PermissionsGuard, SharedRateLimitGuard)
   @RequirePermission('executions:read')
   @ApiOperation({
     summary: 'Return OpenTelemetry trace JSON with waterfall spans and category breakdown',
@@ -310,7 +310,7 @@ export class ExecutionsController {
   }
 
   @Get(':id/cost')
-  @UseGuards(JwtAuthGuard, PermissionsGuard, OrgRateLimitGuard)
+  @UseGuards(JwtAuthGuard, PermissionsGuard, SharedRateLimitGuard)
   @RequirePermission('executions:read')
   @ApiOperation({
     summary: 'Return execution cost breakdown across LLM, tool, and infrastructure charges',
@@ -323,7 +323,7 @@ export class ExecutionsController {
   }
 
   @Get(':id/steps')
-  @UseGuards(JwtAuthGuard, PermissionsGuard, OrgRateLimitGuard)
+  @UseGuards(JwtAuthGuard, PermissionsGuard, SharedRateLimitGuard)
   @RequirePermission('executions:read')
   @ApiOperation({
     summary: 'List paginated immutable execution steps for an execution in chronological order',
@@ -354,7 +354,7 @@ export class ExecutionsController {
 
   @Post(':id/steps')
   @HttpCode(HttpStatus.CREATED)
-  @UseGuards(ActorAuthGuard, PermissionsGuard)
+  @UseGuards(ActorAuthGuard, PermissionsGuard, SharedRateLimitGuard)
   @RequirePermission('executions:write')
   @ApiOperation({
     summary: 'Append an immutable execution step record to persisted execution history',
@@ -371,7 +371,7 @@ export class ExecutionsController {
 
   @Patch(':id/status')
   @HttpCode(HttpStatus.OK)
-  @UseGuards(ActorAuthGuard, PermissionsGuard)
+  @UseGuards(ActorAuthGuard, PermissionsGuard, SharedRateLimitGuard)
   @RequirePermission('executions:write')
   @ApiOperation({ summary: 'Update execution lifecycle status, cost, and token totals' })
   async updateExecutionStatus(
@@ -385,7 +385,7 @@ export class ExecutionsController {
   }
 
   @Get(':id/export')
-  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @UseGuards(JwtAuthGuard, PermissionsGuard, SharedRateLimitGuard)
   @RequirePermission('executions:read')
   @ApiOperation({ summary: 'Export execution history and immutable steps as JSON or CSV download' })
   async exportExecutionHistory(
@@ -410,7 +410,7 @@ export class ExecutionsController {
   }
 
   @Get(':id/replay')
-  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @UseGuards(JwtAuthGuard, PermissionsGuard, SharedRateLimitGuard)
   @RequirePermission('executions:read')
   @ApiOperation({
     summary:
@@ -424,7 +424,7 @@ export class ExecutionsController {
   }
 
   @Get(':id/replay/steps/:stepId')
-  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @UseGuards(JwtAuthGuard, PermissionsGuard, SharedRateLimitGuard)
   @RequirePermission('executions:read')
   @ApiOperation({
     summary:
@@ -440,7 +440,7 @@ export class ExecutionsController {
 
   @Post(':id/replay/checkpoint')
   @HttpCode(HttpStatus.CREATED)
-  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @UseGuards(JwtAuthGuard, PermissionsGuard, SharedRateLimitGuard)
   @RequirePermission('executions:write')
   @ApiOperation({
     summary:
@@ -462,7 +462,7 @@ export class ExecutionsController {
 
   @Post(':id/resume')
   @HttpCode(HttpStatus.OK)
-  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @UseGuards(JwtAuthGuard, PermissionsGuard, SharedRateLimitGuard)
   @RequirePermission('executions:write')
   @ApiOperation({
     summary:
@@ -487,7 +487,7 @@ export class ExecutionsController {
 
   @Delete(':id')
   @HttpCode(HttpStatus.OK)
-  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @UseGuards(JwtAuthGuard, PermissionsGuard, SharedRateLimitGuard)
   @RequirePermission('executions:write')
   @ApiOperation({
     summary: 'Soft delete an execution record while retaining immutable audit and compliance steps',
