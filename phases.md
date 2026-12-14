@@ -1857,12 +1857,12 @@ CORS controls browser access. Cron monitoring and self-pings do not guarantee th
 ### Phase 118: Backpressure
 
 **Priority:** Priority 3: production quality
-**Status:** Planned; unverified.
+**Status:** Implemented; verified locally. See docs/verification/phase-118.md.
 
-- [ ] Implement: Queue and connection-pool saturation reject or defer intake with bounded pending work.
-- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
-- [ ] Debug failures and repeat the relevant validators after the final edit.
-- [ ] Record evidence and create a local master commit; do not push yet.
+- [x] Implement: Queue and connection-pool saturation reject or defer intake with bounded pending work.
+- [x] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [x] Debug failures and repeat the relevant validators after the final edit.
+- [x] Record evidence and create a local master commit; do not push yet.
 
 ### Phase 119: Horizontal worker scaling
 

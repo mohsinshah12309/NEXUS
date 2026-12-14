@@ -36,3 +36,5 @@ export * from './quota';
 export * from './circuit-breaker';
 
 export * from './bulkhead';
+
+export * from './database/bounded-pool';

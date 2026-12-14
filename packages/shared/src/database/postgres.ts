@@ -8,8 +8,9 @@
 
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
-import { Pool, type PoolClient, type PoolConfig } from 'pg';
+import type { Pool, PoolClient, PoolConfig } from 'pg';
 
+import { BoundedPostgresPool } from './bounded-pool';
 import { relationalSchema } from './schema';
 import { maskConnectionUri } from './uri';
 
@@ -30,6 +31,7 @@ export interface PostgresLogger {
 
 export interface PostgresConnectionConfig {
   readonly connectionString: string;
+  readonly maxPending?: number | undefined;
   readonly maxConnections?: number | undefined;
   readonly minConnections?: number | undefined;
   readonly idleTimeoutMillis?: number | undefined;
@@ -148,6 +150,9 @@ export function getPostgresConfigFromEnv(
     throw new Error(`Invalid PG_MAX_CONNECTIONS value: "${maxRaw ?? ''}"`);
   }
 
+  const maxPending = Number(env['PG_MAX_PENDING'] ?? '40');
+  if (!Number.isSafeInteger(maxPending) || maxPending < 0 || maxPending > 10000)
+    throw new Error('Invalid PG_MAX_PENDING value');
   const sslRaw = env['PG_SSL']?.trim().toLowerCase();
   if (sslRaw !== undefined && !['true', 'false', ''].includes(sslRaw))
     throw new Error('Invalid PG_SSL value');
@@ -164,6 +169,7 @@ export function getPostgresConfigFromEnv(
   return {
     connectionString,
     maxConnections: parsedMax ?? DEFAULT_PG_MAX_CONNECTIONS,
+    maxPending,
     minConnections: DEFAULT_PG_MIN_CONNECTIONS,
     ssl: explicitSsl,
     sslCa: env['PG_SSL_CA_PEM'],
@@ -176,7 +182,7 @@ export function getPostgresConfigFromEnv(
 export function createPostgresClient(config: PostgresConnectionConfig): PostgresClientHandle {
   const logger = config.logger ?? defaultLogger;
   const poolConfig = buildPostgresPoolConfig(config);
-  const pool = new Pool(poolConfig);
+  const pool = new BoundedPostgresPool(poolConfig, config.maxPending ?? 40);
 
   pool.on('error', (error: Error): void => {
     logger.error('Unexpected PostgreSQL pool error', {

@@ -7,7 +7,7 @@ import {
   Logger,
 } from '@nestjs/common';
 
-import { safeLogJson } from '@nexus/shared';
+import { safeLogJson, DatabaseCapacityError } from '@nexus/shared';
 /**
  * @nexus/api - Global Exception Filter
  * Phase 8: Standardized API error responses without leaking stack traces
@@ -21,6 +21,7 @@ interface HttpRequestLike {
 
 interface HttpResponseLike {
   status(code: number): HttpResponseLike;
+  setHeader?(name: string, value: string): unknown;
   json(body: unknown): unknown;
 }
 
@@ -48,6 +49,16 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     const method = request.method ?? 'UNKNOWN';
     const path = request.url?.split('?')[0] ?? 'unknown';
 
+    if (exception instanceof DatabaseCapacityError) {
+      response.setHeader?.('Retry-After', '1');
+      response.status(503).json({
+        status: 'error',
+        message: 'Database temporarily at capacity',
+        code: 'DATABASE_CAPACITY',
+        requestId,
+      });
+      return;
+    }
     if (exception instanceof HttpException) {
       const statusCode = exception.getStatus();
       const rawResponse = exception.getResponse();
