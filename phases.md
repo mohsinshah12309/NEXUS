@@ -1827,12 +1827,12 @@ CORS controls browser access. Cron monitoring and self-pings do not guarantee th
 ### Phase 115: Quota enforcement
 
 **Priority:** Priority 3: production quality
-**Status:** Planned; unverified.
+**Status:** Implemented and verified locally. Evidence: docs/verification/phase-115.md.
 
-- [ ] Implement: Atomic request, execution and token reservations prevent concurrent budget overspend.
-- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
-- [ ] Debug failures and repeat the relevant validators after the final edit.
-- [ ] Record evidence and create a local master commit; do not push yet.
+- [x] Implement: Atomic request, execution and token reservations prevent concurrent budget overspend.
+- [x] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [x] Debug failures and repeat the relevant validators after the final edit.
+- [x] Record evidence and create a local master commit; do not push yet.
 
 ### Phase 116: Circuit breakers
 

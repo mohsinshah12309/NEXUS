@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import {
   type CanActivate,
   type ExecutionContext,
@@ -8,11 +10,17 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 
-import { PostgresRateLimiter, type RateLimitDecision } from '@nexus/shared';
+import {
+  PostgresQuotaStore,
+  QuotaExceededError,
+  PostgresRateLimiter,
+  type RateLimitDecision,
+} from '@nexus/shared';
 
 import { DatabaseService } from '../../database/database.service';
 @Injectable()
 export class SharedRateLimitGuard implements CanActivate {
+  private quotas: PostgresQuotaStore | undefined;
   private limiter: PostgresRateLimiter | undefined;
   constructor(private readonly database: DatabaseService) {}
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -45,6 +53,19 @@ export class SharedRateLimitGuard implements CanActivate {
     if (!result.allowed) {
       response.setHeader('Retry-After', String(result.retryAfterSeconds));
       throw new HttpException('Execution API rate limit exceeded', HttpStatus.TOO_MANY_REQUESTS);
+    }
+    try {
+      this.quotas ??= new PostgresQuotaStore(
+        this.database.getClient().pool,
+        () => JSON.parse(process.env['NEXUS_QUOTAS_JSON'] ?? '{}') as unknown
+      );
+      await this.quotas.reserve(org, 'request:' + randomUUID(), 'requests', 1);
+    } catch (error) {
+      if (error instanceof QuotaExceededError) {
+        response.setHeader('Retry-After', '86400');
+        throw new HttpException(error.message, HttpStatus.TOO_MANY_REQUESTS);
+      }
+      throw new ServiceUnavailableException('Request quota service unavailable');
     }
     return true;
   }

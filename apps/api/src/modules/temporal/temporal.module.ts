@@ -5,9 +5,12 @@
 
 import { Module } from '@nestjs/common';
 
+import { DatabaseModule } from '../../database/database.module';
+
 import { TemporalService } from './temporal.service';
 
 @Module({
+  imports: [DatabaseModule],
   providers: [TemporalService],
   exports: [TemporalService],
 })

@@ -10,6 +10,7 @@ import {
   type LLMVersionManifest,
 } from '@nexus/ai-core';
 import { Observability } from '@nexus/observability';
+import type { QuotaStore } from '@nexus/shared';
 
 import type { PostgresQueryExecutor } from './execution-history';
 
@@ -165,7 +166,8 @@ export class PostgresUsageLedger implements UsageLedger {
 export function createMeteredProvider(
   provider: LLMProvider,
   ledger: UsageLedger,
-  rawPrices = '[]'
+  rawPrices = '[]',
+  quota?: QuotaStore
 ): LLMProvider {
   const prices = z.array(RateSchema).parse(JSON.parse(rawPrices));
   const keys = prices.map((price) => JSON.stringify([price.provider, price.model]));
@@ -185,6 +187,24 @@ export function createMeteredProvider(
       requestedModel: request.config?.model ?? 'provider-default',
       ...(request.versions !== undefined ? { versions: request.versions } : {}),
     };
+    if (quota !== undefined) {
+      const outputLimit = z
+        .number()
+        .int()
+        .min(1)
+        .max(1000)
+        .parse(request.config?.maxTokens ?? 1000);
+      const reservationTokens =
+        Buffer.byteLength(request.prompt + (request.systemPrompt ?? ''), 'utf8') +
+        8192 +
+        outputLimit;
+      await quota.reserve(
+        reservation.organizationId,
+        'tokens:' + reservation.id,
+        'tokens',
+        reservationTokens
+      );
+    }
     await ledger.reserve(reservation);
     const { result } = await observability.withExecutionSpan('llm.call', {}, async (span) => {
       const response = await (provider.complete !== undefined
@@ -219,6 +239,8 @@ export function createMeteredProvider(
         costUsd,
       };
       await ledger.complete(record);
+      if (quota !== undefined && record.usageSource === 'provider')
+        await quota.settle(record.organizationId, 'tokens:' + record.id, totalTokens);
       span.setAttributes({
         ...(request.versions !== undefined
           ? {

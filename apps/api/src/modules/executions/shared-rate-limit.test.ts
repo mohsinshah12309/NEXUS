@@ -1,7 +1,7 @@
 import type { ExecutionContext } from '@nestjs/common';
 import { expect, it, vi } from 'vitest';
 
-import { PostgresRateLimiter } from '@nexus/shared';
+import { PostgresRateLimiter, PostgresQuotaStore, QuotaExceededError } from '@nexus/shared';
 
 import type { DatabaseService } from '../../database/database.service';
 
@@ -21,6 +21,7 @@ it('sets Retry-After on 429, ignores unauthenticated tenant headers and fails cl
         }),
       }),
     }) as ExecutionContext;
+  const quota = vi.spyOn(PostgresQuotaStore.prototype, 'reserve').mockResolvedValue(undefined);
   const mock = vi.spyOn(PostgresRateLimiter.prototype, 'consume').mockResolvedValue({
     allowed: false,
     limit: 60,
@@ -50,7 +51,18 @@ it('sets Retry-After on 429, ignores unauthenticated tenant headers and fails cl
       status: 503,
       message: 'Shared rate limiter unavailable',
     });
+    mock.mockResolvedValueOnce({
+      allowed: true,
+      limit: 60,
+      remaining: 59,
+      resetAtMs: 60000,
+      retryAfterSeconds: 17,
+    });
+    quota.mockRejectedValueOnce(new QuotaExceededError());
+    await expect(guard.canActivate(context(request))).rejects.toMatchObject({ status: 429 });
+    expect(headers['Retry-After']).toBe('86400');
   } finally {
+    quota.mockRestore();
     mock.mockRestore();
   }
 });

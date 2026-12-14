@@ -1,0 +1,11 @@
+# Phase 115 � atomic admission quotas
+
+PostgreSQL reservations bind tenant, unique operation identity, resource kind, UTC day and amount. Per-resource transaction locks serialize counter updates; exact retries do not charge twice and changed retries fail. Confirmed settlement refunds unused capacity once. Unknown outcomes keep the reservation. A provider reporting more than reserved records the observed usage and blocks further reservations of that resource for the day, rather than silently undercounting it.
+
+Boundaries: authenticated execution-family requests reserve request units after rate limiting; every API Temporal incident start reserves one logical execution unit; A2A admission reserves the same execution identity inside its state/outbox transaction. The runtime model meter reserves token capacity before invoking each provider attempt, including fallback attempts. PostgreSQL-backed history supplies its durable quota store. Offline in-memory test execution remains a fixture mode, not distributed quota enforcement.
+
+NEXUS_QUOTAS_JSON defaults to 10,000 requests, 100 logical executions and 1,000,000 reserved token units per UTC day. Replicas must use consistent configuration. Token reservations conservatively use UTF-8 input bytes plus 8,192 overhead units and the bounded output allowance. Confirmed provider usage settles actual tokens; estimated/unknown usage keeps the full reservation. This prevents concurrent admission above the configured reservation budget, not a guarantee about an external provider's hidden token accounting. Unexpected overruns are detected after observation. No paid service is introduced; the existing free-only provider restriction remains separate from quotas.
+
+Validation: build and scoped zero-warning lint passed after final fixes. Thirty-one tests passed across 21 files, covering all opt-in PostgreSQL integrations and affected model, request guard and Temporal tests. New tests exercise concurrent limits, exact retry identity, cross-tenant isolation, settlement/refund idempotency, overrun blocking, transactional rollback, denial before provider invocation and preservation of unknown outcomes. PostgreSQL uses isolated test schemas. Existing A2A rollback and outbox delivery regressions passed with quota admission enabled.
+
+VERDICT: PASS

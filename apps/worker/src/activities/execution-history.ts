@@ -6,8 +6,10 @@
 import { ApplicationFailure, Context } from '@temporalio/activity';
 
 import type { TokenUsage } from '@nexus/ai-core';
-import { PostgresKnowledgeStore } from '@nexus/shared';
 import {
+  PostgresKnowledgeStore,
+  PostgresQuotaStore,
+  type QuotaStore,
   type PostgresClientHandle,
   type PostgresLogger,
   connectMongo,
@@ -47,6 +49,7 @@ export interface ExecutionStepHistoryRecord {
 }
 
 export interface ExecutionHistoryStore {
+  readonly quotaStore?: QuotaStore | undefined;
   readonly knowledgeStore?: PostgresKnowledgeStore | undefined;
   readonly usageLedger?: UsageLedger | undefined;
   readonly runtimePolicySource?: RuntimePolicySource | undefined;
@@ -159,6 +162,17 @@ function isUndefinedTableError(error: unknown): boolean {
  * into `execution_steps` when the parent execution row exists in `executions`.
  */
 export class PostgresExecutionHistoryStore implements ExecutionHistoryStore {
+  readonly quotaStore = new PostgresQuotaStore(
+    {
+      query: async <TRow extends Record<string, unknown>>(
+        query: string,
+        values?: unknown[]
+      ): Promise<PostgresQueryResult<TRow>> =>
+        (await this.getExecutor()).query<TRow>(query, values),
+    },
+    () => JSON.parse(this.env['NEXUS_QUOTAS_JSON'] ?? '{}') as unknown
+  );
+
   readonly knowledgeStore = new PostgresKnowledgeStore({
     query: async <TRow extends Record<string, unknown>>(
       query: string,

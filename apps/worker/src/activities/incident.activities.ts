@@ -243,22 +243,20 @@ export function createIncidentActivities(
             const messageBus = new AgentTeamBus(input.organizationId, input.executionId, 1, [
               sender,
             ]);
-            const handoffMessage = messageBus
-              .mailbox(sender)
-              .publish({
-                fromAgentId: sender,
-                type: 'handoff',
-                round: 1,
-                subject: `${stage} completed`,
-                idempotencyKey,
-                payload: {
-                  stage,
-                  incidentId: input.incidentId,
-                  artifactSha256: createHash('sha256')
-                    .update(JSON.stringify(stageOutcome))
-                    .digest('hex'),
-                },
-              });
+            const handoffMessage = messageBus.mailbox(sender).publish({
+              fromAgentId: sender,
+              type: 'handoff',
+              round: 1,
+              subject: `${stage} completed`,
+              idempotencyKey,
+              payload: {
+                stage,
+                incidentId: input.incidentId,
+                artifactSha256: createHash('sha256')
+                  .update(JSON.stringify(stageOutcome))
+                  .digest('hex'),
+              },
+            });
             messageBus.close();
             span.addEvent('agent.handoff', {
               messageId: handoffMessage.id,
@@ -679,7 +677,12 @@ export function createRuntimeIncidentActivities(
   const historyStore = overrides.historyStore ?? createExecutionHistoryStoreFromEnv(env);
   const ledger = historyStore.usageLedger ?? new InMemoryUsageLedger();
   const meter = (provider: LLMProvider): LLMProvider =>
-    createMeteredProvider(provider, ledger, env['LLM_PRICES_JSON'] ?? '[]');
+    createMeteredProvider(
+      provider,
+      ledger,
+      env['LLM_PRICES_JSON'] ?? '[]',
+      historyStore.quotaStore
+    );
   const llmProvider =
     overrides.llmProvider !== undefined
       ? meter(overrides.llmProvider)

@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { getGlobalTraceStore } from '@nexus/observability';
+import { PostgresQuotaStore } from '@nexus/shared';
+
+import type { DatabaseService } from '../../database/database.service';
 
 const mocks = vi.hoisted(() => ({
   start: vi.fn().mockResolvedValue({ workflowId: 'wf', firstExecutionRunId: 'run' }),
@@ -21,7 +24,10 @@ import { TemporalService } from './temporal.service';
 describe('API to Temporal trace payload', () => {
   it('starts a child span and forwards its context in the durable workflow input', async () => {
     const parent = '00-11111111111111111111111111111111-2222222222222222-01';
-    await new TemporalService().startIncidentInvestigationWorkflow(
+    const quota = vi.spyOn(PostgresQuotaStore.prototype, 'reserve').mockResolvedValue(undefined);
+    await new TemporalService({
+      getClient: () => ({ pool: {} }),
+    } as unknown as DatabaseService).startIncidentInvestigationWorkflow(
       {
         executionId: 'trace-api',
         agentId: 'bound-agent',
@@ -39,6 +45,8 @@ describe('API to Temporal trace payload', () => {
       args: [{ traceHeaders: { traceparent: string }; agentId: string }];
       workflowIdReusePolicy: string;
     };
+    expect(quota).toHaveBeenCalledWith('org', 'execution:trace-api', 'executions', 1);
+    quota.mockRestore();
     expect(request.workflowIdReusePolicy).toBe('REJECT_DUPLICATE');
     expect(request.args[0].agentId).toBe('bound-agent');
     const span = getGlobalTraceStore().getSpansByExecutionId('trace-api')[0];

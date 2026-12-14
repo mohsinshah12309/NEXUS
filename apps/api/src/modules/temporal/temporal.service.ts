@@ -3,11 +3,24 @@
  * Phase 18: Connects NestJS API to Temporal Server (nexus-default namespace, nexus-incident-queue)
  */
 
-import { Injectable, type OnModuleDestroy, ServiceUnavailableException } from '@nestjs/common';
+import {
+  HttpException,
+  HttpStatus,
+  Injectable,
+  type OnModuleDestroy,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { Client, Connection } from '@temporalio/client';
 
 import { Observability, injectW3CTraceHeaders } from '@nexus/observability';
-import { temporalTlsOptions, issueServiceProof } from '@nexus/shared';
+import {
+  PostgresQuotaStore,
+  QuotaExceededError,
+  temporalTlsOptions,
+  issueServiceProof,
+} from '@nexus/shared';
+
+import { DatabaseService } from '../../database/database.service';
 
 export const TEMPORAL_DEFAULT_ADDRESS = 'localhost:7233';
 export const TEMPORAL_DEFAULT_NAMESPACE = 'nexus-default';
@@ -118,6 +131,9 @@ function nonEmptyOrFallback(value: string | undefined, fallback: string): string
 
 @Injectable()
 export class TemporalService implements OnModuleDestroy {
+  private quotas: PostgresQuotaStore | undefined;
+  constructor(private readonly database: DatabaseService) {}
+
   private readonly observability = new Observability();
   private connection: Connection | undefined;
   private client: Client | undefined;
@@ -185,6 +201,22 @@ export class TemporalService implements OnModuleDestroy {
     payload: StartIncidentWorkflowPayload,
     rejectDuplicate = false
   ): Promise<StartedTemporalWorkflowHandle> {
+    this.quotas ??= new PostgresQuotaStore(
+      this.database.getClient().pool,
+      () => JSON.parse(process.env['NEXUS_QUOTAS_JSON'] ?? '{}') as unknown
+    );
+    try {
+      await this.quotas.reserve(
+        payload.organizationId,
+        'execution:' + payload.executionId,
+        'executions',
+        1
+      );
+    } catch (error) {
+      if (error instanceof QuotaExceededError)
+        throw new HttpException(error.message, HttpStatus.TOO_MANY_REQUESTS);
+      throw new ServiceUnavailableException('Execution quota service unavailable');
+    }
     const { client, namespace } = await this.ensureClient();
     const workflowId = nonEmptyOrFallback(
       payload.workflowId,

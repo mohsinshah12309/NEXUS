@@ -5,6 +5,7 @@ import { z } from 'zod';
 
 import {
   PostgresEventStore,
+  PostgresQuotaStore,
   PostgresEventOutbox,
   replayExecutionEvents,
   type DomainEvent,
@@ -72,14 +73,20 @@ export class A2ATaskService {
     private readonly pool: Pool,
     private readonly temporal: A2ATemporal
   ) {
+    this.quotas = new PostgresQuotaStore(
+      pool,
+      () => JSON.parse(process.env['NEXUS_QUOTAS_JSON'] ?? '{}') as unknown
+    );
     this.events = new PostgresEventStore(pool);
     this.outbox = new PostgresEventOutbox(this.events);
   }
+  private readonly quotas: PostgresQuotaStore;
   private readonly events: PostgresEventStore;
   private readonly outbox: PostgresEventOutbox;
   private ready: Promise<void> | undefined;
   private async initialize(): Promise<void> {
     await this.outbox.initialize();
+    await this.quotas.initialize();
     this.ready ??= (async (): Promise<void> => {
       const db = await this.pool.connect();
       try {
@@ -133,6 +140,7 @@ export class A2ATaskService {
     const db = await this.pool.connect();
     try {
       await db.query('BEGIN');
+      await this.quotas.reserveInTransaction(db, org, 'execution:' + id, 'executions', 1);
       const inserted = await db.query<TaskRow>(
         `INSERT INTO a2a_tasks(organization_id,id,context_id,workflow_id,message_id,incident_id) VALUES($1,$2,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING *`,
         [org, id, workflowId, messageId, incidentId]
