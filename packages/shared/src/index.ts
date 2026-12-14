@@ -24,3 +24,5 @@ export * from './knowledge';
 export * from './domain-events';
 
 export * from './event-store';
+
+export * from './event-projection';

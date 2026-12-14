@@ -13,6 +13,7 @@ import { WorkflowsModule } from '../workflows/workflows.module';
 
 import { A2AController } from './a2a.controller';
 import { CheckpointResumeService } from './checkpoint-resume.service';
+import { EventStateController } from './event-state.controller';
 import { ExecutionsController } from './executions.controller';
 import { ExecutionsService } from './executions.service';
 import { ExecutionsStore } from './executions.store';
@@ -33,7 +34,7 @@ import { ReplayService } from './replay.service';
     CostsModule,
     DlqModule,
   ],
-  controllers: [ExecutionsController, A2AController],
+  controllers: [ExecutionsController, A2AController, EventStateController],
   providers: [
     PostgresExecutionsStore,
     {

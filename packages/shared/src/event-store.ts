@@ -101,7 +101,7 @@ export class PostgresEventStore {
     await this.initialize();
     return this.readWith(this.pool, organizationId, aggregateId);
   }
-  private async readWith(
+  async readWith(
     db: Pick<PoolClient, 'query'>,
     organizationId: string,
     aggregateId: string

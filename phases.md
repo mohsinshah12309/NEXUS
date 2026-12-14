@@ -1797,12 +1797,12 @@ CORS controls browser access. Cron monitoring and self-pings do not guarantee th
 ### Phase 112: CQRS projections
 
 **Priority:** Priority 3: production quality
-**Status:** Planned; unverified.
+**Status:** Implemented and verified locally. Evidence: docs/verification/phase-112.md.
 
-- [ ] Implement: Read models rebuild idempotently and expose lag without losing tenant boundaries.
-- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
-- [ ] Debug failures and repeat the relevant validators after the final edit.
-- [ ] Record evidence and create a local master commit; do not push yet.
+- [x] Implement: Read models rebuild idempotently and expose lag without losing tenant boundaries.
+- [x] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [x] Debug failures and repeat the relevant validators after the final edit.
+- [x] Record evidence and create a local master commit; do not push yet.
 
 ### Phase 113: Transactional outbox
 
