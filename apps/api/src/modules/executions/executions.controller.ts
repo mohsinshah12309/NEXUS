@@ -86,6 +86,7 @@ import { CheckpointResumeService } from './checkpoint-resume.service';
 import { type ExecutionCreatedWithTrace, ExecutionsService } from './executions.service';
 import { ReplayService } from './replay.service';
 import { SharedRateLimitGuard } from './shared-rate-limit.guard';
+import { SloInterceptor } from './slo.interceptor';
 
 interface RequestWithIp {
   readonly ip?: string | undefined;
@@ -103,6 +104,7 @@ interface HeaderWritableResponse {
   description: 'Optional active tenant organization ID override',
 })
 @Controller('executions')
+@UseInterceptors(SloInterceptor)
 export class ExecutionsController {
   private readonly observability = new Observability();
 

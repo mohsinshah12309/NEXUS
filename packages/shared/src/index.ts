@@ -44,3 +44,5 @@ export * from './distributed-lease';
 export * from './backup';
 
 export * from './restore-drill';
+
+export * from './slo';

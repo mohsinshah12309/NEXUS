@@ -21,6 +21,8 @@ import { OrgRateLimitGuard } from './org-rate-limit.guard';
 import { PostgresExecutionsStore } from './postgres-executions.store';
 import { ReplayService } from './replay.service';
 import { SharedRateLimitGuard } from './shared-rate-limit.guard';
+import { SloController } from './slo.controller';
+import { SloInterceptor } from './slo.interceptor';
 
 @Module({
   imports: [
@@ -35,8 +37,9 @@ import { SharedRateLimitGuard } from './shared-rate-limit.guard';
     CostsModule,
     DlqModule,
   ],
-  controllers: [ExecutionsController, A2AController, EventStateController],
+  controllers: [ExecutionsController, A2AController, EventStateController, SloController],
   providers: [
+    SloInterceptor,
     PostgresExecutionsStore,
     {
       provide: ExecutionsStore,
