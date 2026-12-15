@@ -1937,12 +1937,12 @@ CORS controls browser access. Cron monitoring and self-pings do not guarantee th
 ### Phase 126: Load testing
 
 **Priority:** Priority 3: production quality
-**Status:** Planned; unverified.
+**Status:** Implemented; verified locally. See docs/verification/phase-126.md.
 
-- [ ] Implement: Reproducible live API and worker load records throughput, error rates and percentile latency.
-- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
-- [ ] Debug failures and repeat the relevant validators after the final edit.
-- [ ] Record evidence and create a local master commit; do not push yet.
+- [x] Implement: Reproducible live API and worker load records throughput, error rates and percentile latency.
+- [x] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [x] Debug failures and repeat the relevant validators after the final edit.
+- [x] Record evidence and create a local master commit; do not push yet.
 
 ### Phase 127: Stress and soak testing
 
