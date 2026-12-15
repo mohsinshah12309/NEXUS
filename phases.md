@@ -1927,12 +1927,12 @@ CORS controls browser access. Cron monitoring and self-pings do not guarantee th
 ### Phase 125: Alert delivery
 
 **Priority:** Priority 3: production quality
-**Status:** Planned; unverified.
+**Status:** Implemented; verified locally. See docs/verification/phase-125.md.
 
-- [ ] Implement: Deduplicated incident notifications retry with bounded delivery and operator-visible failures.
-- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
-- [ ] Debug failures and repeat the relevant validators after the final edit.
-- [ ] Record evidence and create a local master commit; do not push yet.
+- [x] Implement: Deduplicated incident notifications retry with bounded delivery and operator-visible failures.
+- [x] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [x] Debug failures and repeat the relevant validators after the final edit.
+- [x] Record evidence and create a local master commit; do not push yet.
 
 ### Phase 126: Load testing
 

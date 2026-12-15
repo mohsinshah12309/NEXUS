@@ -10,6 +10,7 @@ import {
   type PostgresClientHandle,
 } from '@nexus/shared';
 
+import { runReliabilityAlerts } from './alerts';
 import { runLeaseMaintenance } from './maintenance';
 export async function relayEventBatch(
   outbox: PostgresEventOutbox,
@@ -53,6 +54,8 @@ export async function runEventRelay(
         if (outbox !== undefined && projection !== undefined)
           await relayEventBatch(outbox, projection);
         if (leases !== undefined) await runLeaseMaintenance(leases);
+        if (client !== undefined)
+          await runReliabilityAlerts(client.pool, env['ALERT_WEBHOOKS_JSON'] ?? '[]');
       } catch {
         // eslint-disable-next-line no-console
         console.error('Event outbox relay cycle failed; pending leases remain retryable');

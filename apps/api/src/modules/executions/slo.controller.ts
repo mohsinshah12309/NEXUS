@@ -3,6 +3,8 @@ import { Controller, Get, Header, UseGuards } from '@nestjs/common';
 import {
   errorBudget,
   type ErrorBudget,
+  PostgresAlertStore,
+  type ReliabilityAlert,
   PostgresSloStore,
   type SloReport,
   type AuthenticatedUser,
@@ -46,5 +48,11 @@ export class SloController {
         short.recoveryWithinFiveMinutes
       ),
     };
+  }
+  @Get('alerts')
+  @Header('Cache-Control', 'no-store')
+  @RequirePermission('executions:read')
+  async alerts(@CurrentUser() actor: AuthenticatedUser): Promise<ReliabilityAlert[]> {
+    return new PostgresAlertStore(this.database.getClient().pool).list(actor.organizationId);
   }
 }
