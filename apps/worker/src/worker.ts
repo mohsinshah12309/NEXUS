@@ -12,6 +12,7 @@ import { NativeConnection, Worker } from '@temporalio/worker';
 import { temporalTlsOptions } from '@nexus/shared';
 
 import { createRuntimeIncidentActivities } from './activities/incident.activities';
+import { workerCapacity } from './capacity';
 import { DEFAULT_TEMPORAL_ADDRESS, TEMPORAL_NAMESPACE, TEMPORAL_TASK_QUEUE } from './constants';
 
 export interface TemporalWorkerConfig {
@@ -189,6 +190,7 @@ export async function connectAndStartWorker(
   let worker: Worker;
   try {
     worker = await Worker.create({
+      ...workerCapacity(),
       connection,
       namespace: config.namespace,
       taskQueue: config.taskQueue,
