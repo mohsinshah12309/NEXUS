@@ -46,3 +46,5 @@ export * from './backup';
 export * from './restore-drill';
 
 export * from './slo';
+
+export * from './error-budget';

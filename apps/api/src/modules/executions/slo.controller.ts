@@ -1,6 +1,12 @@
 import { Controller, Get, Header, UseGuards } from '@nestjs/common';
 
-import { PostgresSloStore, type SloReport, type AuthenticatedUser } from '@nexus/shared';
+import {
+  errorBudget,
+  type ErrorBudget,
+  PostgresSloStore,
+  type SloReport,
+  type AuthenticatedUser,
+} from '@nexus/shared';
 
 import { DatabaseService } from '../../database/database.service';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -18,5 +24,27 @@ export class SloController {
   @RequirePermission('executions:read')
   async read(@CurrentUser() actor: AuthenticatedUser): Promise<SloReport> {
     return new PostgresSloStore(this.database.getClient().pool).read(actor.organizationId);
+  }
+  @Get('error-budget')
+  @Header('Cache-Control', 'no-store')
+  @RequirePermission('executions:read')
+  async budget(
+    @CurrentUser() actor: AuthenticatedUser
+  ): Promise<{ availability: ErrorBudget; latency: ErrorBudget; recovery: ErrorBudget }> {
+    const store = new PostgresSloStore(this.database.getClient().pool);
+    const [month, hour, short] = await Promise.all([
+      store.read(actor.organizationId, 43200),
+      store.read(actor.organizationId, 60),
+      store.read(actor.organizationId, 5),
+    ]);
+    return {
+      availability: errorBudget(month.apiAvailability, hour.apiAvailability, short.apiAvailability),
+      latency: errorBudget(month.apiLatency, hour.apiLatency, short.apiLatency),
+      recovery: errorBudget(
+        month.recoveryWithinFiveMinutes,
+        hour.recoveryWithinFiveMinutes,
+        short.recoveryWithinFiveMinutes
+      ),
+    };
   }
 }
