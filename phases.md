@@ -1947,12 +1947,12 @@ CORS controls browser access. Cron monitoring and self-pings do not guarantee th
 ### Phase 127: Stress and soak testing
 
 **Priority:** Priority 3: production quality
-**Status:** Planned; unverified.
+**Status:** Implemented; verified locally. See docs/verification/phase-127.md.
 
-- [ ] Implement: Saturation and sustained-load runs identify capacity, leaks, recovery and safe operating limits.
-- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
-- [ ] Debug failures and repeat the relevant validators after the final edit.
-- [ ] Record evidence and create a local master commit; do not push yet.
+- [x] Implement: Saturation and sustained-load runs identify capacity, leaks, recovery and safe operating limits.
+- [x] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [x] Debug failures and repeat the relevant validators after the final edit.
+- [x] Record evidence and create a local master commit; do not push yet.
 
 ### Phase 128: Concurrency testing
 

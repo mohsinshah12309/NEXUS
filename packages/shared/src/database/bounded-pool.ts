@@ -18,9 +18,9 @@ export class BoundedPostgresPool extends Pool {
   override connect(callback: ConnectCallback): void;
   override connect(callback?: ConnectCallback): Promise<PoolClient> | void {
     if (
-      this.idleCount === 0 &&
-      this.totalCount >= (this.options.max ?? 10) &&
-      this.waitingCount >= this.maxPending
+      this.waitingCount >= this.maxPending &&
+      (this.waitingCount > 0 ||
+        (this.idleCount === 0 && this.totalCount >= (this.options.max ?? 10)))
     ) {
       const error = new DatabaseCapacityError();
       if (callback !== undefined) {
