@@ -40,3 +40,5 @@ export * from './bulkhead';
 export * from './database/bounded-pool';
 
 export * from './distributed-lease';
+
+export * from './backup';
