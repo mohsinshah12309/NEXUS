@@ -1877,12 +1877,12 @@ CORS controls browser access. Cron monitoring and self-pings do not guarantee th
 ### Phase 120: Distributed locks and leaders
 
 **Priority:** Priority 3: production quality
-**Status:** Planned; unverified.
+**Status:** Implemented; verified locally. See docs/verification/phase-120.md.
 
-- [ ] Implement: Lease expiry, fencing and owner-safe unlock prevent stale leaders from mutating singleton work.
-- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
-- [ ] Debug failures and repeat the relevant validators after the final edit.
-- [ ] Record evidence and create a local master commit; do not push yet.
+- [x] Implement: Lease expiry, fencing and owner-safe unlock prevent stale leaders from mutating singleton work.
+- [x] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [x] Debug failures and repeat the relevant validators after the final edit.
+- [x] Record evidence and create a local master commit; do not push yet.
 
 ### Phase 121: Encrypted automated backups
 

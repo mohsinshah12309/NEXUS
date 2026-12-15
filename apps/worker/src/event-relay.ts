@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
 import {
+  PostgresLeaseStore,
   PostgresEventStore,
   PostgresEventOutbox,
   PostgresEventProjection,
@@ -8,6 +9,8 @@ import {
   getPostgresConfigFromEnv,
   type PostgresClientHandle,
 } from '@nexus/shared';
+
+import { runLeaseMaintenance } from './maintenance';
 export async function relayEventBatch(
   outbox: PostgresEventOutbox,
   projection: PostgresEventProjection
@@ -31,6 +34,7 @@ export async function runEventRelay(
 ): Promise<void> {
   if ((env['DATABASE_URL']?.trim() ?? '').length === 0) return;
   let client: PostgresClientHandle | undefined;
+  let leases: PostgresLeaseStore | undefined;
   let outbox: PostgresEventOutbox | undefined, projection: PostgresEventProjection | undefined;
   try {
     while (!signal.aborted) {
@@ -41,12 +45,14 @@ export async function runEventRelay(
             maxConnections: 4,
             minConnections: 0,
           });
+          leases = new PostgresLeaseStore(client.pool);
           const events = new PostgresEventStore(client.pool);
           outbox = new PostgresEventOutbox(events);
           projection = new PostgresEventProjection(events);
         }
         if (outbox !== undefined && projection !== undefined)
           await relayEventBatch(outbox, projection);
+        if (leases !== undefined) await runLeaseMaintenance(leases);
       } catch {
         // eslint-disable-next-line no-console
         console.error('Event outbox relay cycle failed; pending leases remain retryable');
