@@ -1967,12 +1967,12 @@ CORS controls browser access. Cron monitoring and self-pings do not guarantee th
 ### Phase 129: Failure injection
 
 **Priority:** Priority 3: production quality
-**Status:** Planned; unverified.
+**Status:** Verified locally. See docs/verification/phase-129.md.
 
-- [ ] Implement: Isolated tests exercise worker death, database outage, provider throttling and recovery with recorded outcomes.
-- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
-- [ ] Debug failures and repeat the relevant validators after the final edit.
-- [ ] Record evidence and create a local master commit; do not push yet.
+- [x] Implement: Isolated tests exercise worker death, database outage, provider throttling and recovery with recorded outcomes.
+- [x] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [x] Debug failures and repeat the relevant validators after the final edit.
+- [x] Record evidence and create a local master commit; do not push yet.
 
 ### Phase 130: Performance benchmarks
 
