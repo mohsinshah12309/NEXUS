@@ -49,17 +49,15 @@ describe('Phase 62 Deployment Configuration & Dockerfiles', () => {
 
     expect(api).toBeDefined();
     expect(api?.type).toBe('web');
-    expect(api?.healthCheckPath).toBe('/health');
+    expect(api?.healthCheckPath).toBe('/api/v1/health/ready');
     expect(api?.dockerfilePath).toBe('./apps/api/Dockerfile');
     expect(api?.envVars?.find((e) => e.key === 'DATABASE_URL')?.sync).toBe(false);
     expect(api?.envVars?.find((e) => e.key === 'JWT_SECRET')?.sync).toBe(false);
-    expect(api?.envVars?.find((e) => e.key === 'CORS_ORIGINS')?.value).toBe(
-      'https://nexus.vercel.app'
-    );
-
-    expect(worker).toBeDefined();
-    expect(worker?.type).toBe('worker');
-    expect(worker?.dockerfilePath).toBe('./apps/worker/Dockerfile');
+    expect(api?.envVars?.find((e) => e.key === 'CORS_ORIGINS')?.sync).toBe(false);
+    expect(api?.envVars?.find((e) => e.key === 'PG_SSL_CA_PEM')?.sync).toBe(false);
+    expect(worker).toBeUndefined();
+    expect(blueprint.services).toHaveLength(1);
+    expect(api).toMatchObject({ plan: 'free', autoDeploy: false });
   });
 
   it('defines valid vercel.json with Next.js build settings and security headers', () => {

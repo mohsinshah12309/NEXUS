@@ -2107,7 +2107,7 @@ CORS controls browser access. Cron monitoring and self-pings do not guarantee th
 ### Phase 143: Production deployment acceptance
 
 **Priority:** Priority 3: production quality
-**Status:** Planned; unverified.
+**Status:** Partially verified. See docs/verification/phase-143.md.
 
 - [ ] Implement: Deploy frontend, API, workers and dependencies; run smoke, restore, security and SLO checks before final push approval/status.
 - [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
