@@ -13,13 +13,30 @@ import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { requestIdMiddleware } from './common/middleware/request-id.middleware';
 import { tenantContextMiddleware } from './common/middleware/tenant-context.middleware';
 import { traceContextMiddleware } from './common/middleware/trace-context.middleware';
-import { type ApiEnv, getAllowedCorsOrigins } from './config/env';
+import {
+  type ApiEnv,
+  getAllowedCorsOrigins,
+  isCorsOriginAllowed,
+  isVercelPreviewCorsEnabled,
+} from './config/env';
 import { buildNexusOpenApiDocument } from './openapi';
 
+export function productionOrigins(value?: string): string[] {
+  return (value?.split(',') ?? []).map((item) => {
+    const raw = item.trim();
+    const url = new URL(raw);
+    if (url.protocol !== 'https:' || url.origin !== raw || raw.includes('*'))
+      throw Error('Expected exact HTTPS CORS origin');
+    return raw;
+  });
+}
 export interface CreateApiAppOptions {
   readonly corsOrigins?: string | undefined;
+  readonly allowVercelPreviews?: boolean | undefined;
   readonly quiet?: boolean | undefined;
 }
+
+export const CORS_PREFLIGHT_MAX_AGE_SECONDS = 86400;
 
 /**
  * Apply NEXUS global middleware, pipes, filters, interceptors, CORS, Swagger, and shutdown hooks.
@@ -32,8 +49,26 @@ export function configureApiApp(
   app.use(traceContextMiddleware);
   app.use(tenantContextMiddleware);
 
+  const production = process.env['NODE_ENV'] === 'production';
+  const allowedOrigins = production
+    ? productionOrigins(options.corsOrigins)
+    : getAllowedCorsOrigins(options.corsOrigins);
+  const allowVercelPreviews =
+    options.allowVercelPreviews ??
+    isVercelPreviewCorsEnabled(process.env['CORS_ALLOW_VERCEL_PREVIEWS']);
+
   app.enableCors({
-    origin: [...getAllowedCorsOrigins(options.corsOrigins)],
+    origin: (
+      origin: string | undefined,
+      callback: (error: Error | null, allow?: boolean) => void
+    ): void => {
+      callback(
+        null,
+        production
+          ? origin === undefined || allowedOrigins.includes(origin)
+          : isCorsOriginAllowed(origin, { allowedOrigins, allowVercelPreviews })
+      );
+    },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: [
@@ -48,6 +83,7 @@ export function configureApiApp(
       'tracestate',
     ],
     exposedHeaders: ['X-Request-Id', 'traceparent'],
+    maxAge: CORS_PREFLIGHT_MAX_AGE_SECONDS,
   });
 
   app.useGlobalPipes(
@@ -65,7 +101,10 @@ export function configureApiApp(
   app.useGlobalInterceptors(new LoggingInterceptor());
 
   app.setGlobalPrefix('api/v1', {
-    exclude: [{ path: 'health', method: RequestMethod.GET }],
+    exclude: [
+      { path: 'health', method: RequestMethod.GET },
+      { path: 'health/keepalive', method: RequestMethod.GET },
+    ],
   });
 
   const document = buildNexusOpenApiDocument(app);
@@ -81,7 +120,9 @@ export function configureApiApp(
  * Instantiate and configure the NestJS API application.
  */
 export async function createApiApp(
-  env?: Pick<ApiEnv, 'CORS_ORIGINS'>,
+  env?: Pick<ApiEnv, 'CORS_ORIGINS'> & {
+    readonly CORS_ALLOW_VERCEL_PREVIEWS?: string | undefined;
+  },
   options: { readonly quiet?: boolean | undefined } = {}
 ): Promise<INestApplication> {
   const app = await NestFactory.create(AppModule, {
@@ -91,6 +132,7 @@ export async function createApiApp(
 
   return configureApiApp(app, {
     corsOrigins: env?.CORS_ORIGINS,
+    allowVercelPreviews: isVercelPreviewCorsEnabled(env?.CORS_ALLOW_VERCEL_PREVIEWS),
     quiet: options.quiet,
   });
 }

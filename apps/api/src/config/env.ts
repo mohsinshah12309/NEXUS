@@ -45,6 +45,14 @@ export const ApiEnvSchema = z.object({
     .default('info'),
 
   CORS_ORIGINS: optionalNonEmpty,
+  CORS_ALLOW_VERCEL_PREVIEWS: optionalNonEmpty,
+  KEEPALIVE_PING_URL: optionalNonEmpty,
+  KEEPALIVE_INTERVAL_MS: z.preprocess(
+    emptyToUndefined,
+    z.coerce.number().int().min(1000).optional()
+  ),
+  APPROVAL_WEBHOOK_URL: optionalNonEmpty,
+  DLQ_ALERT_WEBHOOK_URL: optionalNonEmpty,
   MONGODB_DB_NAME: optionalNonEmpty,
   OLLAMA_BASE_URL: optionalNonEmpty,
   OLLAMA_MODEL: optionalNonEmpty,
@@ -142,17 +150,81 @@ export function validateEnv(
 }
 
 /**
+ * Normalize an origin string by trimming whitespace and trailing slashes.
+ */
+export function normalizeCorsOrigin(origin: string): string {
+  return origin.trim().replace(/\/+$/, '');
+}
+
+/**
+ * Parse boolean-like env flag strings ("true", "1", "yes").
+ */
+export function isVercelPreviewCorsEnabled(rawValue?: string): boolean {
+  if (rawValue === undefined) {
+    return false;
+  }
+  const normalized = rawValue.trim().toLowerCase();
+  return normalized === 'true' || normalized === '1' || normalized === 'yes';
+}
+
+/**
  * Resolve allowed CORS origins from defaults plus optional comma-separated CORS_ORIGINS.
  */
 export function getAllowedCorsOrigins(corsOrigins?: string): readonly string[] {
+  const normalizedDefaults = DEFAULT_CORS_ORIGINS.map(normalizeCorsOrigin);
   if (corsOrigins === undefined || corsOrigins.trim().length === 0) {
-    return DEFAULT_CORS_ORIGINS;
+    return normalizedDefaults;
   }
 
   const customOrigins = corsOrigins
     .split(',')
-    .map((origin) => origin.trim())
+    .map(normalizeCorsOrigin)
     .filter((origin) => origin.length > 0);
 
-  return Array.from(new Set([...DEFAULT_CORS_ORIGINS, ...customOrigins]));
+  return Array.from(new Set([...normalizedDefaults, ...customOrigins]));
+}
+
+/**
+ * Validate whether an incoming request Origin header is permitted by NEXUS CORS policy.
+ * Allows configured origins, Chrome Extension MV3 origins (`chrome-extension://*`),
+ * and Vercel preview URLs (`https://*.vercel.app`) when explicitly enabled.
+ */
+export function isCorsOriginAllowed(
+  origin: string | undefined,
+  options: {
+    readonly allowedOrigins?: readonly string[] | undefined;
+    readonly allowVercelPreviews?: boolean | undefined;
+  } = {}
+): boolean {
+  if (origin === undefined || origin.trim().length === 0) {
+    return true;
+  }
+
+  const normalized = normalizeCorsOrigin(origin);
+  const allowedOrigins = options.allowedOrigins ?? DEFAULT_CORS_ORIGINS;
+  if (allowedOrigins.includes(normalized)) {
+    return true;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(normalized);
+  } catch {
+    return false;
+  }
+
+  if (parsed.protocol === 'chrome-extension:' && parsed.hostname.length > 0) {
+    return true;
+  }
+
+  if (
+    options.allowVercelPreviews === true &&
+    parsed.protocol === 'https:' &&
+    parsed.hostname.endsWith('.vercel.app') &&
+    parsed.hostname.length > '.vercel.app'.length
+  ) {
+    return true;
+  }
+
+  return false;
 }

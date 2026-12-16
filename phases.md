@@ -2097,7 +2097,7 @@ CORS controls browser access. Cron monitoring and self-pings do not guarantee th
 ### Phase 142: CORS and always-on operations
 
 **Priority:** Priority 3: production quality
-**Status:** Planned; unverified.
+**Status:** Partially verified. See docs/verification/phase-142.md.
 
 - [ ] Implement: Exact origin allowlists and cron monitoring are tested; deployed minimum replicas and hosting policy are verified separately.
 - [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
