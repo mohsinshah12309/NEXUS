@@ -8,6 +8,7 @@ import { Module } from '@nestjs/common';
 import { DatabaseModule } from './database/database.module';
 import { HealthController } from './health.controller';
 import { HealthService } from './health.service';
+import { IncidentCanaryController } from './incident-canary.controller';
 import { IncidentHealthController } from './incident-health.controller';
 import { AgentsModule } from './modules/agents/agents.module';
 import { ApprovalsModule } from './modules/approvals/approvals.module';
@@ -48,7 +49,7 @@ import { WorkflowsModule } from './modules/workflows/workflows.module';
     FailureLabModule,
     AuditModule,
   ],
-  controllers: [HealthController, IncidentHealthController],
+  controllers: [IncidentCanaryController, HealthController, IncidentHealthController],
   providers: [HealthService],
 })
 export class AppModule {}
