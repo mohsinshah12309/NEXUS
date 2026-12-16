@@ -2087,7 +2087,7 @@ CORS controls browser access. Cron monitoring and self-pings do not guarantee th
 ### Phase 141: ADRs and deployment runbooks
 
 **Priority:** Priority 3: production quality
-**Status:** Planned; unverified.
+**Status:** Partially verified. See docs/verification/phase-141.md.
 
 - [ ] Implement: Record implemented decisions and operator-tested deployment, rollback, rotation and disaster-recovery procedures.
 - [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
