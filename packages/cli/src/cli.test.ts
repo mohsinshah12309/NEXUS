@@ -9,6 +9,36 @@ import { formatCliOutput, loadCliConfig, runNexusCli, saveCliConfig } from './in
 describe('Phase 57 nexus CLI tests', () => {
   const createdTempDirs: string[] = [];
 
+  it('starts an incident without persisting environment credentials', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'incident-cli-'));
+    createdTempDirs.push(dir);
+    const configPath = path.join(dir, 'config.json'),
+      file = path.join(dir, 'incident.json');
+    await fs.writeFile(file, JSON.stringify({ title: 'fixture' }));
+    vi.stubEnv('NEXUS_ACCESS_TOKEN', 'fixture-only');
+    try {
+      const writeOut = vi.fn(),
+        fetchImpl = vi.fn().mockResolvedValue(Response.json({ ok: true }));
+      const deps = { configPath, writeOut, fetchImpl };
+      await runNexusCli(['node', 'nexus', 'config', 'set', '--org-id', 'example'], deps);
+      await runNexusCli(['node', 'nexus', 'incident', 'start', file], deps);
+      expect(fetchImpl).toHaveBeenCalledWith(
+        expect.stringContaining('/executions/workflows/incident'),
+        expect.objectContaining({
+          method: 'POST',
+          headers: expect.objectContaining({ Authorization: 'Bearer fixture-only' }),
+        })
+      );
+      expect(
+        JSON.stringify(writeOut.mock.calls) + (await fs.readFile(configPath, 'utf8'))
+      ).not.toContain('fixture-only');
+      await expect(
+        runNexusCli(['node', 'nexus', 'incident', 'start', file + 'missing'], deps)
+      ).rejects.toThrow();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   afterEach(async () => {
     for (const dir of createdTempDirs) {
       await fs.rm(dir, { recursive: true, force: true });

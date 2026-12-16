@@ -95,8 +95,10 @@ export function createNexusCliProgram(deps: NexusCliDependencies = {}): Command 
     const config = await loadCliConfig(configPath);
     const client = new NexusClient({
       baseUrl: overrideUrl ?? config.baseUrl,
-      apiKey: config.apiKey,
-      accessToken: config.accessToken,
+      apiKey: process.env['NEXUS_API_KEY'] ?? config.apiKey,
+      accessToken:
+        process.env['NEXUS_ACCESS_TOKEN'] ??
+        (process.env['NEXUS_API_KEY'] ? undefined : config.accessToken),
       organizationId: config.organizationId,
       fetchImpl: deps.fetchImpl,
     });
@@ -126,15 +128,15 @@ export function createNexusCliProgram(deps: NexusCliDependencies = {}): Command 
   const configCmd = program.command('config').description('Manage ~/.nexus/config.json');
   configCmd
     .command('set')
-    .description('Persist API key and base URL in ~/.nexus/config.json')
+    .description('Persist non-secret settings in ~/.nexus/config.json')
     .option('--base-url <url>', 'NEXUS API URL')
-    .option('--api-key <key>', 'API key or Bearer token')
+
     .option('--org-id <id>', 'Default organization ID')
     .option('--default-output <format>', 'Default format: table | json')
     .action(
       async (opts: {
         baseUrl?: string;
-        apiKey?: string;
+
         orgId?: string;
         defaultOutput?: string;
       }) => {
@@ -142,14 +144,24 @@ export function createNexusCliProgram(deps: NexusCliDependencies = {}): Command 
         const saved = await saveCliConfig(
           {
             baseUrl: opts.baseUrl ?? current.baseUrl,
-            apiKey: opts.apiKey ?? current.apiKey,
+            apiKey: current.apiKey,
             accessToken: current.accessToken,
+
             organizationId: opts.orgId ?? current.organizationId,
             defaultOutput: opts.defaultOutput === 'json' ? 'json' : current.defaultOutput,
           },
           configPath
         );
-        writeOut(formatCliOutput(saved, rootOpts().output));
+        writeOut(
+          formatCliOutput(
+            {
+              baseUrl: saved.baseUrl,
+              organizationId: saved.organizationId,
+              defaultOutput: saved.defaultOutput,
+            },
+            rootOpts().output
+          )
+        );
       }
     );
 
@@ -197,6 +209,22 @@ export function createNexusCliProgram(deps: NexusCliDependencies = {}): Command 
     });
 
   // executions commands
+
+  program
+    .command('incident')
+    .command('start <file>')
+    .description('Start incident from JSON using NEXUS_ACCESS_TOKEN or NEXUS_API_KEY')
+    .action(async (file: string) => {
+      const body: unknown = JSON.parse(await fs.readFile(file, 'utf8'));
+      if (!body || typeof body !== 'object' || Array.isArray(body))
+        throw Error('Expected incident JSON object');
+      const { client } = await buildClient(rootOpts().baseUrl);
+      const result = await client.request('/executions/workflows/incident', {
+        method: 'POST',
+        body,
+      });
+      writeOut(formatCliOutput(result, rootOpts().output));
+    });
   const execCmd = program.command('executions').description('Inspect workflow executions');
   execCmd
     .command('inspect')
