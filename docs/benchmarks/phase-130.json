@@ -1,0 +1,182 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-16T21:58:34.442Z",
+  "revision": "3288fef6e2fb39aee11d6889df5855da9a4c8c36",
+  "environment": {
+    "node": "v24.19.0",
+    "platform": "win32",
+    "arch": "x64",
+    "cpuModel": "Intel(R) Core(TM) i7-8550U CPU @ 1.80GHz",
+    "logicalCpus": 8,
+    "memoryBytes": 17022468096
+  },
+  "methodology": {
+    "target": "local PostgreSQL",
+    "query": "sum generate_series(1,1000)",
+    "warmups": 10,
+    "requestsPerRun": 100,
+    "repeats": 3,
+    "poolConnections": 8,
+    "paidServices": 0
+  },
+  "variants": [
+    {
+      "concurrency": 1,
+      "runs": [
+        {
+          "requests": 100,
+          "concurrency": 1,
+          "errors": 0,
+          "durationMs": 198.65849999999955,
+          "throughputPerSecond": 503.3763971841136,
+          "p50Ms": 1.9319999999988795,
+          "p95Ms": 2.241700000000492,
+          "p99Ms": 3.048499999998967,
+          "statuses": {
+            "200": 100
+          }
+        },
+        {
+          "requests": 100,
+          "concurrency": 1,
+          "errors": 0,
+          "durationMs": 225.47260000000097,
+          "throughputPerSecond": 443.51287029998133,
+          "p50Ms": 1.8768999999992957,
+          "p95Ms": 6.217400000001362,
+          "p99Ms": 6.841800000000148,
+          "statuses": {
+            "200": 100
+          }
+        },
+        {
+          "requests": 100,
+          "concurrency": 1,
+          "errors": 0,
+          "durationMs": 244.1226999999999,
+          "throughputPerSecond": 409.6300753678378,
+          "p50Ms": 1.7960000000002765,
+          "p95Ms": 3.567299999998795,
+          "p99Ms": 16.34360000000015,
+          "statuses": {
+            "200": 100
+          }
+        }
+      ]
+    },
+    {
+      "concurrency": 4,
+      "runs": [
+        {
+          "requests": 100,
+          "concurrency": 4,
+          "errors": 0,
+          "durationMs": 188.6805000000004,
+          "throughputPerSecond": 529.9964755234366,
+          "p50Ms": 1.9848000000001775,
+          "p95Ms": 18.160600000001068,
+          "p99Ms": 96.48189999999886,
+          "statuses": {
+            "200": 100
+          }
+        },
+        {
+          "requests": 100,
+          "concurrency": 4,
+          "errors": 0,
+          "durationMs": 112.90779999999904,
+          "throughputPerSecond": 885.6784030864196,
+          "p50Ms": 1.7860000000000582,
+          "p95Ms": 18.15689999999995,
+          "p99Ms": 24.30329999999958,
+          "statuses": {
+            "200": 100
+          }
+        },
+        {
+          "requests": 100,
+          "concurrency": 4,
+          "errors": 0,
+          "durationMs": 73.91129999999976,
+          "throughputPerSecond": 1352.9730907182034,
+          "p50Ms": 1.8040000000000873,
+          "p95Ms": 7.721499999999651,
+          "p99Ms": 16.747000000001208,
+          "statuses": {
+            "200": 100
+          }
+        }
+      ]
+    },
+    {
+      "concurrency": 16,
+      "runs": [
+        {
+          "requests": 100,
+          "concurrency": 16,
+          "errors": 0,
+          "durationMs": 146.36349999999948,
+          "throughputPerSecond": 683.2304502147076,
+          "p50Ms": 10.185499999999593,
+          "p95Ms": 44.2466000000004,
+          "p99Ms": 104.49150000000009,
+          "statuses": {
+            "200": 100
+          }
+        },
+        {
+          "requests": 100,
+          "concurrency": 16,
+          "errors": 0,
+          "durationMs": 48.474200000000565,
+          "throughputPerSecond": 2062.953076069308,
+          "p50Ms": 6.766700000000128,
+          "p95Ms": 11.984200000000783,
+          "p99Ms": 13.425699999999779,
+          "statuses": {
+            "200": 100
+          }
+        },
+        {
+          "requests": 100,
+          "concurrency": 16,
+          "errors": 0,
+          "durationMs": 58.8148999999994,
+          "throughputPerSecond": 1700.2494265908983,
+          "p50Ms": 7.845400000000154,
+          "p95Ms": 14.814800000000105,
+          "p99Ms": 15.710900000000038,
+          "statuses": {
+            "200": 100
+          }
+        }
+      ]
+    }
+  ],
+  "comparisons": [
+    {
+      "concurrency": 1,
+      "medianThroughputPerSecond": 443.51287029998133,
+      "medianP95Ms": 3.567299999998795,
+      "errors": 0
+    },
+    {
+      "concurrency": 4,
+      "medianThroughputPerSecond": 885.6784030864196,
+      "medianP95Ms": 18.15689999999995,
+      "errors": 0
+    },
+    {
+      "concurrency": 16,
+      "medianThroughputPerSecond": 1700.2494265908983,
+      "medianP95Ms": 14.814800000000105,
+      "errors": 0
+    }
+  ],
+  "limits": [
+    "Microbenchmark, not production application capacity",
+    "Concurrency variants share one code revision",
+    "Run order and local cache/load influence measurements",
+    "Live API and worker measurements are recorded separately in phase 126"
+  ]
+}
