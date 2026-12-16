@@ -1,0 +1,19 @@
+name: Local infrastructure contracts
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run build
+      - run: docker compose -f docker-compose.yml up -d --wait --wait-timeout 180 postgres temporal
+      - run: node scripts/required-integration.mjs
+      - if: always()
+        run: docker compose -f docker-compose.yml down
