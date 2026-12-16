@@ -8,14 +8,31 @@ export interface IncidentHealth {
 @Controller('health')
 export class IncidentHealthController {
   constructor(private readonly health: HealthService) {}
-  @Get('incident')
+  @Get('live')
+  @Header('Cache-Control', 'no-store')
+  live(): { status: 'alive' } {
+    return { status: 'alive' };
+  }
+  @Get(['incident', 'ready'])
   @Header('Cache-Control', 'no-store')
   async incident(): Promise<IncidentHealth> {
     const probe = async (fn: () => Promise<{ status: string }>): Promise<boolean> => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        return (await fn()).status === 'up';
+        return (
+          (
+            await Promise.race([
+              fn(),
+              new Promise<{ status: string }>((resolve) => {
+                timer = setTimeout(() => resolve({ status: 'down' }), 3000);
+              }),
+            ])
+          ).status === 'up'
+        );
       } catch {
         return false;
+      } finally {
+        clearTimeout(timer);
       }
     };
     const [postgres, temporal, mongodb, llm] = await Promise.all([
