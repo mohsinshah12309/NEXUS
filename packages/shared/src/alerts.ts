@@ -16,7 +16,7 @@ export class PostgresAlertStore {
   async initialize(): Promise<void> {
     this.ready ??= this.pool
       .query(
-        `DO $$ BEGIN PERFORM pg_advisory_xact_lock(hashtext('nexus-alert-schema')); END $$; CREATE TABLE IF NOT EXISTS reliability_alerts(id uuid PRIMARY KEY,organization_id uuid NOT NULL,kind text NOT NULL,hour timestamptz NOT NULL,status text NOT NULL DEFAULT 'pending',attempts integer NOT NULL DEFAULT 0,next_attempt timestamptz NOT NULL DEFAULT now(),lease uuid,lease_until timestamptz,created_at timestamptz NOT NULL DEFAULT now(),UNIQUE(organization_id,kind,hour))`
+        `DO $$ BEGIN PERFORM pg_advisory_xact_lock(hashtext('nexus-alert-schema')); END $$; CREATE TABLE IF NOT EXISTS reliability_alerts(id uuid PRIMARY KEY,organization_id uuid NOT NULL,kind text NOT NULL,hour timestamptz NOT NULL,status text NOT NULL DEFAULT 'pending',attempts integer NOT NULL DEFAULT 0,next_attempt timestamptz NOT NULL DEFAULT now(),lease uuid,lease_until timestamptz,created_at timestamptz NOT NULL DEFAULT now(),UNIQUE(organization_id,kind,hour)); CREATE INDEX IF NOT EXISTS alerts_recent ON reliability_alerts(organization_id,created_at DESC,id DESC)`
       )
       .then(() => undefined)
       .catch((error: unknown) => {
@@ -34,7 +34,9 @@ export class PostgresAlertStore {
       [randomUUID(), org, kind]
     );
   }
-  async list(org: string): Promise<ReliabilityAlert[]> {
+  async list(org: string, before?: string, limit = 100): Promise<ReliabilityAlert[]> {
+    z.string().uuid().optional().parse(before);
+    z.number().int().min(1).max(100).parse(limit);
     z.string().uuid().parse(org);
     await this.initialize();
     const result = await this.pool.query<{
@@ -45,8 +47,8 @@ export class PostgresAlertStore {
       attempts: number;
       created_at: Date;
     }>(
-      'SELECT id,organization_id,kind,status,attempts,created_at FROM reliability_alerts WHERE organization_id=$1 ORDER BY created_at DESC LIMIT 100',
-      [org]
+      'SELECT id,organization_id,kind,status,attempts,created_at FROM reliability_alerts WHERE organization_id=$1 AND ($2::uuid IS NULL OR (created_at,id)<(SELECT created_at,id FROM reliability_alerts WHERE organization_id=$1 AND id=$2)) ORDER BY created_at DESC,id DESC LIMIT $3',
+      [org, before ?? null, limit]
     );
     return result.rows.map((row) => ({
       id: row.id,

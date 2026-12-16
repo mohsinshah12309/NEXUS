@@ -1,4 +1,4 @@
-import { Controller, Get, Header, UseGuards } from '@nestjs/common';
+import { Controller, BadRequestException, Query, Get, Header, UseGuards } from '@nestjs/common';
 
 import {
   errorBudget,
@@ -52,7 +52,23 @@ export class SloController {
   @Get('alerts')
   @Header('Cache-Control', 'no-store')
   @RequirePermission('executions:read')
-  async alerts(@CurrentUser() actor: AuthenticatedUser): Promise<ReliabilityAlert[]> {
-    return new PostgresAlertStore(this.database.getClient().pool).list(actor.organizationId);
+  async alerts(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Query('before') before?: string,
+    @Query('limit') limit = '100'
+  ): Promise<ReliabilityAlert[]> {
+    if (
+      typeof limit !== 'string' ||
+      !/^([1-9][0-9]?|100)$/.test(limit) ||
+      (before !== undefined &&
+        (typeof before !== 'string' ||
+          !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(before)))
+    )
+      throw new BadRequestException('Invalid alert pagination');
+    return new PostgresAlertStore(this.database.getClient().pool).list(
+      actor.organizationId,
+      before,
+      Number(limit)
+    );
   }
 }
