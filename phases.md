@@ -2027,12 +2027,12 @@ CORS controls browser access. Cron monitoring and self-pings do not guarantee th
 ### Phase 135: REST and OpenAPI contracts
 
 **Priority:** Priority 3: production quality
-**Status:** Planned; unverified.
+**Status:** Verified locally. See docs/verification/phase-135.md.
 
-- [ ] Implement: Public routes validate requests and responses with documented authentication, pagination and errors.
-- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
-- [ ] Debug failures and repeat the relevant validators after the final edit.
-- [ ] Record evidence and create a local master commit; do not push yet.
+- [x] Implement: Public routes validate requests and responses with documented authentication, pagination and errors.
+- [x] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [x] Debug failures and repeat the relevant validators after the final edit.
+- [x] Record evidence and create a local master commit; do not push yet.
 
 ### Phase 136: TypeScript SDK
 

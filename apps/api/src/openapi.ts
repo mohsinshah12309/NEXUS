@@ -185,7 +185,7 @@ export function buildNexusOpenApiDocument(app: INestApplication): OpenAPIObject 
       }
 
       if (!routePath.startsWith('/health') && !routePath.startsWith('/api/v1/auth/')) {
-        op.security = [{ bearer: [] }, { 'api-key': [] }];
+        op.security ??= [{ bearer: [] }, { 'api-key': [] }];
       }
     }
   }

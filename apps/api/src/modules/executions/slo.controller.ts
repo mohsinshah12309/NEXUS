@@ -1,4 +1,6 @@
 import { Controller, BadRequestException, Query, Get, Header, UseGuards } from '@nestjs/common';
+import { ApiQuery, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import { z } from 'zod';
 
 import {
   errorBudget,
@@ -18,6 +20,20 @@ import { PermissionsGuard } from '../users/guards/permissions.guard';
 
 import { reports } from './report-cache';
 import { SharedRateLimitGuard } from './shared-rate-limit.guard';
+export const alertPage = z
+  .array(
+    z
+      .object({
+        id: z.string().uuid(),
+        organizationId: z.string().uuid(),
+        kind: z.enum(['availability', 'latency', 'recovery']),
+        status: z.enum(['pending', 'retry', 'failed', 'inbox', 'delivered']),
+        attempts: z.number().int().min(0).max(5),
+        createdAt: z.string().datetime(),
+      })
+      .strict()
+  )
+  .max(100);
 @Controller('executions/reliability/slo')
 @UseGuards(JwtAuthGuard, PermissionsGuard, SharedRateLimitGuard)
 export class SloController {
@@ -53,6 +69,43 @@ export class SloController {
     };
   }
   @Get('alerts')
+  @ApiBearerAuth()
+  @ApiQuery({
+    name: 'before',
+    required: false,
+    description: 'Last alert ID from previous page',
+    schema: { type: 'string', format: 'uuid' },
+  })
+  @ApiQuery({
+    name: 'limit',
+    required: false,
+    schema: { type: 'integer', minimum: 1, maximum: 100, default: 100 },
+  })
+  @ApiResponse({ status: 400, description: 'Invalid pagination' })
+  @ApiResponse({ status: 401, description: 'Authentication required' })
+  @ApiResponse({ status: 403, description: 'Missing executions:read' })
+  @ApiResponse({ status: 429, description: 'Request limit exceeded' })
+  @ApiResponse({ status: 503, description: 'Capacity unavailable' })
+  @ApiResponse({
+    status: 200,
+    schema: {
+      type: 'array',
+      maxItems: 100,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'organizationId', 'kind', 'status', 'attempts', 'createdAt'],
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          organizationId: { type: 'string', format: 'uuid' },
+          kind: { type: 'string', enum: ['availability', 'latency', 'recovery'] },
+          status: { type: 'string', enum: ['pending', 'retry', 'failed', 'inbox', 'delivered'] },
+          attempts: { type: 'integer', minimum: 0, maximum: 5 },
+          createdAt: { type: 'string', format: 'date-time' },
+        },
+      },
+    },
+  })
   @Header('Cache-Control', 'no-store')
   @RequirePermission('executions:read')
   async alerts(
@@ -68,10 +121,14 @@ export class SloController {
           !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(before)))
     )
       throw new BadRequestException('Invalid alert pagination');
-    return new PostgresAlertStore(this.database.getClient().pool).list(
+    const page = await new PostgresAlertStore(this.database.getClient().pool).list(
       actor.organizationId,
       before,
       Number(limit)
     );
+    return alertPage
+      .max(Number(limit))
+      .refine((rows) => rows.every((row) => row.organizationId === actor.organizationId))
+      .parse(page);
   }
 }
