@@ -16,6 +16,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RequirePermission } from '../users/decorators/require-permission.decorator';
 import { PermissionsGuard } from '../users/guards/permissions.guard';
 
+import { reports } from './report-cache';
 import { SharedRateLimitGuard } from './shared-rate-limit.guard';
 @Controller('executions/reliability/slo')
 @UseGuards(JwtAuthGuard, PermissionsGuard, SharedRateLimitGuard)
@@ -25,7 +26,9 @@ export class SloController {
   @Header('Cache-Control', 'no-store')
   @RequirePermission('executions:read')
   async read(@CurrentUser() actor: AuthenticatedUser): Promise<SloReport> {
-    return new PostgresSloStore(this.database.getClient().pool).read(actor.organizationId);
+    return reports.read(actor.organizationId, () =>
+      new PostgresSloStore(this.database.getClient().pool).read(actor.organizationId)
+    );
   }
   @Get('error-budget')
   @Header('Cache-Control', 'no-store')

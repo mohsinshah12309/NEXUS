@@ -10,6 +10,8 @@ import type { Observable } from 'rxjs';
 import { PostgresSloStore } from '@nexus/shared';
 
 import { DatabaseService } from '../../database/database.service';
+
+import { reports } from './report-cache';
 @Injectable()
 export class SloInterceptor implements NestInterceptor {
   private store: PostgresSloStore | undefined;
@@ -19,6 +21,7 @@ export class SloInterceptor implements NestInterceptor {
   private async record(org: string, status: number, duration: number): Promise<void> {
     this.store ??= new PostgresSloStore(this.database.getClient().pool);
     await this.store.recordHttp(org, status, duration);
+    reports.invalidate(org);
   }
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     const http = context.switchToHttp(),
