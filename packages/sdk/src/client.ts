@@ -287,8 +287,11 @@ export class NexusClient {
     init: {
       readonly method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE' | undefined;
       readonly body?: unknown;
+      readonly signal?: AbortSignal | undefined;
     } = {}
   ): Promise<TResponse> {
+    const cancelled = (): NexusApiError =>
+      new NexusApiError({ status: 0, code: 'CANCELLED', message: 'Request cancelled' });
     const method = init.method ?? 'GET';
     const url = `${this.baseUrl}${path.startsWith('/') ? path : `/${path}`}`;
     const headers: Record<string, string> = {
@@ -313,6 +316,7 @@ export class NexusClient {
     }
 
     for (let attempt = 0; attempt <= this.maxRetries; attempt += 1) {
+      if (init.signal?.aborted) throw cancelled();
       const controller = new AbortController();
       const timeoutHandle = setTimeout(() => {
         controller.abort();
@@ -322,19 +326,25 @@ export class NexusClient {
         const response = await this.fetchImpl(url, {
           method,
           headers,
-          signal: controller.signal,
+          signal: init.signal
+            ? AbortSignal.any([init.signal, controller.signal])
+            : controller.signal,
           ...(serializedBody !== undefined ? { body: serializedBody } : {}),
         });
-        clearTimeout(timeoutHandle);
 
         const contentType = response.headers.get('content-type') ?? '';
         const parsed: unknown = contentType.includes('application/json')
           ? await response.json()
           : await response.text();
 
+        clearTimeout(timeoutHandle);
         if (!response.ok) {
-          if (RETRYABLE_STATUSES.has(response.status) && attempt < this.maxRetries) {
-            await this.sleep(this.retryDelayMs * 2 ** attempt);
+          if (
+            RETRYABLE_STATUSES.has(response.status) &&
+            method === 'GET' &&
+            attempt < this.maxRetries
+          ) {
+            await this.sleep(this.retryDelayMs * 2 ** attempt, init.signal);
             continue;
           }
           throw this.mapHttpError(response.status, response.headers, parsed);
@@ -343,11 +353,12 @@ export class NexusClient {
         return parsed as TResponse;
       } catch (error: unknown) {
         clearTimeout(timeoutHandle);
+        if (init.signal?.aborted) throw cancelled();
         if (error instanceof NexusApiError) {
           throw error;
         }
-        if (attempt < this.maxRetries) {
-          await this.sleep(this.retryDelayMs * 2 ** attempt);
+        if (method === 'GET' && attempt < this.maxRetries) {
+          await this.sleep(this.retryDelayMs * 2 ** attempt, init.signal);
           continue;
         }
         throw new NexusApiError({
@@ -395,10 +406,17 @@ export class NexusClient {
     });
   }
 
-  private sleep(ms: number): Promise<void> {
+  private sleep(ms: number, signal?: AbortSignal): Promise<void> {
     if (ms <= 0) return Promise.resolve();
     return new Promise((resolve) => {
-      setTimeout(resolve, ms);
+      const done = (): void => {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', done);
+        resolve();
+      };
+      const timer = setTimeout(done, ms);
+      signal?.addEventListener('abort', done, { once: true });
+      if (signal?.aborted) done();
     });
   }
 }
