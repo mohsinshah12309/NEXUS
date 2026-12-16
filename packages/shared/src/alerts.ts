@@ -59,6 +59,16 @@ export class PostgresAlertStore {
       createdAt: row.created_at.toISOString(),
     }));
   }
+  async redrive(org: string, id: string): Promise<boolean> {
+    z.string().uuid().parse(org);
+    z.string().uuid().parse(id);
+    await this.initialize();
+    const r = await this.pool.query(
+      "UPDATE reliability_alerts SET status='retry',attempts=0,next_attempt=now(),lease=NULL,lease_until=NULL WHERE organization_id=$1 AND id=$2 AND status='failed'",
+      [org, id]
+    );
+    return r.rowCount === 1;
+  }
   async deliver(
     send: (alert: ReliabilityAlert) => Promise<'delivered' | 'inbox'>
   ): Promise<number> {

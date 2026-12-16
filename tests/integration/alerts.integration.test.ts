@@ -30,6 +30,11 @@ it.runIf(process.env['NEXUS_LOCAL_POSTGRES_TEST'] === '1')(
       expect((await store.list(org))[0]).toMatchObject({ status: 'failed', attempts: 5 });
       await store.deliver(fail);
       expect(fail).toHaveBeenCalledTimes(5);
+      const dead = (await store.list(org))[0]?.id ?? '';
+      expect(await store.redrive(randomUUID(), dead)).toBe(false);
+      expect(await store.redrive(org, dead)).toBe(true);
+      expect(await store.redrive(org, dead)).toBe(false);
+      expect(await store.deliver(alertSender())).toBe(1);
       await store.enqueue(org, 'latency');
       expect(await store.deliver(alertSender())).toBe(1);
       expect((await store.list(org)).some((item) => item.status === 'inbox')).toBe(true);
@@ -44,6 +49,7 @@ it.runIf(process.env['NEXUS_LOCAL_POSTGRES_TEST'] === '1')(
         attempts: 5,
       });
       expect(fail).toHaveBeenCalledTimes(5);
+
       await pool.query(
         'CREATE TABLE executions(id uuid,organization_id uuid,started_at timestamptz);CREATE TABLE execution_steps(execution_id uuid,organization_id uuid,step_name text,status text,output jsonb,created_at timestamptz)'
       );

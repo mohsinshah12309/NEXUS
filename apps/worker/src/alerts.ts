@@ -17,17 +17,30 @@ const Targets = z
         organizationId: z.string().uuid(),
         url: z.string().url(),
         secret: z.string().min(32),
+        enabled: z.boolean().default(true),
+        kinds: z
+          .array(z.enum(['availability', 'latency', 'recovery']))
+          .min(1)
+          .max(3)
+          .optional(),
+        keyId: z
+          .string()
+          .regex(/^[a-zA-Z0-9_-]{1,48}$/)
+          .default('primary'),
       })
       .strict()
   )
-  .max(100);
+  .max(100)
+  .refine(
+    (rows) => new Set(rows.map((row) => row.organizationId.toLowerCase())).size === rows.length
+  );
 export function alertSender(
   raw = '[]'
 ): (alert: ReliabilityAlert) => Promise<'delivered' | 'inbox'> {
   const targets = Targets.parse(JSON.parse(raw));
   return async (alert) => {
     const target = targets.find((item) => item.organizationId === alert.organizationId);
-    if (target === undefined) return 'inbox';
+    if (!target?.enabled || (target.kinds && !target.kinds.includes(alert.kind))) return 'inbox';
     const body = JSON.stringify({
       id: alert.id,
       organizationId: alert.organizationId,
@@ -43,6 +56,7 @@ export function alertSender(
           'content-type': 'application/json',
           'idempotency-key': alert.id,
           'x-nexus-signature': signature,
+          'x-nexus-key-id': target.keyId,
         },
         body,
         signal,
