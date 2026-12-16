@@ -108,15 +108,53 @@ export async function runContainerSandbox(
     await docker(['rm', '--force', name], '', 15000);
   }
 }
+const binding = z.object({
+  apiVersion: z.literal(1),
+  version: z.string().regex(/^\d+\.\d+\.\d+$/),
+  organizationId: z.string().min(1),
+  toolName: z.string().min(1),
+  permissions: z.tuple([z.string()]),
+});
+export const PluginManifest = z
+  .discriminatedUnion('state', [
+    binding
+      .extend({
+        state: z.literal('enabled'),
+        runtime: Config.omit({ organizationId: true, toolName: true }),
+      })
+      .strict(),
+    binding.extend({ state: z.enum(['disabled', 'uninstalled']) }).strict(),
+  ])
+  .refine((m) => m.permissions[0] === 'tool:' + m.toolName);
+export function pluginMappings(
+  raw: string
+): Array<{ organizationId: string; toolName: string; runtime: SandboxConfig | undefined }> {
+  return z
+    .array(PluginManifest)
+    .max(1000)
+    .parse(JSON.parse(raw))
+    .map((m) => ({
+      organizationId: m.organizationId,
+      toolName: m.toolName,
+      runtime:
+        m.state === 'enabled'
+          ? { ...m.runtime, organizationId: m.organizationId, toolName: m.toolName }
+          : undefined,
+    }));
+}
 export function configureSandboxTools(
   registry: ToolRegistry,
   env: Readonly<Record<string, string | undefined>>,
   organizationId: () => string | undefined
 ): ToolRegistry {
-  const mappings = z
+  const legacy = z
     .array(Config)
     .max(1000)
     .parse(JSON.parse(env['SANDBOX_TOOLS_JSON'] ?? '[]'));
+  const mappings = [
+    ...legacy.map((runtime) => ({ ...runtime, runtime })),
+    ...pluginMappings(env['NEXUS_PLUGINS_JSON'] ?? '[]'),
+  ];
   const keys = mappings.map((m) => JSON.stringify([m.organizationId, m.toolName]));
   if (new Set(keys).size !== keys.length) throw new Error('Duplicate sandbox mapping');
   for (const name of new Set(mappings.map((m) => m.toolName))) {
@@ -131,11 +169,11 @@ export function configureSandboxTools(
             (m) => m.toolName === name && m.organizationId === organizationId()
           );
           if (
-            config === undefined ||
+            config?.runtime === undefined ||
             !validateAgainstJsonSchema(original.definition.inputSchema, call.input).valid
           )
             throw new Error();
-          const output = await runContainerSandbox(config, call.input);
+          const output = await runContainerSandbox(config.runtime, call.input);
           if (!validateAgainstJsonSchema(original.definition.outputSchema, output).valid)
             throw new Error();
           return {

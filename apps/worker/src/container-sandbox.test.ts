@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { runContainerSandbox, type DockerCommand } from './activities/container-sandbox';
+import {
+  pluginMappings,
+  runContainerSandbox,
+  type DockerCommand,
+} from './activities/container-sandbox';
 const config = {
   organizationId: 'one',
   toolName: 'read-logs',
@@ -46,4 +50,27 @@ describe('container sandbox', () => {
       runContainerSandbox({ ...config, image: 'image:latest' }, {}, docker)
     ).rejects.toThrow();
   });
+});
+
+it('binds plugin permissions and strips runtime on disable or uninstall', () => {
+  const manifest = {
+    organizationId: 'one',
+    toolName: 'read-logs',
+    permissions: ['tool:read-logs'],
+    apiVersion: 1,
+    version: '1.2.3',
+  };
+  const active = {
+    ...manifest,
+    state: 'enabled',
+    runtime: { image: config.image, command: config.command },
+  };
+  const load = (value: unknown) => pluginMappings(JSON.stringify([value]));
+  expect(load(active)[0]?.runtime?.image).toBe(config.image);
+  for (const state of ['disabled', 'uninstalled']) {
+    expect(load({ ...manifest, state })[0]?.runtime).toBeUndefined();
+    expect(() => load({ ...active, state })).toThrow();
+  }
+  for (const change of [{ apiVersion: 2 }, { permissions: ['tool:write'] }, { version: 'latest' }])
+    expect(() => load({ ...active, ...change })).toThrow();
 });
