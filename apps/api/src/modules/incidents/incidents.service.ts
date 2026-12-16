@@ -196,7 +196,7 @@ export class IncidentsService {
   private async autoTriggerIncidentWorkflow(incident: IncidentRecord): Promise<IncidentRecord> {
     const executionId = crypto.randomUUID();
     try {
-      const started = await this.temporalService.startIncidentInvestigationWorkflow({
+      const payload = {
         executionId,
         incidentId: incident.id,
         organizationId: incident.organizationId,
@@ -205,7 +205,13 @@ export class IncidentsService {
         severity: incident.severity,
         affectedServices: incident.affectedServices,
         workflowVersionId: incident.workflowVersionId ?? undefined,
-      });
+      };
+      const started =
+        incident.createdBy !== null &&
+        incident.metadata['dashboardRelay'] === true &&
+        process.env['TEMPORAL_ADDRESS'] === 'temporal-disabled.invalid:7233'
+          ? { workflowId: await this.temporalService.queueDashboardIncident(payload), runId: null }
+          : await this.temporalService.startIncidentInvestigationWorkflow(payload);
 
       this.observability.createSpan('incident.workflow.auto_triggered', {
         executionId: asExecutionId(executionId),

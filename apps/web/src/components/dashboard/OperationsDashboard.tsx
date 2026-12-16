@@ -356,17 +356,29 @@ export function OperationsDashboard({
           onSubmit={(e): void => {
             e.preventDefault();
             if (incidentTitle.trim().length === 0) return;
+            if (!onCreateIncident) {
+              setActionNotice('Incident intake unavailable.');
+              return;
+            }
             void Promise.resolve(
-              onCreateIncident?.({
+              onCreateIncident({
                 title: incidentTitle.trim(),
                 severity: incidentSeverity,
                 description: incidentDesc.trim(),
               })
-            );
-            setActionNotice(`Incident "${incidentTitle.trim()}" submitted (${incidentSeverity}).`);
-            setIncidentDialogOpen(false);
-            setIncidentTitle('');
-            setIncidentDesc('');
+            )
+              .then(() => {
+                setActionNotice(
+                  `Incident "${incidentTitle.trim()}" submitted (${incidentSeverity}).`
+                );
+                setIncidentDialogOpen(false);
+                setIncidentTitle('');
+                setIncidentDesc('');
+              })
+              .catch((err: unknown) => {
+                setIncidentDialogOpen(false);
+                setActionNotice(err instanceof Error ? err.message : 'Submission failed');
+              });
           }}
           style={{ display: 'grid', gap: '0.75rem' }}
         >

@@ -27,6 +27,7 @@ import { TemporalModule } from './modules/temporal/temporal.module';
 import { ToolsModule } from './modules/tools/tools.module';
 import { UsersModule } from './modules/users/users.module';
 import { WorkflowsModule } from './modules/workflows/workflows.module';
+import { RelayHealthService } from './relay-health.service';
 
 @Module({
   imports: [
@@ -50,6 +51,6 @@ import { WorkflowsModule } from './modules/workflows/workflows.module';
     AuditModule,
   ],
   controllers: [IncidentCanaryController, HealthController, IncidentHealthController],
-  providers: [HealthService],
+  providers: [{ provide: HealthService, useClass: RelayHealthService }],
 })
 export class AppModule {}

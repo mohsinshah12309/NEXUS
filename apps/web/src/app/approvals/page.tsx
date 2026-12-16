@@ -9,6 +9,7 @@ import type {
   ApprovalUiTemplate,
 } from '../../components/approvals/approval-types';
 import { ApprovalsDashboard } from '../../components/approvals/ApprovalsDashboard';
+import { LiveIncidents } from '../../components/dashboard/LiveIncidents';
 import { NexusNavShell } from '../../components/layout/NexusNavShell';
 
 const DEFAULT_TEMPLATES: readonly ApprovalUiTemplate[] = [
@@ -56,12 +57,16 @@ export default function ApprovalsPage({
 }: ApprovalsPageProps): JSX.Element {
   return (
     <NexusNavShell currentRoute="approvals" organizationName={organizationName}>
-      <ApprovalsDashboard
-        organizationName={organizationName}
-        approvals={approvals}
-        templates={DEFAULT_TEMPLATES}
-        analytics={analytics}
-      />
+      <LiveIncidents />
+      <details>
+        <summary>Approval templates and sample analytics</summary>
+        <ApprovalsDashboard
+          organizationName={organizationName}
+          approvals={approvals}
+          templates={DEFAULT_TEMPLATES}
+          analytics={analytics}
+        />
+      </details>
     </NexusNavShell>
   );
 }

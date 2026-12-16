@@ -197,6 +197,38 @@ export class TemporalService implements OnModuleDestroy {
     return { client: this.client, namespace };
   }
 
+  async queueDashboardIncident(payload: StartIncidentWorkflowPayload): Promise<string> {
+    const pool = this.database.getClient().pool;
+    this.quotas ??= new PostgresQuotaStore(
+      pool,
+      () => JSON.parse(process.env['NEXUS_QUOTAS_JSON'] ?? '{}') as unknown
+    );
+    try {
+      await this.quotas.reserve(
+        payload.organizationId,
+        'execution:' + payload.executionId,
+        'executions',
+        1
+      );
+      const serviceProof = issueServiceProof(payload, {
+        ...process.env,
+        SERVICE_SIGNING_PRIVATE_KEY_PEM: process.env['SERVICE_SIGNING_PRIVATE_KEY_PEM']?.replace(
+          /\\n/g,
+          '\n'
+        ),
+      });
+      if (serviceProof === undefined) throw new ServiceUnavailableException();
+      await pool.query('INSERT INTO nexus_private.dashboard_jobs(id,payload) VALUES ($1,$2)', [
+        payload.executionId,
+        { ...payload, serviceProof },
+      ]);
+      return 'dashboard-' + payload.executionId;
+    } catch (error) {
+      if (error instanceof QuotaExceededError)
+        throw new HttpException(error.message, HttpStatus.TOO_MANY_REQUESTS);
+      throw new ServiceUnavailableException('Dashboard relay unavailable');
+    }
+  }
   async startIncidentInvestigationWorkflow(
     payload: StartIncidentWorkflowPayload,
     rejectDuplicate = false

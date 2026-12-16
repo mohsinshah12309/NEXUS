@@ -4,7 +4,7 @@
  */
 
 import type { OperationsDashboardMetrics } from '../../components/dashboard/dashboard-types';
-import { OperationsDashboard } from '../../components/dashboard/OperationsDashboard';
+import { LiveIncidents } from '../../components/dashboard/LiveIncidents';
 import { NexusNavShell } from '../../components/layout/NexusNavShell';
 
 export const DEFAULT_OPERATIONS_METRICS: OperationsDashboardMetrics = {
@@ -47,10 +47,7 @@ export const DEFAULT_OPERATIONS_METRICS: OperationsDashboardMetrics = {
 export default function DashboardPage(): JSX.Element {
   return (
     <NexusNavShell currentRoute="dashboard" organizationName="NEXUS Organization">
-      <OperationsDashboard
-        organizationName="NEXUS Organization"
-        initialMetrics={DEFAULT_OPERATIONS_METRICS}
-      />
+      <LiveIncidents metrics={DEFAULT_OPERATIONS_METRICS} />
     </NexusNavShell>
   );
 }

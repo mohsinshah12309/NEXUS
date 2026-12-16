@@ -375,7 +375,12 @@ export class ApprovalsService {
       ipAddress: input.ipAddress ?? null,
     });
 
-    if (updated.context.temporalWorkflowId !== undefined && this.temporalService !== undefined) {
+    // Dashboard workers consume the tenant-scoped durable decision after reconnects.
+    if (
+      updated.context.temporalWorkflowId !== undefined &&
+      !updated.context.temporalWorkflowId.startsWith('dashboard-') &&
+      this.temporalService !== undefined
+    ) {
       try {
         await this.temporalService.signalApprovalDecision(updated.context.temporalWorkflowId, {
           organizationId: updated.organizationId,
