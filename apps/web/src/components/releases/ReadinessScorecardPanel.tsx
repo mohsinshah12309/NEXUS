@@ -205,9 +205,7 @@ export function ReadinessScorecardPanel({
                           Rollback to v{ver.versionNumber}
                         </button>
                       ) : (
-                        <span>
-                          POST /agents/{scorecard.agentId}/rollback/{ver.id}
-                        </span>
+                        <span>Rollback unavailable</span>
                       )}
                     </td>
                   </tr>

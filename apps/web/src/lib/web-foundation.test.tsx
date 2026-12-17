@@ -113,7 +113,7 @@ describe('Phase 49 Next.js Frontend Foundation tests', () => {
     expect(agentsHtml).toContain('Triage Agent');
 
     const settingsHtml = renderToStaticMarkup(<SettingsPage />);
-    expect(settingsHtml).toContain('httpOnly + SameSite=Lax Enforced');
+    expect(settingsHtml).toContain('Account access');
     expect(settingsHtml).toContain('n8n Incident Webhook URL');
 
     const loginHtml = renderToStaticMarkup(<LoginForm />);
@@ -162,9 +162,9 @@ describe('Phase 49 Next.js Frontend Foundation tests', () => {
         monthlyBudgetLimitUsd={250}
       />
     );
-    expect(bearerHtml).toContain('Header Bearer Only');
+    expect(bearerHtml).toContain('Account access');
     expect(bearerHtml).toContain('value="250"');
-    expect(bearerHtml).toContain('Control-Plane Diagnostics');
+    expect(bearerHtml).toContain('Service availability');
   });
 
   it('renders Hick Law navigation tiers, inline confirm-morph buttons, and multi-agent & free-key views', () => {
@@ -173,8 +173,8 @@ describe('Phase 49 Next.js Frontend Foundation tests', () => {
         <p>Main view</p>
       </NexusNavShell>
     );
-    expect(shellHtml).toContain('Core Workspace');
-    expect(shellHtml).toContain('More Ops Tools (7)');
+    expect(shellHtml).toContain('Workspace');
+    expect(shellHtml).toContain('More tools');
     expect(shellHtml).toContain('data-frequency="high"');
 
     const confirmBtnHtml = renderToStaticMarkup(
@@ -191,7 +191,7 @@ describe('Phase 49 Next.js Frontend Foundation tests', () => {
     expect(agentsHtml).toContain('AgentTeamBus');
 
     const settingsHtml = renderToStaticMarkup(<SettingsPage />);
-    expect(settingsHtml).toContain('OpenRouter (:free)');
-    expect(settingsHtml).toContain('OpenAICompatibleLLMProvider');
+    expect(settingsHtml).toContain('OpenRouter');
+    expect(settingsHtml).toContain('Groq');
   });
 });

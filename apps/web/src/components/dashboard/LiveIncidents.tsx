@@ -1,9 +1,6 @@
 'use client';
 import { useState, useEffect, useCallback } from 'react';
 
-import type { OperationsDashboardMetrics } from './dashboard-types';
-import { OperationsDashboard } from './OperationsDashboard';
-
 type Incident = {
   id: string;
   title: string;
@@ -31,10 +28,16 @@ async function request<T>(path: string, token: string, body?: unknown): Promise<
     body: JSON.stringify(body),
   });
   if (!response.ok)
-    throw Error('Request failed (' + response.status + '). Check your sign-in and permissions.');
+    throw Error(
+      response.status === 401
+        ? 'Check your email and password, then sign in again.'
+        : response.status === 403
+          ? 'You do not have permission to do that.'
+          : 'We could not complete your request. Please try again.'
+    );
   return (await response.json()) as T;
 }
-export function LiveIncidents({ metrics }: { metrics?: OperationsDashboardMetrics }): JSX.Element {
+export function LiveIncidents({ dashboard = false }: { dashboard?: boolean }): JSX.Element {
   const [token, setToken] = useState(''),
     [notice, setNotice] = useState(''),
     [busy, setBusy] = useState(false);
@@ -48,8 +51,10 @@ export function LiveIncidents({ metrics }: { metrics?: OperationsDashboardMetric
       request<{ items: Incident[] }>('incidents', token),
       request<{ items: Approval[] }>('approvals/pending', token),
     ]);
+    if (sessionStorage.getItem('nexus.dashboard') !== token) return;
     setJobs(j.items);
     setPending(p.items);
+    setLoaded(true);
   }, [token]);
   useEffect(() => {
     if (!token) return;
@@ -67,30 +72,82 @@ export function LiveIncidents({ metrics }: { metrics?: OperationsDashboardMetric
       .catch((err: unknown) => setNotice(err instanceof Error ? err.message : 'Request failed'))
       .finally(() => setBusy(false));
   }
+  const [creating, setCreating] = useState(false);
+  const [review, setReview] = useState('');
+  const [loaded, setLoaded] = useState(false);
+  const fields = (form: unknown): Record<string, { value: string }> =>
+    (form as { elements: Record<string, { value: string }> }).elements;
   return (
-    <>
-      <section
-        style={{
-          padding: '1.25rem',
-          border: '1px solid #64748b',
-          borderRadius: 12,
-          marginBottom: '1rem',
-          overflowWrap: 'anywhere',
-        }}
-      >
-        <h2>Live incident investigations</h2>
-        <p>
-          Temporal runs against an isolated test service. Approval only restores that fixture. No
-          production changes.
-        </p>
-        <p role="status">{notice}</p>
-        {!token ? (
+    <div className="incident-space">
+      <div className="incident-title">
+        <div>
+          <h1>{dashboard ? 'Incident overview' : 'Approval requests'}</h1>
+          <p>
+            {dashboard
+              ? 'Track investigations and review proposed fixes.'
+              : 'Review proposed changes before they run.'}
+          </p>
+        </div>
+        {token && (
+          <div className="incident-actions">
+            <button disabled={busy} onClick={() => perform(reload)}>
+              Refresh
+            </button>
+            <button
+              onClick={() => {
+                sessionStorage.removeItem('nexus.dashboard');
+                setToken('');
+                setPending([]);
+                setJobs([]);
+                setLoaded(false);
+                setReview('');
+                setNotice('');
+                setCreating(false);
+              }}
+            >
+              Sign out
+            </button>
+          </div>
+        )}
+      </div>
+      {notice && <p role="status">{notice}</p>}
+      {!token ? (
+        <div className="welcome-panel">
+          <div className="welcome-art">
+            <span className="sandbox-label">Practice workspace</span>
+            <h2>
+              From alert
+              <br />
+              to recovery.
+            </h2>
+            <p>
+              Investigate a simulated outage, review the plan and verify the result. Your production
+              services stay untouched.
+            </p>
+            <svg viewBox="0 0 520 172" aria-hidden="true" fill="none">
+              <defs>
+                <linearGradient id="wave" x2="1" y2=".35">
+                  <stop stopColor="#9584ff" />
+                  <stop offset=".52" stopColor="#80edff" />
+                  <stop offset="1" stopColor="#d0aaff" />
+                </linearGradient>
+              </defs>
+              {Array.from({ length: 25 }, (_, n) => (
+                <path
+                  key={n}
+                  d={`M-10 ${60 + n * 4} C115 ${235 - n * 7} 168 ${-90 + n * 7} 268 ${70 + n * 3} S423 ${180 - n * 8} 540 ${24 + n * 4}`}
+                  stroke="url(#wave)"
+                  strokeWidth="1.45"
+                  opacity={0.45 + n * 0.02}
+                />
+              ))}
+            </svg>
+          </div>
           <form
+            className="incident-login"
             onSubmit={(ev) => {
               ev.preventDefault();
-              const data = (
-                ev.currentTarget as unknown as { elements: Record<string, { value: string }> }
-              ).elements;
+              const data = fields(ev.currentTarget);
               perform(async () => {
                 const session = await request<{ accessToken: string }>('auth/login', '', {
                   email: data['email']?.value,
@@ -100,109 +157,170 @@ export function LiveIncidents({ metrics }: { metrics?: OperationsDashboardMetric
                 setToken(session.accessToken);
               });
             }}
-            style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}
           >
-            <input
-              type="email"
-              name="email"
-              required
-              aria-label="Email"
-              placeholder="Email"
-              autoComplete="username"
-            />
-            <input
-              type="password"
-              name="password"
-              required
-              aria-label="Password"
-              placeholder="Password"
-              autoComplete="current-password"
-            />
-            <button disabled={busy}>Sign in to incidents</button>
+            <h2>Sign in</h2>
+            <p>Use your workspace account to continue.</p>
+            <label>
+              Email address
+              <input
+                required
+                name="email"
+                type="email"
+                autoComplete="username"
+                placeholder="you@company.com"
+              />
+            </label>
+            <label>
+              Password
+              <input
+                required
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                placeholder="Enter your password"
+              />
+            </label>
+            <button type="submit" disabled={busy}>
+              {busy ? 'Signing in…' : 'Sign in'}
+            </button>
           </form>
-        ) : (
-          <>
-            <button
-              onClick={() => {
-                sessionStorage.removeItem('nexus.dashboard');
-                setToken('');
-                setPending([]);
-                setJobs([]);
+        </div>
+      ) : (
+        <>
+          <div className="incident-metrics">
+            {[
+              [
+                'In progress',
+                jobs.filter((j) => ['triaging', 'investigating', 'open'].includes(j.status)).length,
+              ],
+              ['Awaiting review', pending.length],
+              ['Resolved', jobs.filter((j) => j.status === 'resolved').length],
+            ].map(([label, value]) => (
+              <div key={label}>
+                {label}
+                <strong>{loaded ? value : '—'}</strong>
+              </div>
+            ))}
+          </div>
+          <p className="sandbox-note">
+            Practice workspace · Approvals only affect the simulated service.
+          </p>
+          {dashboard && (
+            <div>
+              <button
+                className="primary-action"
+                aria-expanded={creating}
+                onClick={() => setCreating(!creating)}
+              >
+                {creating ? 'Cancel' : '＋ New incident'}
+              </button>
+            </div>
+          )}
+          {creating && (
+            <form
+              className="incident-box"
+              onSubmit={(ev) => {
+                ev.preventDefault();
+                const data = fields(ev.currentTarget);
+                perform(async () => {
+                  const job = await request<Incident>('incidents', token, {
+                    title: data['title']?.value.trim(),
+                    severity: data['severity']?.value,
+                    description: data['description']?.value.trim(),
+                    autoApprove: true,
+                    affectedServices: ['fixture'],
+                    metadata: { dashboardRelay: true },
+                  });
+                  setCreating(false);
+                  setNotice(
+                    job.workflowTriggerStatus === 'triggered'
+                      ? 'Incident submitted.'
+                      : 'Incident saved. Investigation could not start.'
+                  );
+                  await reload();
+                });
               }}
             >
-              Sign out
-            </button>{' '}
-            ·{' '}
-            <button disabled={busy} onClick={() => perform(reload)}>
-              Refresh
-            </button>
-            <h3>Awaiting review ({pending.length})</h3>
+              <label>
+                Incident title
+                <input required name="title" minLength={2} maxLength={250} />
+              </label>
+              <label>
+                Severity
+                <select name="severity" defaultValue="medium">
+                  {['low', 'medium', 'high', 'critical'].map((level) => (
+                    <option key={level}>{level}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                What happened?
+                <textarea required name="description" maxLength={10000} />
+              </label>
+              <button disabled={busy} type="submit">
+                Start investigation
+              </button>
+            </form>
+          )}
+          <div className="incident-box">
+            <h2>Awaiting review</h2>
+            {!pending.length && (
+              <p>{loaded ? 'No changes need your approval.' : 'Loading requests…'}</p>
+            )}
             {pending.map((p) => (
-              <article key={p.id} style={{ padding: 16, borderLeft: '3px solid #eab308' }}>
-                <strong>{p.action}</strong>
-                <p>{p.reason}</p>
+              <article key={p.id}>
+                <h3>{jobs.find((j) => j.id === p.incidentId)?.title ?? p.action}</h3>
                 <p>
-                  {p.context.system} · {p.incidentId}
+                  {p.context.system === 'Local Temporal fixture'
+                    ? 'Restore the simulated service after a failed health check.'
+                    : p.reason}
                 </p>
-                {p.context.evidence.map((v, i) => (
-                  <p key={i}>{v}</p>
-                ))}
-                <p>Expires {new Date(p.expiresAt).toLocaleString()}</p>
-                {(['approve', 'reject'] as const).map((decision) => (
-                  <button
-                    key={decision}
-                    style={{ marginRight: 14, padding: 10 }}
-                    disabled={busy}
-                    onClick={() => {
-                      if (
-                        (globalThis as unknown as { confirm(message: string): boolean }).confirm(
-                          decision + ' ' + p.action + '?'
-                        ) === true
-                      )
+                {p.context.system !== 'Local Temporal fixture' &&
+                  p.context.evidence.map((v, i) => <p key={i}>{v}</p>)}
+                <p>Review by {new Date(p.expiresAt).toLocaleString()}</p>
+                <div className="incident-actions">
+                  {(['approve', 'reject'] as const).map((decision) => (
+                    <button
+                      key={decision}
+                      className={decision === 'approve' ? 'primary-action' : ''}
+                      disabled={busy}
+                      onClick={() => {
+                        if (review !== p.id + decision) {
+                          setReview(p.id + decision);
+                          return;
+                        }
                         perform(async () => {
                           await request('approvals/' + p.id + '/decision', token, { decision });
-                          setNotice('Decision recorded. Waiting for workflow status.');
+                          setReview('');
+                          setNotice('Decision recorded.');
                           await reload();
                         });
-                    }}
-                  >
-                    {decision === 'approve' ? 'Approve' : 'Reject'}
-                  </button>
-                ))}
+                      }}
+                    >
+                      {review === p.id + decision
+                        ? 'Confirm ' + (decision === 'approve' ? 'approval' : 'rejection')
+                        : decision === 'approve'
+                          ? 'Approve'
+                          : 'Reject'}
+                    </button>
+                  ))}
+                  {review.startsWith(p.id) && <button onClick={() => setReview('')}>Cancel</button>}
+                </div>
               </article>
             ))}
-            <h3>Recent incidents</h3>
+          </div>
+          <div className="incident-box">
+            <h2>Recent incidents</h2>
+            {!jobs.length && <p>{loaded ? 'No incidents yet.' : 'Loading incidents…'}</p>}
             {jobs.slice(0, 10).map((j) => (
-              <p key={j.id}>
-                <strong>{j.title}</strong> · {j.status} ·{' '}
-                {j.temporalRunId ??
-                  (j.workflowTriggerStatus === 'triggered' ? 'queued' : j.workflowTriggerStatus)}
-              </p>
+              <div className="job-line" key={j.id}>
+                <strong>{j.title}</strong>
+                <span>{j.status}</span>
+              </div>
             ))}
-          </>
-        )}
-      </section>
-      {metrics !== undefined && (
-        <>
-          <p>Sample performance charts · Incident submissions are live</p>
-          <OperationsDashboard
-            organizationName="NEXUS"
-            initialMetrics={metrics}
-            onCreateIncident={async (input) => {
-              if (!token) throw Error('Sign in to submit an incident.');
-              const job = await request<Incident>('incidents', token, {
-                ...input,
-                autoApprove: true,
-                affectedServices: ['fixture'],
-                metadata: { dashboardRelay: true },
-              });
-              if (job.workflowTriggerStatus !== 'triggered')
-                throw Error('Incident saved but investigation did not start.');
-              await reload().catch(() => setNotice('Incident saved. Refresh for updates.'));
-            }}
-          />
+          </div>
         </>
       )}
-    </>
+    </div>
   );
 }

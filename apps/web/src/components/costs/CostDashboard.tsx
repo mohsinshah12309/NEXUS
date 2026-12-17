@@ -1,7 +1,15 @@
+'use client';
+
 /**
  * @nexus/web - Cost Estimation & History Dashboard UI
- * Phase 39: Configurable Model Pricing, Projection & USD (4 decimals) Cost History
+ * Phase 39 & Phase 66: Configurable Model Pricing, Projection, Budgets & Live API Sync
  */
+
+import { useCallback, useMemo, useRef, useState } from 'react';
+
+import { NexusWebApiClient } from '../../lib/api-client';
+import { useLiveApiSync } from '../../lib/use-live-api-sync';
+import { LiveSyncStatusBar } from '../ui/LiveSyncStatusBar';
 
 import type {
   CostUiBudgetStatus,
@@ -19,6 +27,16 @@ export interface CostDashboardProps {
   readonly history: readonly CostUiHistoryBucket[];
   readonly projection?: CostUiProjection | undefined;
   readonly budgets?: readonly CostUiBudgetStatus[] | undefined;
+  readonly apiBaseUrl?: string | undefined;
+  readonly autoSync?: boolean | undefined;
+}
+
+interface CostsLivePayload {
+  readonly totalCostUsd: number;
+  readonly granularity: 'daily' | 'monthly';
+  readonly models: readonly CostUiModelRate[];
+  readonly history: readonly CostUiHistoryBucket[];
+  readonly budgets: readonly CostUiBudgetStatus[];
 }
 
 export function formatUsd4(value: number): string {
@@ -33,17 +51,111 @@ export function CostDashboard({
   history,
   projection,
   budgets = [],
+  apiBaseUrl = '/api/v1',
+  autoSync = true,
 }: CostDashboardProps): JSX.Element {
-  const exceededBudgets = budgets.filter((b) => b.status === 'exceeded');
-  const warningBudgets = budgets.filter((b) => b.status === 'warning');
+  const client = useMemo(() => new NexusWebApiClient({ baseUrl: apiBaseUrl }), [apiBaseUrl]);
+  const [activeGranularity, setActiveGranularity] = useState<'daily' | 'monthly'>(granularity);
+  const granularityRef = useRef<'daily' | 'monthly'>(granularity);
+
+  const fetchCosts = useCallback(
+    async (signal: AbortSignal): Promise<CostsLivePayload> => {
+      const targetGranularity = granularityRef.current;
+      const [modelsRes, budgetsRes, historyRes] = await Promise.all([
+        client.listCostModels(signal),
+        client.listBudgets(signal),
+        client.getCostHistory(targetGranularity, signal),
+      ]);
+      return {
+        totalCostUsd: historyRes.totalCostUsd,
+        granularity: historyRes.granularity,
+        models: modelsRes.items,
+        history: historyRes.buckets,
+        budgets: budgetsRes.items,
+      };
+    },
+    [client]
+  );
+
+  const sync = useLiveApiSync<CostsLivePayload>({
+    initialData: {
+      totalCostUsd,
+      granularity,
+      models,
+      history,
+      budgets,
+    },
+    fetchData: fetchCosts,
+    enabled: autoSync,
+  });
+
+  const liveModels = sync.data.models;
+  const liveHistory = sync.data.history;
+  const liveBudgets = sync.data.budgets;
+  const liveTotalCostUsd = sync.data.totalCostUsd;
+  const displayGranularity =
+    sync.status === 'connected' ? sync.data.granularity : activeGranularity;
+
+  const exceededBudgets = liveBudgets.filter((b) => b.status === 'exceeded');
+  const warningBudgets = liveBudgets.filter((b) => b.status === 'warning');
+
+  const handleGranularityChange = (next: 'daily' | 'monthly'): void => {
+    granularityRef.current = next;
+    setActiveGranularity(next);
+    void sync.refresh();
+  };
 
   return (
     <section aria-label="Cost Estimation Dashboard">
       <header>
-        <h1>Cost &amp; Model Pricing — {organizationName}</h1>
-        <p>
-          Organization Spend ({granularity}): <strong>{formatUsd4(totalCostUsd)} USD</strong>
-        </p>
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '0.75rem',
+          }}
+        >
+          <div>
+            <h1>Cost &amp; Model Pricing — {organizationName}</h1>
+            <p>
+              Organization Spend ({displayGranularity}):{' '}
+              <strong>{formatUsd4(liveTotalCostUsd)} USD</strong>
+            </p>
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.75rem' }}>
+            <div role="group" aria-label="Cost granularity">
+              <button
+                type="button"
+                aria-pressed={displayGranularity === 'daily'}
+                onClick={(): void => {
+                  handleGranularityChange('daily');
+                }}
+              >
+                Daily
+              </button>
+              <button
+                type="button"
+                aria-pressed={displayGranularity === 'monthly'}
+                onClick={(): void => {
+                  handleGranularityChange('monthly');
+                }}
+              >
+                Monthly
+              </button>
+            </div>
+            <LiveSyncStatusBar
+              status={sync.status}
+              isSyncing={sync.isSyncing}
+              lastSyncedAt={sync.lastSyncedAt}
+              errorMessage={sync.errorMessage}
+              onRefresh={() => {
+                void sync.refresh();
+              }}
+            />
+          </div>
+        </div>
         {exceededBudgets.length > 0 ? (
           <div role="alert">
             Hard Budget Limit Reached: {exceededBudgets.length} scope(s) at 100% — new executions
@@ -60,7 +172,7 @@ export function CostDashboard({
 
       <section aria-label="Budget Enforcement Status">
         <h2>Monthly Budget Limits</h2>
-        {budgets.length === 0 ? (
+        {liveBudgets.length === 0 ? (
           <p>No monthly organization or agent budget caps configured.</p>
         ) : (
           <div
@@ -85,7 +197,7 @@ export function CostDashboard({
                 </tr>
               </thead>
               <tbody>
-                {budgets.map((b) => (
+                {liveBudgets.map((b) => (
                   <tr key={b.id}>
                     <th scope="row">{b.agentId ?? 'Organization-Wide'}</th>
                     <td>
@@ -136,7 +248,7 @@ export function CostDashboard({
               </tr>
             </thead>
             <tbody>
-              {models.map((m) => (
+              {liveModels.map((m) => (
                 <tr key={m.id}>
                   <th scope="row">{m.modelName}</th>
                   <td>{m.provider}</td>
@@ -151,8 +263,8 @@ export function CostDashboard({
       </section>
 
       <section aria-label="Cost History Aggregation">
-        <h2>Cost History ({granularity})</h2>
-        {history.length === 0 ? (
+        <h2>Cost History ({displayGranularity})</h2>
+        {liveHistory.length === 0 ? (
           <p>No execution cost records recorded yet.</p>
         ) : (
           <div
@@ -176,7 +288,7 @@ export function CostDashboard({
                 </tr>
               </thead>
               <tbody>
-                {history.map((bucket) => (
+                {liveHistory.map((bucket) => (
                   <tr key={bucket.period}>
                     <th scope="row">{bucket.period}</th>
                     <td>{bucket.executionCount}</td>

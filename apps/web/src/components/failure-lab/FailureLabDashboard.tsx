@@ -2,22 +2,24 @@
 
 /**
  * @nexus/web - Failure Lab Chaos Injection Console (/failure-lab)
- * Phase 54: Scenario selector, config form, Run Chaos Test, recovery results table,
- * resilience score & downloadable PDF report (staging/sandbox lock by default)
+ * Phase 54 & Phase 66: Scenario selector, live /api/v1/failure-lab/experiments wiring,
+ * recovery results table, resilience score & downloadable PDF report
  */
 
-import { useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import {
   CHAOS_SCENARIOS,
   type ChaosEnvironment,
   type ChaosScenario,
   calculateChaosResilienceScore,
-  runDeterministicChaosExperiment,
 } from '@nexus/shared/failure-lab';
 
+import { NexusWebApiClient } from '../../lib/api-client';
 import { buildPdfDataHref } from '../../lib/pdf-export';
+import { formatApiErrorMessage, useLiveApiSync } from '../../lib/use-live-api-sync';
 import { readTargetValue } from '../ui/form-helpers';
+import { LiveSyncStatusBar } from '../ui/LiveSyncStatusBar';
 import { NexusBadge, NexusButton, NexusCard } from '../ui/primitives';
 
 export interface UiChaosExperimentItem {
@@ -40,6 +42,8 @@ export interface FailureLabDashboardProps {
   readonly initialResults?: readonly UiChaosExperimentItem[] | undefined;
   readonly availableAgents?: readonly string[] | undefined;
   readonly environment?: ChaosEnvironment | undefined;
+  readonly apiBaseUrl?: string | undefined;
+  readonly autoSync?: boolean | undefined;
 }
 
 export function FailureLabDashboard({
@@ -47,15 +51,35 @@ export function FailureLabDashboard({
   initialResults = [],
   availableAgents = ['triage-agent', 'investigation-agent', 'execution-agent'],
   environment = 'staging',
+  apiBaseUrl = '/api/v1',
+  autoSync = true,
 }: FailureLabDashboardProps): JSX.Element {
+  const client = useMemo(() => new NexusWebApiClient({ baseUrl: apiBaseUrl }), [apiBaseUrl]);
   const [scenario, setScenario] = useState<ChaosScenario>('llm_timeout');
   const [probability, setProbability] = useState('0.25');
   const [durationSeconds, setDurationSeconds] = useState('30');
   const [targetAgentId, setTargetAgentId] = useState(availableAgents[0] ?? 'triage-agent');
-  const [results, setResults] = useState<readonly UiChaosExperimentItem[]>(initialResults);
   const [notice, setNotice] = useState<string | null>(null);
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [running, setRunning] = useState(false);
 
+  const fetchExperiments = useCallback(
+    async (signal: AbortSignal): Promise<readonly UiChaosExperimentItem[]> => {
+      const response = await client.listChaosExperiments(signal);
+      return response.items;
+    },
+    [client]
+  );
+
+  const sync = useLiveApiSync<readonly UiChaosExperimentItem[]>({
+    initialData: initialResults,
+    fetchData: fetchExperiments,
+    enabled: autoSync,
+  });
+
+  const results = sync.data;
   const resilienceScorePct = calculateChaosResilienceScore(results);
+
   const pdfHref = buildPdfDataHref({
     title: `NEXUS Chaos Resilience Report - ${organizationName}`,
     lines: [
@@ -67,6 +91,40 @@ export function FailureLabDashboard({
       ),
     ],
   });
+
+  const handleSubmit = async (event: { preventDefault(): void }): Promise<void> => {
+    event.preventDefault();
+    if (environment === 'production') {
+      setErrorBanner(null);
+      setNotice('Blocked: chaos injection disabled in production by default.');
+      return;
+    }
+    const prob = Number.parseFloat(probability) || 0.25;
+    const dur = Number.parseInt(durationSeconds, 10) || 30;
+
+    setRunning(true);
+    setErrorBanner(null);
+    setNotice(null);
+    try {
+      const created = await client.runChaosExperiment({
+        targetAgentId,
+        scenario,
+        environment,
+        probability: prob,
+        durationSeconds: dur,
+      });
+      sync.setLiveData((prev) => [created, ...prev]);
+      setNotice(
+        `Injected ${created.scenario} on ${created.targetAgentId}: ${created.handledCount}/${created.injectedCount} handled.`
+      );
+    } catch (err: unknown) {
+      setErrorBanner(
+        `Chaos injection request failed: ${formatApiErrorMessage(err, 'Live API unavailable')}`
+      );
+    } finally {
+      setRunning(false);
+    }
+  };
 
   return (
     <section aria-label="Failure Lab Chaos Injection" style={{ display: 'grid', gap: '1.25rem' }}>
@@ -87,6 +145,17 @@ export function FailureLabDashboard({
               Safety Guard: {environment} (Sandbox/Staging Only by Default)
             </NexusBadge>
           </p>
+          <div style={{ marginBlockStart: '0.5rem' }}>
+            <LiveSyncStatusBar
+              status={sync.status}
+              isSyncing={sync.isSyncing}
+              lastSyncedAt={sync.lastSyncedAt}
+              errorMessage={sync.errorMessage}
+              onRefresh={() => {
+                void sync.refresh();
+              }}
+            />
+          </div>
         </div>
 
         <NexusCard title="Resilience Score">
@@ -104,38 +173,7 @@ export function FailureLabDashboard({
       <NexusCard title="Configure & Inject Chaos Scenario">
         <form
           onSubmit={(event): void => {
-            event.preventDefault();
-            if (environment === 'production') {
-              setNotice('Blocked: chaos injection disabled in production by default.');
-              return;
-            }
-            const prob = Number.parseFloat(probability) || 0.25;
-            const dur = Number.parseInt(durationSeconds, 10) || 30;
-            const outcome = runDeterministicChaosExperiment({
-              scenario,
-              probability: prob,
-              durationSeconds: dur,
-              targetAgentId,
-              environment,
-            });
-            const entry: UiChaosExperimentItem = {
-              id: `chaos-ui-${Date.now().toString(36)}`,
-              targetAgentId,
-              scenario: outcome.scenario,
-              environment,
-              probability: prob,
-              durationSeconds: dur,
-              injectedCount: outcome.injectedCount,
-              handledCount: outcome.handledCount,
-              recoveryTimeMs: outcome.recoveryTimeMs,
-              resilienceScorePct: outcome.resilienceScorePct,
-              systemResponse: outcome.systemResponse,
-              createdAt: new Date().toISOString(),
-            };
-            setResults((prev) => [entry, ...prev]);
-            setNotice(
-              `Injected ${outcome.scenario} on ${targetAgentId}: ${outcome.handledCount}/${outcome.injectedCount} handled.`
-            );
+            void handleSubmit(event);
           }}
           style={{
             display: 'grid',
@@ -213,11 +251,21 @@ export function FailureLabDashboard({
           </div>
 
           <div>
-            <NexusButton type="submit" variant="primary" disabled={environment === 'production'}>
-              Run Chaos Test
+            <NexusButton
+              type="submit"
+              variant="primary"
+              disabled={environment === 'production' || running}
+            >
+              {running ? 'Running...' : 'Run Chaos Test'}
             </NexusButton>
           </div>
         </form>
+
+        {errorBanner !== null ? (
+          <div role="alert" style={{ marginBlockStart: '0.75rem' }}>
+            {errorBanner}
+          </div>
+        ) : null}
 
         {notice !== null ? (
           <div role="status" aria-live="polite" style={{ marginBlockStart: '0.75rem' }}>

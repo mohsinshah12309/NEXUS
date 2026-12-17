@@ -2,11 +2,14 @@
 
 /**
  * @nexus/web - Distributed Trace Waterfall & Visual Trace Inspector UI
- * Phase 37 & Phase 51: Horizontal timeline scroll, clickable span input/output/error drawer,
- * agent/tool/phase grouping, search filters, JSON export, side-by-side comparison & annotations
+ * Phase 37, 51 & 66: Live trace JSON fetch, horizontal waterfall, span drawer, grouping & comparison
  */
 
-import { useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+
+import { NexusWebApiClient } from '../../lib/api-client';
+import { useLiveApiSync } from '../../lib/use-live-api-sync';
+import { LiveSyncStatusBar } from '../ui/LiveSyncStatusBar';
 
 import {
   type TraceUiReport,
@@ -30,6 +33,8 @@ export interface TraceWaterfallProps {
   readonly filters?: TraceSearchFilterState | undefined;
   readonly groupBy?: TraceUiSpanGroupBy | undefined;
   readonly selectedSpanId?: string | undefined;
+  readonly apiBaseUrl?: string | undefined;
+  readonly autoSync?: boolean | undefined;
   readonly onSearchSubmit?: ((filters: TraceSearchFilterState) => void) | undefined;
   readonly onExportJson?: ((traceId: string) => void) | undefined;
 }
@@ -82,17 +87,47 @@ export function TraceWaterfall({
   filters = {},
   groupBy: initialGroupBy = 'none',
   selectedSpanId: initialSelectedSpanId,
+  apiBaseUrl = '/api/v1',
+  autoSync = true,
   onSearchSubmit,
   onExportJson,
 }: TraceWaterfallProps): JSX.Element {
+  const client = useMemo(() => new NexusWebApiClient({ baseUrl: apiBaseUrl }), [apiBaseUrl]);
   const [groupBy, setGroupBy] = useState<TraceUiSpanGroupBy>(initialGroupBy);
   const [selectedSpanId, setSelectedSpanId] = useState<string | null>(
     initialSelectedSpanId ?? report.spans[0]?.spanId ?? null
   );
 
+  const targetExecutionId = report.executionId ?? report.traceId;
+
+  const fetchTrace = useCallback(
+    async (signal: AbortSignal): Promise<TraceUiReport> => {
+      let resolvedId = targetExecutionId;
+      if (resolvedId === 'latest') {
+        const searchRes = await client.searchExecutions({ page: 1, limit: 1 }, signal);
+        const latestItem = searchRes.items[0];
+        if (latestItem === undefined) {
+          return report;
+        }
+        resolvedId = latestItem.id;
+      }
+      const exported = await client.getExecutionTrace(resolvedId, signal);
+      return exported.report;
+    },
+    [client, report, targetExecutionId]
+  );
+
+  const sync = useLiveApiSync<TraceUiReport>({
+    initialData: report,
+    fetchData: fetchTrace,
+    enabled: autoSync,
+  });
+
+  const liveReport = sync.data;
+
   const queryLowerError = filters.error?.trim().toLowerCase() ?? '';
   const querySpanName = filters.spanName?.trim().toLowerCase() ?? '';
-  const visibleSpans = report.spans.filter((span) => {
+  const visibleSpans = liveReport.spans.filter((span) => {
     if (
       filters.executionId !== undefined &&
       filters.executionId.length > 0 &&
@@ -144,7 +179,7 @@ export function TraceWaterfall({
     visibleSpans.find((s) => s.spanId === selectedSpanId) ?? visibleSpans[0] ?? undefined;
 
   const exportUrl = `/api/v1/executions/${encodeURIComponent(
-    report.executionId ?? report.traceId
+    liveReport.executionId ?? liveReport.traceId
   )}/trace?format=json`;
 
   return (
@@ -153,19 +188,43 @@ export function TraceWaterfall({
       style={{ display: 'grid', gap: '1rem' }}
     >
       <header>
-        <h1>Distributed Trace — {report.executionId ?? report.traceId}</h1>
-        <p>
-          Trace ID: <code>{report.traceId}</code> · Total Duration:{' '}
-          <strong>{formatTraceDuration(report.totalDurationMs)}</strong> · Median Span:{' '}
-          <strong>{formatTraceDuration(report.medianSpanDurationMs)}</strong> · Spans:{' '}
-          <strong>{report.spanCount}</strong>
-        </p>
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '0.75rem',
+          }}
+        >
+          <div>
+            <h1>Distributed Trace — {liveReport.executionId ?? liveReport.traceId}</h1>
+            <p>
+              Trace ID: <code>{liveReport.traceId}</code> · Total Duration:{' '}
+              <strong>{formatTraceDuration(liveReport.totalDurationMs)}</strong> · Median Span:{' '}
+              <strong>{formatTraceDuration(liveReport.medianSpanDurationMs)}</strong> · Spans:{' '}
+              <strong>{liveReport.spanCount}</strong>
+            </p>
+          </div>
+          <LiveSyncStatusBar
+            status={sync.status}
+            isSyncing={sync.isSyncing}
+            lastSyncedAt={sync.lastSyncedAt}
+            errorMessage={sync.errorMessage}
+            onRefresh={() => {
+              void sync.refresh();
+            }}
+          />
+        </div>
 
-        {report.anomalyCount > 0 ? (
+        {liveReport.anomalyCount > 0 ? (
           <div role="alert">
-            Slow Span Anomaly Detected: {report.anomalyCount} span(s) exceeded{' '}
-            {report.anomalyThresholdMultiplier}x median duration (
-            {formatTraceDuration(report.medianSpanDurationMs * report.anomalyThresholdMultiplier)}).
+            Slow Span Anomaly Detected: {liveReport.anomalyCount} span(s) exceeded{' '}
+            {liveReport.anomalyThresholdMultiplier}x median duration (
+            {formatTraceDuration(
+              liveReport.medianSpanDurationMs * liveReport.anomalyThresholdMultiplier
+            )}
+            ).
           </div>
         ) : null}
 
@@ -174,14 +233,14 @@ export function TraceWaterfall({
             <button
               type="button"
               onClick={(): void => {
-                onExportJson(report.traceId);
+                onExportJson(liveReport.traceId);
               }}
             >
               Export Trace JSON
             </button>
           ) : (
-            <a href={exportUrl} download={`trace-${report.traceId}.json`}>
-              Export Trace JSON ({exportUrl})
+            <a href={exportUrl} download={`trace-${liveReport.traceId}.json`}>
+              Export Trace JSON
             </a>
           )}
 
@@ -295,23 +354,23 @@ export function TraceWaterfall({
             <tbody>
               <tr>
                 <th scope="row">LLM Calls</th>
-                <td>{formatTraceDuration(report.breakdown.llmMs)}</td>
-                <td>{report.breakdown.llmPct}%</td>
+                <td>{formatTraceDuration(liveReport.breakdown.llmMs)}</td>
+                <td>{liveReport.breakdown.llmPct}%</td>
               </tr>
               <tr>
                 <th scope="row">Tool Calls</th>
-                <td>{formatTraceDuration(report.breakdown.toolMs)}</td>
-                <td>{report.breakdown.toolPct}%</td>
+                <td>{formatTraceDuration(liveReport.breakdown.toolMs)}</td>
+                <td>{liveReport.breakdown.toolPct}%</td>
               </tr>
               <tr>
                 <th scope="row">Approval Wait</th>
-                <td>{formatTraceDuration(report.breakdown.approvalWaitMs)}</td>
-                <td>{report.breakdown.approvalWaitPct}%</td>
+                <td>{formatTraceDuration(liveReport.breakdown.approvalWaitMs)}</td>
+                <td>{liveReport.breakdown.approvalWaitPct}%</td>
               </tr>
               <tr>
                 <th scope="row">Orchestration</th>
-                <td>{formatTraceDuration(report.breakdown.orchestrationMs)}</td>
-                <td>{report.breakdown.orchestrationPct}%</td>
+                <td>{formatTraceDuration(liveReport.breakdown.orchestrationMs)}</td>
+                <td>{liveReport.breakdown.orchestrationPct}%</td>
               </tr>
             </tbody>
           </table>
@@ -335,7 +394,7 @@ export function TraceWaterfall({
                   {groupBy !== 'none' ? <h3>{groupLabel}</h3> : null}
                   <ol aria-label="Span Waterfall Rows">
                     {spans.map((span) => {
-                      const annotation = resolveSpanAnnotation(span, report);
+                      const annotation = resolveSpanAnnotation(span, liveReport);
                       return (
                         <li
                           key={span.spanId}
@@ -427,14 +486,19 @@ export function TraceWaterfall({
             Status: <strong>{activeSpan.status}</strong> · Duration:{' '}
             {formatTraceDuration(activeSpan.durationMs)}
           </p>
-          <div>
-            <strong>Input:</strong>{' '}
-            <code>{JSON.stringify(activeSpan.inputPayload ?? activeSpan.attributes)}</code>
-          </div>
-          <div>
-            <strong>Output:</strong>{' '}
-            <code>{JSON.stringify(activeSpan.outputPayload ?? { status: activeSpan.status })}</code>
-          </div>
+          <details>
+            <summary>Technical details</summary>
+            <div>
+              <strong>Input:</strong>{' '}
+              <code>{JSON.stringify(activeSpan.inputPayload ?? activeSpan.attributes)}</code>
+            </div>
+            <div>
+              <strong>Output:</strong>{' '}
+              <code>
+                {JSON.stringify(activeSpan.outputPayload ?? { status: activeSpan.status })}
+              </code>
+            </div>
+          </details>
           {activeSpan.errorMessage !== undefined ? (
             <div role="alert">
               <strong>Error:</strong> {activeSpan.errorMessage}
@@ -446,7 +510,7 @@ export function TraceWaterfall({
       {compareReport !== undefined ? (
         <section aria-label="Side-by-Side Trace Comparison">
           <h2>
-            Side-by-Side Compare: {report.executionId ?? report.traceId} vs{' '}
+            Side-by-Side Compare: {liveReport.executionId ?? liveReport.traceId} vs{' '}
             {compareReport.executionId ?? compareReport.traceId}
           </h2>
           <div
@@ -462,7 +526,7 @@ export function TraceWaterfall({
               <thead>
                 <tr>
                   <th scope="col">Metric</th>
-                  <th scope="col">Primary ({report.traceId})</th>
+                  <th scope="col">Primary ({liveReport.traceId})</th>
                   <th scope="col">Baseline ({compareReport.traceId})</th>
                   <th scope="col">Delta</th>
                 </tr>
@@ -470,21 +534,21 @@ export function TraceWaterfall({
               <tbody>
                 <tr>
                   <th scope="row">Total Duration</th>
-                  <td>{formatTraceDuration(report.totalDurationMs)}</td>
+                  <td>{formatTraceDuration(liveReport.totalDurationMs)}</td>
                   <td>{formatTraceDuration(compareReport.totalDurationMs)}</td>
-                  <td>{report.totalDurationMs - compareReport.totalDurationMs}ms</td>
+                  <td>{liveReport.totalDurationMs - compareReport.totalDurationMs}ms</td>
                 </tr>
                 <tr>
                   <th scope="row">Span Count</th>
-                  <td>{report.spanCount}</td>
+                  <td>{liveReport.spanCount}</td>
                   <td>{compareReport.spanCount}</td>
-                  <td>{report.spanCount - compareReport.spanCount}</td>
+                  <td>{liveReport.spanCount - compareReport.spanCount}</td>
                 </tr>
                 <tr>
                   <th scope="row">Slow Anomalies</th>
-                  <td>{report.anomalyCount}</td>
+                  <td>{liveReport.anomalyCount}</td>
                   <td>{compareReport.anomalyCount}</td>
-                  <td>{report.anomalyCount - compareReport.anomalyCount}</td>
+                  <td>{liveReport.anomalyCount - compareReport.anomalyCount}</td>
                 </tr>
               </tbody>
             </table>
@@ -494,11 +558,11 @@ export function TraceWaterfall({
 
       <section aria-label="Approval to Execution Span Links">
         <h2>Span Links</h2>
-        {report.spanLinks.length === 0 ? (
+        {liveReport.spanLinks.length === 0 ? (
           <p>No cross-span links recorded for this trace.</p>
         ) : (
           <ul>
-            {report.spanLinks.map((link) => (
+            {liveReport.spanLinks.map((link) => (
               <li key={`${link.sourceSpanId}-${link.linkedSpanId}`}>
                 {link.sourceSpanName} ({link.sourceSpanId}) → {link.linkedSpanId} [
                 {link.relationship}]

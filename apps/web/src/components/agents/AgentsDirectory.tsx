@@ -2,11 +2,14 @@
 
 /**
  * @nexus/web - Agents Directory & Workflow Topology View
- * Phase 49: Agent roster, parallel multi-agent team bus, and durable Temporal workflow graph
+ * Phase 49 & Phase 66: Agent roster live API sync, parallel team bus & durable Temporal workflow graph
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { mapApiAgentToUiSummary, NexusWebApiClient } from '../../lib/api-client';
+import { useLiveApiSync } from '../../lib/use-live-api-sync';
+import { LiveSyncStatusBar } from '../ui/LiveSyncStatusBar';
 import {
   NexusBadge,
   NexusButton,
@@ -29,6 +32,8 @@ export interface UiAgentSummary {
 export interface AgentsDirectoryProps {
   readonly organizationName: string;
   readonly agents: readonly UiAgentSummary[];
+  readonly apiBaseUrl?: string | undefined;
+  readonly autoSync?: boolean | undefined;
 }
 
 const DEFAULT_WORKFLOW_NODES: readonly WorkflowDagNode[] = [
@@ -47,11 +52,33 @@ const DEFAULT_WORKFLOW_EDGES: readonly WorkflowDagEdge[] = [
   { id: 'e5', source: 'approval', target: 'remediate', label: 'signed' },
 ];
 
-export function AgentsDirectory({ organizationName, agents }: AgentsDirectoryProps): JSX.Element {
+export function AgentsDirectory({
+  organizationName,
+  agents,
+  apiBaseUrl = '/api/v1',
+  autoSync = true,
+}: AgentsDirectoryProps): JSX.Element {
+  const client = useMemo(() => new NexusWebApiClient({ baseUrl: apiBaseUrl }), [apiBaseUrl]);
   const [teamPreviewState, setTeamPreviewState] = useState<'idle' | 'working' | 'confirmed'>(
     'idle'
   );
   const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const fetchAgents = useCallback(
+    async (signal: AbortSignal): Promise<readonly UiAgentSummary[]> => {
+      const response = await client.listAgents(1, 50, signal);
+      return response.items.map(mapApiAgentToUiSummary);
+    },
+    [client]
+  );
+
+  const sync = useLiveApiSync<readonly UiAgentSummary[]>({
+    initialData: agents,
+    fetchData: fetchAgents,
+    enabled: autoSync,
+  });
+
+  const liveAgents = sync.data;
 
   useEffect(() => {
     return (): void => {
@@ -76,11 +103,32 @@ export function AgentsDirectory({ organizationName, agents }: AgentsDirectoryPro
   return (
     <section aria-label="Agents Directory" style={{ display: 'grid', gap: '1.25rem' }}>
       <header>
-        <h1>Agents &amp; Workflows — {organizationName}</h1>
-        <p className="nx-muted">
-          Easy-to-follow autonomous agents working in parallel and sharing verified context across
-          durable Temporal workflows.
-        </p>
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '0.75rem',
+          }}
+        >
+          <div>
+            <h1>Agents &amp; Workflows — {organizationName}</h1>
+            <p className="nx-muted">
+              Easy-to-follow autonomous agents working in parallel and sharing verified context
+              across durable Temporal workflows.
+            </p>
+          </div>
+          <LiveSyncStatusBar
+            status={sync.status}
+            isSyncing={sync.isSyncing}
+            lastSyncedAt={sync.lastSyncedAt}
+            errorMessage={sync.errorMessage}
+            onRefresh={() => {
+              void sync.refresh();
+            }}
+          />
+        </div>
       </header>
 
       <NexusCard
@@ -155,9 +203,9 @@ export function AgentsDirectory({ organizationName, agents }: AgentsDirectoryPro
         edges={DEFAULT_WORKFLOW_EDGES}
       />
 
-      <NexusCard title={`Registered Agents (${agents.length})`}>
-        {agents.length === 0 ? (
-          <p>No agents configured yet. Create a draft agent via POST /api/v1/agents.</p>
+      <NexusCard title={`Registered Agents (${liveAgents.length})`}>
+        {liveAgents.length === 0 ? (
+          <p>No agents yet. Create your first agent to get started.</p>
         ) : (
           <div
             tabIndex={0}
@@ -180,7 +228,7 @@ export function AgentsDirectory({ organizationName, agents }: AgentsDirectoryPro
                 </tr>
               </thead>
               <tbody>
-                {agents.map((agent) => (
+                {liveAgents.map((agent) => (
                   <tr key={agent.id}>
                     <th scope="row">{agent.name}</th>
                     <td data-label="Environment">

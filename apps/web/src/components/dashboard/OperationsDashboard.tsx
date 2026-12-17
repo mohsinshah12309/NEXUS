@@ -77,7 +77,7 @@ export function OperationsDashboard({
         })
         .catch(() => {
           if (!active) return;
-          setLastUpdatedLabel('Live polling awaiting backend connection');
+          setLastUpdatedLabel('Updates temporarily unavailable');
         });
     };
 
@@ -111,8 +111,7 @@ export function OperationsDashboard({
         <div>
           <h1 style={{ margin: 0 }}>AI Operations Command Center — {organizationName}</h1>
           <p className="nx-muted" style={{ marginBlockStart: '0.25rem' }}>
-            Source: <code>/executions/stats</code> · Refresh: every{' '}
-            {Math.round(refreshIntervalMs / 1000)} seconds · {lastUpdatedLabel}
+            Updates every {Math.round(refreshIntervalMs / 1000)} seconds · {lastUpdatedLabel}
           </p>
         </div>
 

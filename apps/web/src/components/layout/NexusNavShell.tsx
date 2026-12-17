@@ -27,6 +27,21 @@ export type NexusNavRoute =
   | 'dlq'
   | 'settings';
 
+const icons: Record<NexusNavRoute, string> = {
+  dashboard: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+  agents:
+    'M12 3v4 M5 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2 M9 12v3 M15 12v3',
+  executions: 'M3 12h4l3-8 4 16 3-8h4',
+  approvals: 'M9 5H5v16h14V5h-4 M9 3h6v4H9z M8 14l3 3 5-6',
+  settings: 'M4 7h4m4 0h8M4 17h9m4 0h3M8 4h4v6H8zM13 14h4v6h-4z',
+  traces: 'M4 4h6v5H4z M14 15h6v5h-6z M7 9v8h7 M14 6h6',
+  evaluations: 'M4 20V10m6 10V4m6 16v-6m5 6H2',
+  security: 'M12 2l8 4v6q0 6-8 10-8-4-8-10V6z M9 12l2 2 4-5',
+  'failure-lab': 'M9 3h6m-5 0v7L4 20h16l-6-10V3M8 15h8',
+  releases: 'M3 4h9l9 9-8 8-10-10z M8 8h.5',
+  costs: 'M12 2v20m5-15q-1-2-5-2-5 0-5 4 0 3 5 3 5 0 5 4 0 3-5 3-4 0-5-2',
+  dlq: 'M3 14l4-10h10l4 10v6H3z M3 14h6l1 3h4l1-3h6',
+};
 export interface NexusNavShellProps {
   readonly currentRoute: NexusNavRoute;
   readonly organizationName?: string | undefined;
@@ -85,7 +100,7 @@ const NAV_ITEMS: readonly NavItem[] = [
   { key: 'failure-lab', code: '09', label: 'Failure Lab', href: '/failure-lab', tier: 'tools' },
   { key: 'releases', code: '10', label: 'Releases', href: '/releases', tier: 'tools' },
   { key: 'costs', code: '11', label: 'Costs', href: '/costs', tier: 'tools' },
-  { key: 'dlq', code: '12', label: 'DLQ', href: '/dlq', tier: 'tools' },
+  { key: 'dlq', code: '12', label: 'Failed jobs', href: '/dlq', tier: 'tools' },
 ];
 
 const CORE_NAV_ITEMS = NAV_ITEMS.filter((item) => item.tier === 'core');
@@ -143,7 +158,7 @@ export function NexusNavShell({
 
     const raf = getBrowserGlobals().requestAnimationFrame;
     if (typeof raf === 'function') {
-      raf((): void => {
+      raf.call(globalThis, (): void => {
         headerEl.classList.remove('is-measuring');
       });
     } else {
@@ -155,7 +170,7 @@ export function NexusNavShell({
     const { matchMedia: mm } = getBrowserGlobals();
     if (typeof mm !== 'function') return;
 
-    const mql = mm('(min-width: 68rem)');
+    const mql = mm.call(globalThis, '(min-width: 68rem)');
     const handleChange = (): void => {
       syncLayout(mql.matches);
     };
@@ -197,12 +212,14 @@ export function NexusNavShell({
                   stroke="currentColor"
                   strokeWidth="1.6"
                 />
-                <circle cx="10" cy="10" r="2.6" fill="var(--nx-signal)" />
+                <circle cx="10" cy="10" r="2.6" fill="currentColor" />
               </svg>
             </span>
             <span className="nexus-brand-meta">
               <span className="nexus-brand-text">NEXUS</span>
-              <span className="nexus-brand-org">{organizationName}</span>
+              <span className="nexus-brand-org">
+                {organizationName.startsWith('NEXUS ') ? 'Operations' : organizationName}
+              </span>
             </span>
           </a>
 
@@ -223,7 +240,7 @@ export function NexusNavShell({
             </button>
             <ul ref={menuRef} id="nexus-primary-menu" className={menuClass}>
               <li role="presentation">
-                <div className="nexus-nav-section-label">Core Workspace</div>
+                <div className="nexus-nav-section-label">Workspace</div>
                 <ul className="nexus-nav-group-list">
                   {CORE_NAV_ITEMS.map((item) => {
                     const isCurrent = item.key === currentRoute;
@@ -236,7 +253,19 @@ export function NexusNavShell({
                           aria-current={isCurrent ? 'page' : undefined}
                         >
                           <span>
-                            <span className="nexus-nav-code">{item.code}</span>
+                            <svg
+                              aria-hidden="true"
+                              width="19"
+                              height="19"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.8"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <path d={icons[item.key]} />
+                            </svg>
                             {item.label}
                           </span>
                           {isCurrent ? <span className="nexus-nav-dot" aria-hidden="true" /> : null}
@@ -258,7 +287,7 @@ export function NexusNavShell({
                     setToolsExpanded((prev) => !prev);
                   }}
                 >
-                  <span>More Ops Tools ({TOOL_NAV_ITEMS.length})</span>
+                  <span>More tools</span>
                   <span aria-hidden="true">{toolsExpanded ? '−' : '+'}</span>
                 </button>
                 <ul
@@ -277,7 +306,19 @@ export function NexusNavShell({
                           aria-current={isCurrent ? 'page' : undefined}
                         >
                           <span>
-                            <span className="nexus-nav-code">{item.code}</span>
+                            <svg
+                              aria-hidden="true"
+                              width="19"
+                              height="19"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.8"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <path d={icons[item.key]} />
+                            </svg>
                             {item.label}
                           </span>
                           {isCurrent ? <span className="nexus-nav-dot" aria-hidden="true" /> : null}
@@ -289,31 +330,19 @@ export function NexusNavShell({
               </li>
             </ul>
           </nav>
-
-          <div className="nexus-rail-footer">
-            <div className="nexus-rail-status-row">
-              <span className="nexus-nav-dot" aria-hidden="true" />
-              <span>CONTROL PLANE ACTIVE</span>
-            </div>
-            <span>Transport: httpOnly + SameSite=Lax</span>
-          </div>
         </div>
       </header>
 
       <div className="nexus-workspace-column">
         <div className="nexus-utility-bar">
           <div className="nexus-utility-crumb">
-            <span>NEXUS</span>
-            <span aria-hidden="true">//</span>
-            <span>{activeItem?.tier === 'tools' ? 'Ops Tools' : 'Core Workspace'}</span>
-            <span aria-hidden="true">/</span>
             <span>{activeItem?.label ?? currentRoute}</span>
           </div>
           <div className="nexus-utility-actions">
             <OidcLogout />
-            <span className="nexus-utility-pill">LIVE PROXY · /api/v1</span>
+
             <Link href="/settings" data-frequency="high">
-              Workspace Config
+              Settings
             </Link>
           </div>
         </div>

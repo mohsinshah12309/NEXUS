@@ -114,7 +114,7 @@ describe('Phase 45 Readiness Scorecard UI unit tests', () => {
       />
     );
     expect(withVersions).toContain('Immutable Versions &amp; Instant Rollback');
-    expect(withVersions).toContain('POST /agents/agent-ver-ui/rollback/ver-1');
+    expect(withVersions).toContain('Rollback unavailable');
 
     const withCanary = renderToStaticMarkup(
       <ReadinessScorecardPanel

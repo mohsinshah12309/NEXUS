@@ -50,9 +50,11 @@ describe('Phase 38 Execution Explorer UI unit tests', () => {
     expect(html).toContain('check-postgres: ECONNREFUSED resolved');
     expect(html).toContain('/traces/exec-exp-1');
     expect(html).toContain('/executions/exec-exp-1/replay');
-    expect(html).toContain('limit 20');
+    expect(html).not.toContain('/api/v1/');
 
     const emptyPage = renderToStaticMarkup(<ExecutionsExplorerPage />);
-    expect(emptyPage).toContain('No executions matched the active query.');
+    expect(emptyPage).toContain(
+      'No results to show. Try a different search or check back after the next run.'
+    );
   });
 });

@@ -54,7 +54,7 @@ describe('Phase 33 Workflow Replay UI unit tests', () => {
     expect(html).toContain('Downstream timeout at step 9');
     expect(html).toContain('State Before Step #9');
     expect(html).toContain('State After Step #9');
-    expect(html).toContain('POST /executions/exec-9step-fail/replay/checkpoint');
+    expect(html).toContain('Checkpoint available');
 
     const pageHtml = renderToStaticMarkup(<ExecutionReplayPage params={{ id: 'exec-page-1' }} />);
     expect(pageHtml).toContain('Execution exec-page-1');

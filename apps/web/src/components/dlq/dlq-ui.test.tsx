@@ -47,7 +47,7 @@ describe('Phase 35 Dead Letter Queue UI unit tests', () => {
     expect(html).toContain('Retry');
     expect(html).toContain('Escalate');
     expect(html).toContain('Abort');
-    expect(html).toContain('GET /api/v1/dlq/export');
+    expect(html).toContain('Download CSV');
 
     const emptyPage = renderToStaticMarkup(<DlqPage />);
     expect(emptyPage).toContain('No executions in Dead Letter Queue.');

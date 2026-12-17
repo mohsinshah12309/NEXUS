@@ -38,7 +38,7 @@ export function LoginForm({
   return (
     <NexusCard
       title="Sign in to NEXUS Operations"
-      subtitle="Authenticated JWT sessions are stored in httpOnly cookies."
+      subtitle="Enter your workspace email and password."
     >
       {oidcEnabled ? (
         <a className="nx-btn" href={`${apiBaseUrl}/auth/oidc/login`}>

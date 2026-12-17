@@ -1,7 +1,7 @@
 import type { Config } from 'tailwindcss';
 
 const config: Config = {
-  content: ['./src/**/*.{ts,tsx}'],
+  content: { relative: true, files: ['./src/**/*.{ts,tsx}'] },
   theme: {
     extend: {
       colors: {

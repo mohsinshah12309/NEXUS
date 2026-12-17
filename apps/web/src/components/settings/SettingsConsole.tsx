@@ -46,7 +46,7 @@ export function validateWebhookUrl(rawUrl: string): string | null {
     }
     return null;
   } catch {
-    return 'Webhook URL must be a valid URL (e.g. http://localhost:5678/webhook/nexus-incident-intake).';
+    return 'Enter a valid URL for your webhook.';
   }
 }
 
@@ -64,8 +64,8 @@ export function validateBudgetCap(rawValue: string): string | null {
 
 export function SettingsConsole({
   organizationName,
-  n8nWebhookUrl = 'http://localhost:5678/webhook/nexus-incident-intake',
-  enforceHttpOnlyCookies = true,
+  n8nWebhookUrl = '',
+
   monthlyBudgetLimitUsd = 100,
 }: SettingsConsoleProps): JSX.Element {
   const [webhookUrl, setWebhookUrl] = useState(n8nWebhookUrl);
@@ -74,7 +74,7 @@ export function SettingsConsole({
   const [validationError, setValidationError] = useState<string | null>(null);
   const [webhookInvalid, setWebhookInvalid] = useState(false);
   const [budgetInvalid, setBudgetInvalid] = useState(false);
-  const [apiHealthLabel, setApiHealthLabel] = useState<string>('Checking API health...');
+  const [apiHealthLabel, setApiHealthLabel] = useState<string>('Checking connection…');
   const [saveState, setSaveState] = useState<'idle' | 'working' | 'confirmed'>('idle');
   const confirmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -112,17 +112,15 @@ export function SettingsConsole({
     void fetch('/health', { signal: controller.signal, credentials: 'include' })
       .then(async (res) => {
         if (!res.ok) {
-          setApiHealthLabel(`API proxy responded HTTP ${res.status}`);
+          setApiHealthLabel(`Service unavailable`);
           return;
         }
         const body = (await res.json()) as { readonly status?: string };
-        setApiHealthLabel(
-          body.status === 'ok' ? 'Connected (API & Dependencies Healthy)' : 'API Degraded'
-        );
+        setApiHealthLabel(body.status === 'ok' ? 'Connected' : 'Some services are unavailable');
       })
       .catch(() => {
         if (!controller.signal.aborted) {
-          setApiHealthLabel('API offline — local workspace validation active');
+          setApiHealthLabel('Offline');
         }
       });
 
@@ -135,10 +133,7 @@ export function SettingsConsole({
     <section aria-label="Organization Settings Console" style={{ display: 'grid', gap: '1.25rem' }}>
       <header>
         <h1>Workspace Settings — {organizationName}</h1>
-        <p className="nx-muted">
-          Configure authentication cookies, n8n workflow webhook endpoints, and monthly organization
-          budget limits.
-        </p>
+        <p className="nx-muted">Review connectivity, notifications and spending limits.</p>
       </header>
 
       <div
@@ -148,71 +143,28 @@ export function SettingsConsole({
           gap: '1rem',
         }}
       >
-        <NexusCard title="Authentication & Cookie Security Policy">
-          <p>
-            JWT transport:{' '}
-            <NexusBadge variant={enforceHttpOnlyCookies ? 'success' : 'warning'}>
-              {enforceHttpOnlyCookies ? 'httpOnly + SameSite=Lax Enforced' : 'Header Bearer Only'}
-            </NexusBadge>
-          </p>
-          <p className="nx-muted" style={{ fontSize: '0.84rem' }}>
-            Access and refresh tokens remain unreadable to client JavaScript and travel
-            automatically on same-origin <code>/api/v1</code> requests.
-          </p>
+        <NexusCard title="Account access">
+          <p>Sign out when you finish using a shared computer.</p>
         </NexusCard>
 
-        <NexusCard title="Control-Plane Diagnostics">
+        <NexusCard title="Service availability">
           <p>
-            Backend proxy:{' '}
+            Connection:{' '}
             <NexusBadge variant={apiHealthLabel.startsWith('Connected') ? 'success' : 'info'}>
               {apiHealthLabel}
             </NexusBadge>
           </p>
           <p className="nx-muted" style={{ fontSize: '0.84rem' }}>
-            Upstream rewrite targets <code>/api/v1/*</code> and <code>/health</code> with
-            <code>X-Request-Id</code> propagation.
+            If a connection fails, refresh the page and try again.
           </p>
         </NexusCard>
       </div>
 
       <NexusCard
-        title="AI Providers &amp; Free API Keys"
-        subtitle="Zero-cost local-first routing with automatic cloud fallback"
-        maskReveal
+        title="AI providers"
+        subtitle="Provider access is managed by your workspace administrator."
       >
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(15rem, 1fr))',
-            gap: '0.85rem',
-          }}
-        >
-          <div>
-            <p style={{ margin: '0 0 0.25rem', fontWeight: 600 }}>
-              Ollama <NexusBadge variant="success">Active Local</NexusBadge>
-            </p>
-            <p className="nx-muted" style={{ margin: 0, fontSize: '0.84rem' }}>
-              Runs locally via <code>OLLAMA_BASE_URL</code> ($0/month, no external key needed).
-            </p>
-          </div>
-          <div>
-            <p style={{ margin: '0 0 0.25rem', fontWeight: 600 }}>
-              OpenRouter (:free) <NexusBadge variant="info">Fallback Ready</NexusBadge>
-            </p>
-            <p className="nx-muted" style={{ margin: 0, fontSize: '0.84rem' }}>
-              Free-tier cloud models via <code>OPENROUTER_API_KEY</code> and{' '}
-              <code>LLM_FALLBACK_PROVIDERS</code>.
-            </p>
-          </div>
-          <div>
-            <p style={{ margin: '0 0 0.25rem', fontWeight: 600 }}>
-              OpenAICompatibleLLMProvider <NexusBadge variant="neutral">Custom / Groq</NexusBadge>
-            </p>
-            <p className="nx-muted" style={{ margin: 0, fontSize: '0.84rem' }}>
-              Connect <code>OPENAICOMPATIBLE_BASE_URL</code> or free-tier <code>GROQ_API_KEY</code>.
-            </p>
-          </div>
-        </div>
+        <p>Ollama runs models locally. OpenRouter and Groq provide access to hosted models.</p>
       </NexusCard>
 
       <NexusCard

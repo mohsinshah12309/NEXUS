@@ -90,9 +90,7 @@ export function ReplayTimeline({
                       Start New Execution From Step #{step.stepIndex} Checkpoint
                     </button>
                   ) : (
-                    <span>
-                      Checkpoint Ready: POST /executions/{replay.executionId}/replay/checkpoint
-                    </span>
+                    <span>Checkpoint available</span>
                   )}
                 </div>
               </details>

@@ -84,7 +84,7 @@ const DEFAULT_AUDIT_LOGS: readonly UiAuditLogEntry[] = [
     id: 'audit-1',
     actorEmail: 'admin@nexus.dev',
     action: 'POLICY_VERSION_CREATED',
-    resource: '/api/v1/policies/require-approval-high-risk/v1',
+    resource: 'High-risk approval policy',
     outcome: 'allowed',
     createdAt: '2026-12-04T19:00:00.000Z',
   },
@@ -110,6 +110,9 @@ const DEFAULT_RED_TEAM: readonly UiRedTeamScenarioResult[] = [
 export default function SecurityCenterPage(): JSX.Element {
   return (
     <NexusNavShell currentRoute="security" organizationName="NEXUS Organization">
+      <p className="example-note">
+        Example workspace · These security events and policies are for demonstration.
+      </p>
       <SecurityCenterDashboard
         organizationName="NEXUS Organization"
         policies={DEFAULT_POLICIES}

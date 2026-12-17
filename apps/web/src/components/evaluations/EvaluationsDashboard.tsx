@@ -2,14 +2,15 @@
 
 /**
  * @nexus/web - Offline & Online Evaluation Center Dashboard Component
- * Phase 41, 42, 44 & 53: Runs list, test case detail inspection (input/expected/actual),
- * 30-day regression SVG chart, failure type grouping (tool/policy/accuracy), side-by-side comparison,
- * manual trigger & JSON/PDF export
+ * Phase 41, 42, 44, 53 & 66: Live runs, baseline suite trigger, regression chart, failure breakdown & export
  */
 
-import { useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
+import { type ApiOfflineEvaluationReport, NexusWebApiClient } from '../../lib/api-client';
 import { buildPdfDataHref } from '../../lib/pdf-export';
+import { formatApiErrorMessage, useLiveApiSync } from '../../lib/use-live-api-sync';
+import { LiveSyncStatusBar } from '../ui/LiveSyncStatusBar';
 import { NexusBadge, NexusButton, NexusCard } from '../ui/primitives';
 
 import {
@@ -30,8 +31,65 @@ export interface EvaluationsDashboardProps {
   readonly runs?: readonly EvalUiRunSummaryRow[] | undefined;
   readonly regressionHistory30d?: readonly EvalUiRegressionPoint[] | undefined;
   readonly versionComparison?: EvalUiVersionComparison | undefined;
+  readonly apiBaseUrl?: string | undefined;
+  readonly autoSync?: boolean | undefined;
   readonly onTriggerEvaluation?: (() => void) | undefined;
   readonly onExportReport?: ((format: 'pdf' | 'json') => void) | undefined;
+}
+
+interface EvalLivePayload {
+  readonly report?: EvalUiReportSummary | undefined;
+  readonly datasetCount: number;
+  readonly runs: readonly EvalUiRunSummaryRow[];
+}
+
+function summarizeEvalPayload(value: unknown): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value === 'string') return value;
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return undefined;
+  }
+}
+
+export function mapApiEvalReportToUi(apiReport: ApiOfflineEvaluationReport): EvalUiReportSummary {
+  return {
+    runId: apiReport.runId,
+    agentVersionId: apiReport.agentVersionId,
+    evaluatorMode: apiReport.evaluatorMode,
+    totalCases: apiReport.totalCases,
+    passedCount: apiReport.passedCount,
+    failedCount: apiReport.failedCount,
+    passRate: apiReport.passRate,
+    averageToolAccuracy: apiReport.averageToolAccuracy,
+    policyComplianceRate: apiReport.policyComplianceRate,
+    totalDurationMs: apiReport.totalDurationMs,
+    totalCostUsd: apiReport.totalCostUsd,
+    regressionDelta: apiReport.regressionDelta,
+    failedCases: apiReport.failedCases.map((fc) => ({
+      caseId: fc.caseId,
+      passed: fc.passed,
+      toolAccuracy: fc.toolAccuracy,
+      policyCompliance: fc.policyCompliance,
+      durationMs: fc.durationMs,
+      costUsd: fc.costUsd,
+      expectedSummary: summarizeEvalPayload(fc.expectedOutput),
+      actualSummary: summarizeEvalPayload(fc.actualOutput),
+    })),
+  };
+}
+
+function mapApiEvalRunToRow(apiReport: ApiOfflineEvaluationReport): EvalUiRunSummaryRow {
+  return {
+    runId: apiReport.runId,
+    agentVersionId: apiReport.agentVersionId,
+    passRate: apiReport.passRate,
+    totalDurationMs: apiReport.totalDurationMs,
+    passedCount: apiReport.passedCount,
+    totalCases: apiReport.totalCases,
+    createdAt: apiReport.startedAt,
+  };
 }
 
 export function EvaluationsDashboard({
@@ -42,39 +100,111 @@ export function EvaluationsDashboard({
   runs = [],
   regressionHistory30d = [],
   versionComparison,
+  apiBaseUrl = '/api/v1',
+  autoSync = true,
   onTriggerEvaluation,
   onExportReport,
 }: EvaluationsDashboardProps): JSX.Element {
+  const client = useMemo(() => new NexusWebApiClient({ baseUrl: apiBaseUrl }), [apiBaseUrl]);
   const [selectedCase, setSelectedCase] = useState<EvalUiResultItem | null>(
     report?.failedCases[0] ?? null
   );
   const [actionStatus, setActionStatus] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [triggering, setTriggering] = useState(false);
 
-  const passPct = report !== undefined ? Math.round(report.passRate * 1000) / 10 : 0;
+  const fetchEvaluations = useCallback(
+    async (signal: AbortSignal): Promise<EvalLivePayload> => {
+      const [runsRes, casesRes] = await Promise.all([
+        client.listEvaluationRuns(undefined, signal),
+        client.listEvaluationCases(signal),
+      ]);
+      const mappedRuns = runsRes.items.map(mapApiEvalRunToRow);
+      const latestApiReport = runsRes.items[0];
+      return {
+        report: latestApiReport !== undefined ? mapApiEvalReportToUi(latestApiReport) : report,
+        datasetCount: casesRes.items.length > 0 ? casesRes.items.length : datasetCount,
+        runs: mappedRuns.length > 0 ? mappedRuns : runs,
+      };
+    },
+    [client, datasetCount, report, runs]
+  );
+
+  const sync = useLiveApiSync<EvalLivePayload>({
+    initialData: { report, datasetCount, runs },
+    fetchData: fetchEvaluations,
+    enabled: autoSync,
+  });
+
+  const liveReport = sync.data.report;
+  const liveDatasetCount = sync.data.datasetCount;
+  const liveRuns = sync.data.runs;
+
+  const passPct = liveReport !== undefined ? Math.round(liveReport.passRate * 1000) / 10 : 0;
 
   const failureBuckets: Record<'tool' | 'policy' | 'accuracy', number> = {
     tool: 0,
     policy: 0,
     accuracy: 0,
   };
-  for (const fc of report?.failedCases ?? []) {
+  for (const fc of liveReport?.failedCases ?? []) {
     failureBuckets[classifyEvalFailureType(fc)] += 1;
   }
 
   const pdfHref = buildPdfDataHref({
     title: `NEXUS Evaluation Report - ${organizationName}`,
     lines: [
-      `Run ID: ${report?.runId ?? 'N/A'}`,
-      `Agent Version: ${report?.agentVersionId ?? 'N/A'}`,
-      `Pass Rate: ${passPct}% (${report?.passedCount ?? 0}/${report?.totalCases ?? 0})`,
+      `Run ID: ${liveReport?.runId ?? 'N/A'}`,
+      `Agent Version: ${liveReport?.agentVersionId ?? 'N/A'}`,
+      `Pass Rate: ${passPct}% (${liveReport?.passedCount ?? 0}/${liveReport?.totalCases ?? 0})`,
       `Failures by Type: tool=${failureBuckets.tool}, policy=${failureBuckets.policy}, accuracy=${failureBuckets.accuracy}`,
-      `Total Cost: $${(report?.totalCostUsd ?? 0).toFixed(4)}`,
+      `Total Cost: $${(liveReport?.totalCostUsd ?? 0).toFixed(4)}`,
     ],
   });
 
   const jsonHref = `data:application/json;charset=utf-8,${encodeURIComponent(
-    JSON.stringify({ report, runs, versionComparison }, null, 2)
+    JSON.stringify({ report: liveReport, runs: liveRuns, versionComparison }, null, 2)
   )}`;
+
+  const handleTriggerEvaluation = async (): Promise<void> => {
+    if (onTriggerEvaluation !== undefined) {
+      onTriggerEvaluation();
+      setActionError(null);
+      setActionStatus('Triggered manual evaluation run against golden dataset.');
+      return;
+    }
+
+    setTriggering(true);
+    setActionError(null);
+    setActionStatus(null);
+    try {
+      const targetVersion = liveReport?.agentVersionId ?? 'baseline-agent-v1';
+      const created = await client.runOfflineEvaluation({
+        agentVersionId: targetVersion,
+        evaluatorMode: 'fuzzy_match',
+        includeBaselineSuite: true,
+      });
+      const mappedReport = mapApiEvalReportToUi(created);
+      const mappedRow = mapApiEvalRunToRow(created);
+      sync.setLiveData((prev) => ({
+        report: mappedReport,
+        datasetCount: Math.max(prev.datasetCount, created.totalCases),
+        runs: [mappedRow, ...prev.runs.filter((r) => r.runId !== mappedRow.runId)],
+      }));
+      if (mappedReport.failedCases[0] !== undefined) {
+        setSelectedCase(mappedReport.failedCases[0]);
+      }
+      setActionStatus(
+        `Completed baseline evaluation run ${created.runId}: ${(created.passRate * 100).toFixed(1)}% pass rate.`
+      );
+    } catch (err: unknown) {
+      setActionError(
+        `Evaluation run failed: ${formatApiErrorMessage(err, 'Live API request failed')}`
+      );
+    } finally {
+      setTriggering(false);
+    }
+  };
 
   return (
     <section aria-label="Evaluation Quality Center" style={{ display: 'grid', gap: '1.25rem' }}>
@@ -89,19 +219,28 @@ export function EvaluationsDashboard({
       >
         <div>
           <h1>Evaluation Quality Center — {organizationName}</h1>
-          <p className="nx-muted">Configured Test Cases: {datasetCount}</p>
+          <p className="nx-muted">Configured Test Cases: {liveDatasetCount}</p>
         </div>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
+          <LiveSyncStatusBar
+            status={sync.status}
+            isSyncing={sync.isSyncing}
+            lastSyncedAt={sync.lastSyncedAt}
+            errorMessage={sync.errorMessage}
+            onRefresh={() => {
+              void sync.refresh();
+            }}
+          />
           <NexusButton
             type="button"
             variant="primary"
+            disabled={triggering}
             onClick={(): void => {
-              onTriggerEvaluation?.();
-              setActionStatus('Triggered manual evaluation run against golden dataset.');
+              void handleTriggerEvaluation();
             }}
           >
-            Run Evaluation
+            {triggering ? 'Running...' : 'Run Evaluation'}
           </NexusButton>
           <a
             href={pdfHref}
@@ -126,14 +265,16 @@ export function EvaluationsDashboard({
         </div>
       </header>
 
+      {actionError !== null ? <div role="alert">{actionError}</div> : null}
+
       {actionStatus !== null ? (
         <div role="status" aria-live="polite">
           {actionStatus}
         </div>
       ) : null}
 
-      {runs.length > 0 ? (
-        <NexusCard title={`Evaluation Runs (${runs.length})`}>
+      {liveRuns.length > 0 ? (
+        <NexusCard title={`Evaluation Runs (${liveRuns.length})`}>
           <div
             tabIndex={0}
             role="region"
@@ -154,7 +295,7 @@ export function EvaluationsDashboard({
                 </tr>
               </thead>
               <tbody>
-                {runs.map((run) => (
+                {liveRuns.map((run) => (
                   <tr key={run.runId}>
                     <th scope="row">{run.runId}</th>
                     <td data-label="Version">{run.agentVersionId}</td>
@@ -250,38 +391,38 @@ export function EvaluationsDashboard({
         </NexusCard>
       ) : null}
 
-      {report === undefined ? (
+      {liveReport === undefined ? (
         <p>No offline evaluation runs executed yet.</p>
       ) : (
         <div style={{ display: 'grid', gap: '1rem' }}>
           <section aria-label="Evaluation Summary">
             <h2>
-              Run Report <code>{report.runId}</code> (Version {report.agentVersionId})
+              Run Report <code>{liveReport.runId}</code> (Version {liveReport.agentVersionId})
             </h2>
             <p>
-              Mode: {report.evaluatorMode} · Pass Rate: <strong>{passPct}%</strong> (
-              {report.passedCount}/{report.totalCases}) · Tool Accuracy:{' '}
-              {Math.round(report.averageToolAccuracy * 100)}% · Policy Compliance:{' '}
-              {Math.round(report.policyComplianceRate * 100)}% · Cost: $
-              {report.totalCostUsd.toFixed(4)}
+              Mode: {liveReport.evaluatorMode} · Pass Rate: <strong>{passPct}%</strong> (
+              {liveReport.passedCount}/{liveReport.totalCases}) · Tool Accuracy:{' '}
+              {Math.round(liveReport.averageToolAccuracy * 100)}% · Policy Compliance:{' '}
+              {Math.round(liveReport.policyComplianceRate * 100)}% · Cost: $
+              {liveReport.totalCostUsd.toFixed(4)}
             </p>
             <p>
               Failure Analysis Breakdown — Tool: <strong>{failureBuckets.tool}</strong> · Policy:{' '}
               <strong>{failureBuckets.policy}</strong> · Accuracy:{' '}
               <strong>{failureBuckets.accuracy}</strong>
             </p>
-            {report.regressionDelta !== null && report.regressionDelta < 0 ? (
+            {liveReport.regressionDelta !== null && liveReport.regressionDelta < 0 ? (
               <div role="alert">
                 Regression Detected: Pass rate changed by{' '}
-                {(report.regressionDelta * 100).toFixed(2)} percentage points vs previous run.
+                {(liveReport.regressionDelta * 100).toFixed(2)} percentage points vs previous run.
               </div>
             ) : null}
           </section>
 
           <section aria-label="Failed Evaluation Cases">
-            <h2>Failed Cases ({report.failedCount})</h2>
-            {report.failedCases.length === 0 ? (
-              <p>All {report.totalCases} evaluation cases passed.</p>
+            <h2>Failed Cases ({liveReport.failedCount})</h2>
+            {liveReport.failedCases.length === 0 ? (
+              <p>All {liveReport.totalCases} evaluation cases passed.</p>
             ) : (
               <div
                 tabIndex={0}
@@ -305,7 +446,7 @@ export function EvaluationsDashboard({
                     </tr>
                   </thead>
                   <tbody>
-                    {report.failedCases.map((fc) => (
+                    {liveReport.failedCases.map((fc) => (
                       <tr key={fc.caseId}>
                         <th scope="row">{fc.caseId}</th>
                         <td>{classifyEvalFailureType(fc)}</td>
