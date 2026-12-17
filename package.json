@@ -23,7 +23,7 @@
     "openapi:validate": "tsx scripts/validate-openapi.ts",
     "lint": "eslint packages --ext .ts,.tsx && eslint apps/api --ext .ts,.tsx && eslint apps/worker apps/web apps/mcp-server --ext .ts,.tsx && eslint tests --ext .ts,.tsx",
     "lint:fix": "eslint . --ext .ts,.tsx --fix",
-    "type-check": "tsc --noEmit",
+    "type-check": "node --max-old-space-size=2048 --max-semi-space-size=8 ./node_modules/typescript/bin/tsc --noEmit",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md}\"",
     "prepare": "husky",
