@@ -1,0 +1,7 @@
+{
+  "reason_codes": ["durable-side-effects", "crash-recovery", "free-showcase-constraint"],
+  "context_depth": "dependency",
+  "delegation": "none",
+  "planning": "deep",
+  "verification_depth": "impact"
+}

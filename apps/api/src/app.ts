@@ -45,6 +45,10 @@ export function configureApiApp(
   app: INestApplication,
   options: CreateApiAppOptions = {}
 ): INestApplication {
+  const httpAdapter = app.getHttpAdapter() as
+    { getInstance?: () => { set?: (key: string, value: unknown) => void } } | undefined;
+  httpAdapter?.getInstance?.().set?.('trust proxy', 1);
+
   app.use(requestIdMiddleware);
   app.use(traceContextMiddleware);
   app.use(tenantContextMiddleware);

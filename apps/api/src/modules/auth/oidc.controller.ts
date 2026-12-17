@@ -9,7 +9,7 @@ import {
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
-import { ThrottlerGuard } from '@nestjs/throttler';
+import { SkipThrottle, ThrottlerGuard } from '@nestjs/throttler';
 interface Request {
   headers: { cookie?: string; origin?: string };
 }
@@ -34,6 +34,7 @@ import {
 export class OidcController {
   constructor(@Inject(OidcBrowserService) private readonly oidc: OidcBrowserService) {}
   @Get('status')
+  @SkipThrottle()
   status(): { enabled: boolean } {
     return { enabled: this.oidc.enabled() };
   }

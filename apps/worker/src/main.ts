@@ -13,6 +13,7 @@ import { createExecutionHistoryStoreFromEnv } from './activities/execution-histo
 import { createRuntimeIncidentActivities } from './activities/incident.activities';
 import { runEventRelay } from './event-relay';
 import { runWorkerWithReconnect } from './worker';
+import { startWorkerHeartbeatLoop } from './worker-heartbeat';
 
 loadEnv({ path: path.resolve(process.cwd(), '.env') });
 
@@ -21,6 +22,10 @@ async function bootstrap(): Promise<void> {
   const abortController = new AbortController();
   const historyStore = createExecutionHistoryStoreFromEnv(process.env);
   const activities = createRuntimeIncidentActivities(process.env, { historyStore });
+  const heartbeatLoop = await startWorkerHeartbeatLoop({
+    env: process.env,
+    signal: abortController.signal,
+  });
 
   const stop = (): void => {
     abortController.abort();
@@ -46,6 +51,7 @@ async function bootstrap(): Promise<void> {
     });
   } finally {
     abortController.abort();
+    await heartbeatLoop.stop();
     await eventRelay;
     await historyStore.close?.().catch(() => undefined);
     await telemetry.shutdown();

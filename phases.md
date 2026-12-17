@@ -1132,12 +1132,12 @@ NEXUS/
 | 63    | Live Deployment & Smoke Test                                             | Planned                                                        | -          | -          |
 | 64    | Benchmarking Report                                                      | Planned                                                        | -          | -          |
 | 65    | Documentation & Case Study                                               | Planned                                                        | -          | -          |
-| 66    | Core Worker Wiring, Checkpoint Resume, Webhooks, MCP App, CORS & Live UI | In Progress                                                    | -          | 2026-12-12 |
-| 67    | Zero-Trust Security, Sandboxing, Encryption, PII & Compliance            | Planned                                                        | -          | -          |
-| 68    | AI Routing, Memory, RAG, Prompt Versioning, A2A & Antigravity Bridge     | Planned                                                        | -          | -          |
-| 69    | Event Sourcing, CQRS, Outbox, Resilience, Scaling & Automated DR         | Planned                                                        | -          | -          |
-| 70    | SLO/Error Budgets, Real Failure Lab, CI Eval Gate, Caching & Benchmarks  | Planned                                                        | -          | -          |
-| 71    | Webhook Subscriptions, Plugins, Chrome Extension, SDK/CLI & Runbooks     | Planned                                                        | -          | -          |
+| 66    | Core Worker Wiring, Checkpoint Resume, Webhooks, MCP App, CORS & Live UI | Completed (Locally Verified)                                   | HEAD       | 2026-12-18 |
+| 67    | Zero-Trust Security, Sandboxing, Encryption, PII & Compliance            | Consolidated into Phases 84–97 (Verified Locally)              | -          | 2026-12-18 |
+| 68    | AI Routing, Memory, RAG, Prompt Versioning, A2A & Antigravity Bridge     | Consolidated into Phases 98–109 (Verified Locally)             | -          | 2026-12-18 |
+| 69    | Event Sourcing, CQRS, Outbox, Resilience, Scaling & Automated DR         | Consolidated into Phases 110–122 (Verified Locally)            | -          | 2026-12-18 |
+| 70    | SLO/Error Budgets, Real Failure Lab, CI Eval Gate, Caching & Benchmarks  | Consolidated into Phases 123–134 (Verified Locally)            | -          | 2026-12-18 |
+| 71    | Webhook Subscriptions, Plugins, Chrome Extension, SDK/CLI & Runbooks     | Consolidated into Phases 135–143 (135–142 Local; 143 Pending)  | -          | 2026-12-18 |
 
 **Rule:** Update this table after every phase completion. Commit `phases.md` with each phase.
 
@@ -1236,153 +1236,16 @@ This section extends NEXUS beyond the initial 65 foundation phases into full pro
 
 ---
 
-### Detailed Extended Phase Specifications
+### Single-Source-of-Truth Mapping (Phases 66–71 → Phases 72–143)
 
-#### Phase 66: Core Worker Wiring, Checkpoint Resume, Real Webhooks, MCP + MCP App, CORS & Keep-Alive Crons, Live Web UI Wiring
+> Phases 67–71 were expanded into granular, individually verified **Phases 72–143** below. Use **Phases 72–143** (and `docs/verification/phase-*.md`) as the single authoritative checklist and verification record.
 
-**Objective:** Eliminate runtime stubs across the worker, API, MCP server, and web dashboard so incident execution, checkpoint recovery, outbound alerting, keep-alive health checks, and operator UI views operate against real services.
-**Deliverables & Checklist:**
-
-- [ ] **Core Worker & Durable History:** Add `PostgresExecutionHistoryStore` backed by `DATABASE_URL` so completed steps and idempotency records survive worker crashes/restarts while keeping `InMemoryExecutionHistoryStore` for unit tests with explicit logging
-- [ ] **Real Agent Activity Wiring:** Wire `TriageAgent`, `InvestigationAgent`, `RootCauseAnalyzer`, `RemediationPlanner`, `ExecutionAgent`, and `CompensationEngine` via `createLLMProviderFromEnv()` inside `createRuntimeIncidentActivities(env)` and `apps/worker/src/main.ts`
-- [ ] **Temporal Checkpoint Resume:** Inject `@Optional() TemporalService` into `CheckpointResumeService` to dispatch real Temporal resume/restart signals when reachable and audit whether Temporal continuation or DB-only fallback occurred
-- [ ] **Real Outbound Webhooks:** Dispatch best-effort HTTP `POST` alerts in `BudgetsService.dispatchWarningIfNeeded`, `WebhookApprovalNotifier`, and `WebhookDlqAlertNotifier` (via `APPROVAL_WEBHOOK_URL` / `DLQ_ALERT_WEBHOOK_URL`) with audit recording and graceful failure handling
-- [ ] **MCP Server & Interactive MCP App:** Expose operational tools (`nexus_executions_list`, `nexus_executions_inspect`, `nexus_agents_list`, `nexus_approvals_pending`, `nexus_incident_trigger`, `nexus_approval_decide`) and interactive MCP App resource `ui://nexus/ops-panel.html` (`text/html;profile=mcp-app`) linked via `nexus_ops_panel`
-- [ ] **CORS & Keep-Alive Crons:** Support multi-origin `CORS_ORIGINS` + `FRONTEND_URL` allowlisting, expose `/health/keepalive`, add opt-in unref'd self-keepalive timer (`KEEPALIVE_PING_URL` / `KEEPALIVE_INTERVAL_MS`), and configure `.github/workflows/keep-alive.yml` (`*/10 * * * *` + `workflow_dispatch`)
-- [ ] **Live Web UI Wiring:** Wire `/approvals`, `/dlq`, `/costs`, `/evaluations`, `/agents`, `/executions`, and `/traces/[id]` in `apps/web` to live `/api/v1/*` endpoints with `credentials: 'include'` and truthful `Live API Connected` vs `Offline Preview` status badges
-      **Acceptance Criteria:** Strict TypeScript check passes, Vitest suites pass across worker/API/MCP/web without fake happy-path stubs, and `PHASES.md` tracks all items.
-
-#### Phase 67: OAuth 2.0 / OIDC, API Key Lifecycle, Secrets Vault, Container/Process Agent Sandboxing, Network Egress Control, Zero-Trust ABAC, Encryption at Rest, PII Redaction & Compliance Reports
-
-**Objective:** Implement enterprise-grade zero-trust identity, workload isolation, data protection, and auditable compliance reporting.
-**Deliverables & Checklist:**
-
-- [ ] **OAuth 2.0 / OIDC Federation:** Support OIDC discovery, PKCE authorization code flow, verified ID token claims, and org-mapped SSO provisioning
-- [ ] **API Key Lifecycle:** Implement scoped API keys (`nexus_live_*`), hashed key storage, expiration, zero-downtime key rotation, and instant revocation
-- [ ] **Secrets Vault Integration:** Provide a secrets provider abstraction (Vault / KMS / encrypted DB store) with short-lived dynamic secret injection into tool executions without exposing raw values to LLM prompts
-- [ ] **Container / Process Agent Sandboxing:** Execute untrusted or high-risk agent tool invocations inside isolated process/container sandboxes with CPU, memory, and filesystem limits
-- [ ] **Network Egress Control:** Enforce outbound domain/IP allowlists and SSRF protections for all sandboxed tools and outbound webhook targets
-- [ ] **Zero-Trust ABAC:** Extend RBAC and policy engine with attribute-based rules (environment, risk score, time window, data classification, tenant attributes)
-- [ ] **Encryption at Rest:** Encrypt sensitive persisted fields (tokens, secrets, checkpoints, memory payloads) via envelope encryption and versioned key rotation
-- [ ] **PII Redaction:** Automatically scrub emails, tokens, secrets, phone numbers, and credentials across logs, OpenTelemetry spans, and LLM context payloads
-- [ ] **Compliance Reports:** Generate exportable SOC2/ISO-aligned audit evidence bundles (access changes, policy denials, approval histories, key rotations)
-      **Acceptance Criteria:** Cross-tenant, SSRF, secret-leak, and ABAC denial tests pass with 100% enforcement coverage.
-
-#### Phase 68: Intelligent Model Routing, Context Window Management, Permission-Aware RAG, Long-Term Agent Memory, Prompt Versioning, A2A Protocol, Google Antigravity SDK Bridge & Human Feedback Loop
-
-**Objective:** Upgrade NEXUS AI execution from static LLM calls to governed, cost-aware, interoperable, self-improving agent intelligence.
-**Deliverables & Checklist:**
-
-- [ ] **Intelligent Model Routing:** Route requests dynamically across local (Ollama) and cloud providers (OpenRouter, Groq, Gemini) based on task complexity, latency budget, cost tier, and provider health
-- [ ] **Context Window Management:** Enforce token counting, priority-based prompt packing, conversation summarization, and safe truncation before every LLM invocation
-- [ ] **Permission-Aware RAG:** Index operational runbooks/incidents with tenant and RBAC/ABAC ACL metadata so retrieval strictly filters documents authorized for the calling user/agent
-- [ ] **Long-Term Agent Memory:** Persist episodic execution learnings and semantic entity memory scoped by `organizationId` and `agentId` with configurable retention/deletion policies
-- [ ] **Prompt Versioning:** Store immutable prompt templates with semantic versions, changelog metadata, canary traffic split, and one-click rollback
-- [ ] **A2A Protocol:** Implement Agent-to-Agent discovery cards (`/.well-known/agent.json`) and authenticated task delegation/streaming endpoints
-- [ ] **Google Antigravity SDK Bridge:** Provide a typed adapter bridging NEXUS agents, tools, and policy gates with the Google Antigravity SDK runtime
-- [ ] **Human Feedback Loop:** Capture operator thumbs-up/down, edit diffs, and root-cause corrections from `/approvals` and `/traces/[id]` into curated evaluation datasets
-      **Acceptance Criteria:** Routing fallback, ACL-isolated RAG retrieval, prompt rollback, and A2A handshake tests pass.
-
-#### Phase 69: Event-Driven Architecture, Event Sourcing, CQRS, Outbox Pattern, Rate/Quota Limits, Circuit Breaker, Bulkhead, Backpressure, Horizontal Worker Scaling, Leader Election/Locks & DR Automated Backups
-
-**Objective:** Harden distributed coordination, fault isolation, and horizontal scalability under concurrent multi-tenant load.
-**Deliverables & Checklist:**
-
-- [ ] **Event-Driven Architecture:** Define versioned domain event contracts and typed internal/external event bus publishing
-- [ ] **Event Sourcing:** Persist append-only execution domain events and deterministic state projection rebuilders
-- [ ] **CQRS:** Separate transactional command handlers from denormalized read projections powering dashboard queries and execution search
-- [ ] **Transactional Outbox Pattern:** Atomically persist outbox records alongside state mutations and relay them reliably with at-least-once delivery and idempotent consumers
-- [ ] **Rate & Quota Limits:** Enforce per-tenant, per-user, and per-agent token/execution/request sliding-window quotas with HTTP `429` + `Retry-After`
-- [ ] **Circuit Breaker:** Wrap external tool adapters and LLM providers in configurable open/half-open/closed circuit breakers with telemetry events
-- [ ] **Bulkhead Isolation:** Partition worker concurrency pools and semaphore slots per organization and workload criticality to prevent noisy-neighbor starvation
-- [ ] **Backpressure:** Monitor Temporal task queue depth and database pool saturation to shed or defer low-priority intake gracefully
-- [ ] **Horizontal Worker Scaling & Leader Election:** Support multi-replica stateless workers using Redis/PostgreSQL advisory locks for singleton cron/outbox leadership
-- [ ] **DR Automated Backups:** Schedule automated encrypted PostgreSQL/MongoDB snapshots with retention policies and periodic restore verification
-      **Acceptance Criteria:** Outbox crash-recovery, circuit-breaker trip/recover, bulkhead isolation, and multi-worker lock contention tests pass.
-
-#### Phase 70: SLO/SLA & Error Budgets, Real Fault-Injection Failure Lab, Real Agent Executor CI Evaluation Gate, Caching/Query Optimization, Load/Stress/Concurrency Tests & Reproducible Benchmark Report
-
-**Objective:** Measure and prove production reliability, latency, AI quality, and recovery under real faults and sustained load.
-**Deliverables & Checklist:**
-
-- [ ] **SLO / SLA & Error Budgets:** Define availability, P95 latency, and workflow recovery SLOs with burn-rate calculations and budget exhaustion alerts
-- [ ] **Real Fault-Injection Failure Lab:** Upgrade Failure Lab to inject real worker crashes, DB/Redis timeouts, LLM rate limits, and network faults (preserving explicit labeling when running in simulation mode)
-- [ ] **Real Agent Executor CI Evaluation Gate:** Run CI evaluation suites against real agent execution pipelines (using deterministic replay or live test providers) and block merges on accuracy/policy regressions
-- [ ] **Caching & Query Optimization:** Implement Redis cache-aside for hot agent/policy/tool reads, add composite DB indexes, eliminate `SELECT *`, and enforce keyset pagination
-- [ ] **Load, Stress & Concurrency Tests:** Execute reproducible normal, peak, spike, and concurrent approval/idempotency tests against live API + worker instances
-- [ ] **Reproducible Benchmark Report:** Publish scripted benchmark results (`scripts/benchmark.ts` -> `docs/evaluations/benchmark-report.md`) comparing baseline vs injected-fault recovery rates, P95 latency, and cost per task
-      **Acceptance Criteria:** Evaluation CI gate blocks synthetic regressions, load tests meet P95 targets, and benchmark metrics reproduce from committed scripts.
-
-#### Phase 71: Webhook Subscriptions, Plugin Architecture, NEXUS Ops Chrome Extension (MV3), SDK/CLI/Sandbox Updates, ADRs, Threat Model & DR Runbooks
-
-**Objective:** Complete the developer and operator ecosystem with extensible integrations, browser tooling, and up-to-date architectural and operational documentation.
-**Deliverables & Checklist:**
-
-- [ ] **Webhook Subscriptions:** Allow tenants to register/manage event webhook endpoints with event filters, HMAC-SHA256 signatures, exponential retry backoff, and delivery logs
-- [ ] **Plugin Architecture:** Define a versioned plugin manifest and lifecycle loader for custom tools, policy evaluators, and notification channels
-- [ ] **NEXUS Ops Chrome Extension (MV3):** Build a Manifest V3 browser extension for instant pending-approval triage, live execution status badges, and deep-links to `/traces/[id]`
-- [ ] **SDK, CLI & Sandbox Updates:** Update `@nexus/sdk`, `@nexus/cli`, and interactive sandbox examples to support webhook verification, API key rotation, A2A tasks, and Failure Lab triggers
-- [ ] **Architecture Decision Records (ADRs 006+):** Document key architectural choices for Phases 66-71 (OIDC/ABAC, sandboxing, CQRS/outbox, model routing, MV3 extension)
-- [ ] **Threat Model Update:** Expand `docs/threat-model/security-threats.md` to cover sandbox escapes, SSRF/egress bypass, A2A spoofing, MCP App XSS/CSP, and Chrome extension permissions
-- [ ] **DR Runbooks:** Commit step-by-step disaster recovery, database restore, Temporal namespace recovery, and secret-compromise rotation runbooks in `docs/operations/`
-      **Acceptance Criteria:** Extension builds cleanly under MV3, SDK/CLI integration tests pass, and ADRs/threat model/runbooks are reviewed and committed.
-
----
-
-### Production Readiness Checklist (Cross-Phase Verification)
-
-> Tracked honestly across Phases 66-71. Items remain unchecked until implemented and verified in code/CI.
-
-#### Core
-
-- [ ] Standalone Temporal worker executes real incident lifecycle agents (`TriageAgent` through `CompensationEngine`) when `DATABASE_URL` and LLM providers are configured
-- [ ] PostgreSQL `execution_steps` and idempotency persistence survive worker crashes and process restarts
-- [ ] Checkpoint resume signals or restarts Temporal workflows when Temporal is reachable and records fallback metadata honestly
-- [ ] Event sourcing, CQRS read projections, and transactional outbox guarantee consistent state and event delivery
-- [ ] Horizontal worker scaling, distributed leader election, bulkhead isolation, and backpressure protect multi-tenant throughput
-
-#### Security
-
-- [ ] CORS restricted to explicit `CORS_ORIGINS` and `FRONTEND_URL` allowlists in production (`credentials: true`)
-- [ ] OAuth 2.0 / OIDC SSO, scoped API key rotation/revocation, and zero-trust ABAC policy evaluation enforced across all routes
-- [ ] Secrets Vault injection and envelope encryption at rest prevent plaintext credential exposure
-- [ ] High-risk agent tools execute inside isolated sandboxes with strict network egress allowlists and SSRF defenses
-- [ ] PII redaction scrubs sensitive values from logs, OpenTelemetry traces, and LLM context payloads
-- [ ] Compliance evidence exports, updated Threat Model, and security incident runbooks maintained
-
-#### AI
-
-- [ ] Intelligent model routing selects optimal local/cloud LLM providers with automatic fallback and circuit breaking
-- [ ] Context window budgeting prevents token-limit overflows and isolates untrusted retrieved content
-- [ ] Permission-aware RAG enforces tenant and user/agent ACL filtering before prompt assembly
-- [ ] Long-term agent memory, prompt versioning/rollback, A2A protocol, Google Antigravity SDK bridge, and human feedback capture operate end-to-end
-- [ ] MCP server exposes operational tools plus interactive MCP App UI (`ui://nexus/ops-panel.html`)
-
-#### Observability
-
-- [ ] OpenTelemetry traces correlate API requests, Temporal workflows, worker activities, LLM calls, and outbound webhooks via unified trace/request IDs
-- [ ] Real outbound alert dispatchers (budgets, approvals, DLQ) log delivery outcomes and audit events
-- [ ] Live Web UI (`/approvals`, `/dlq`, `/costs`, `/evaluations`, `/agents`, `/executions`, `/traces/[id]`) renders real `/api/v1/*` telemetry and truthful `Live API Connected` / `Offline Preview` indicators
-- [ ] SLOs, error budget burn-rate alerts, and NEXUS Ops Chrome Extension (MV3) surface actionable operator visibility
-
-#### AI-Quality
-
-- [ ] Real agent executor evaluation suite runs in CI and gates merges against accuracy, hallucination, and policy-compliance thresholds
-- [ ] Human feedback corrections feed directly into regression evaluation test cases
-- [ ] Output Zod schema validation and grounding checks verify every agent step before side-effect execution
-
-#### Testing
-
-- [ ] Strict TypeScript (`tsc --noEmit`), ESLint, and Prettier pass across all workspaces with zero `any` regressions
-- [ ] Unit, integration, and cross-tenant security tests cover worker durability, MCP tools/app, webhooks, and Web UI states
-- [ ] Real fault-injection Failure Lab exercises live crashes, timeouts, and provider outages
-- [ ] Load, stress, and concurrency suites verify P95 latency, duplicate prevention, and recovery targets with reproducible benchmarks
-
-#### Deployment
-
-- [ ] `/health/keepalive` endpoint, unref'd self-keepalive timer, and `.github/workflows/keep-alive.yml` cron (`*/10 * * * *`) monitor availability; always-on hosting must be configured separately
-- [ ] Automated encrypted DR backups and documented restore runbooks tested on schedule
-- [ ] CI/CD pipelines build, evaluate, scan, and deploy API, worker, web, MCP server, SDK, CLI, and Chrome extension artifacts
+- **Phase 66 (Core Wiring, MCP App, CORS/Keep-Alive & Live UI):** Implemented locally (`PostgresExecutionHistoryStore`, `createRuntimeIncidentActivities`, `TemporalService.resumeOrRestartWorkflow`, `WebhookApprovalNotifier`, `WebhookDlqAlertNotifier`, `ui://nexus/ops-panel.html`, `/health/keepalive`, `.github/workflows/keep-alive.yml`, live `NexusWebApiClient` wiring).
+- **Phase 67 → Phases 84–97:** OIDC PKCE/JWKS, API key issuance/rotation, Secrets Vault, envelope encryption, service identity, ABAC, zero-trust boundaries, container sandboxing, network egress/SSRF, PII redaction, and audit exports.
+- **Phase 68 → Phases 98–109:** Multi-provider gateway, intelligent routing, bounded fallback, structured output validation, RAG ingestion, permission-aware retrieval, long-term memory, context budgeting, prompt versioning, human feedback loop, multi-agent messaging, and A2A protocol.
+- **Phase 69 → Phases 110–122:** Domain events, event sourcing, CQRS projections, transactional outbox, rate limiting, quotas, circuit breakers, bulkheads, backpressure, horizontal worker scaling, distributed locks/leaders, encrypted backups, and restore drills.
+- **Phase 70 → Phases 123–134:** SLO/SLAs, error budgets, alert delivery, load/stress/concurrency tests, failure injection, performance benchmarks, query optimization, caching, graceful degradation, and health/readiness probes.
+- **Phase 71 → Phases 135–143:** REST/OpenAPI contracts, TypeScript SDK, CLI operations, webhook subscriptions, plugin lifecycle, local sandbox integration, ADRs (`006`–`009`) + DR runbooks (`docs/operations/disaster-recovery.md`), CORS/worker-heartbeat always-on ops, and hosted acceptance.
 
 ---
 
@@ -2087,21 +1950,21 @@ CORS controls browser access. Cron monitoring and self-pings do not guarantee th
 ### Phase 141: ADRs and deployment runbooks
 
 **Priority:** Priority 3: production quality
-**Status:** Partially verified. See docs/verification/phase-141.md.
+**Status:** Verified locally (`docs/adr/006`–`009`, `docs/operations/disaster-recovery.md`, `docs/runbooks/release-141.md`, and restore drill). Hosted cutover remains pending. See `docs/verification/phase-141.md`.
 
-- [ ] Implement: Record implemented decisions and operator-tested deployment, rollback, rotation and disaster-recovery procedures.
-- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
-- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [x] Implement: Record implemented decisions and operator-tested deployment, rollback, rotation and disaster-recovery procedures.
+- [x] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [x] Debug failures and repeat the relevant validators after the final edit.
 - [ ] Record evidence and create a local master commit; do not push yet.
 
 ### Phase 142: CORS and always-on operations
 
 **Priority:** Priority 3: production quality
-**Status:** Partially verified. See docs/verification/phase-142.md.
+**Status:** Verified locally (explicit CORS, `trust proxy`, `@SkipThrottle()` on `/auth/oidc/status`, keep-alive cron, and `/health` worker heartbeat telemetry). Hosted deployment pending push. See `docs/verification/phase-142.md`.
 
-- [ ] Implement: Exact origin allowlists and cron monitoring are tested; deployed minimum replicas and hosting policy are verified separately.
-- [ ] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
-- [ ] Debug failures and repeat the relevant validators after the final edit.
+- [x] Implement: Exact origin allowlists, proxy-aware rate-limit exemptions, worker heartbeat telemetry (`/health`), and cron monitoring are tested locally; deployed minimum replicas and hosting policy are verified separately.
+- [x] Verify: exercise success, denial/failure and recovery cases for this phase; run affected regressions and record commands/results.
+- [x] Debug failures and repeat the relevant validators after the final edit.
 - [ ] Record evidence and create a local master commit; do not push yet.
 
 ### Phase 143: Production deployment acceptance

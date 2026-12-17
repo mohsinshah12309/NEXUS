@@ -1,0 +1,14 @@
+{
+  "objective": "Implement NEXUS production expansion phases 72-143",
+  "acceptance_criteria": [
+    "72 additional phases tracked honestly",
+    "Each implemented phase has passing relevant validation and a local master commit",
+    "No push until final completion",
+    "Preserve pre-existing working changes"
+  ],
+  "allowed_write_scope": ["D:/Projects/NEXUS"],
+  "budget": "balanced",
+  "risk": "high",
+  "mode": "implement",
+  "verification": "impact"
+}

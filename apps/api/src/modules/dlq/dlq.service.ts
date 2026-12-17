@@ -42,6 +42,30 @@ export interface DlqAlertNotifier {
   notifyOrgAdmin(alert: DlqThresholdAlertPayload): Promise<void>;
 }
 
+export interface DlqWebhookDeliveryRecord {
+  readonly alert: DlqThresholdAlertPayload;
+  readonly webhookUrl: string | null;
+  readonly status: 'delivered' | 'failed' | 'unconfigured';
+  readonly httpStatus?: number | undefined;
+  readonly error?: string | undefined;
+  readonly attemptedAt: string;
+}
+
+function parseDlqWebhookUrl(rawUrl: string | undefined): string | null {
+  if (rawUrl === undefined || rawUrl.trim().length === 0) {
+    return null;
+  }
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null;
+    }
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
 export class StubDlqAlertNotifier implements DlqAlertNotifier {
   private readonly logger = new Logger(StubDlqAlertNotifier.name);
   readonly sentAlerts: DlqThresholdAlertPayload[] = [];
@@ -57,6 +81,89 @@ export class StubDlqAlertNotifier implements DlqAlertNotifier {
         latestExecutionId: alert.latestExecutionId,
       })
     );
+  }
+}
+
+/**
+ * Real outbound webhook notifier for DLQ threshold alerts.
+ * Reads DLQ_ALERT_WEBHOOK_URL (or injected URL) and degrades safely to structured logging when unconfigured.
+ */
+export class WebhookDlqAlertNotifier implements DlqAlertNotifier {
+  private readonly logger = new Logger(WebhookDlqAlertNotifier.name);
+  readonly sentAlerts: DlqThresholdAlertPayload[] = [];
+  readonly deliveryHistory: DlqWebhookDeliveryRecord[] = [];
+
+  constructor(
+    private readonly webhookUrl?: string | undefined,
+    private readonly fetchImpl: typeof fetch = fetch,
+    private readonly timeoutMs = 3000
+  ) {}
+
+  async notifyOrgAdmin(alert: DlqThresholdAlertPayload): Promise<void> {
+    this.sentAlerts.push(alert);
+    const resolvedUrl = parseDlqWebhookUrl(this.webhookUrl ?? process.env['DLQ_ALERT_WEBHOOK_URL']);
+    const attemptedAt = new Date().toISOString();
+
+    if (resolvedUrl === null) {
+      this.logger.warn(
+        JSON.stringify({
+          event: 'dlq_threshold_exceeded_unconfigured',
+          organizationId: alert.organizationId,
+          pendingCount: alert.pendingCount,
+          threshold: alert.threshold,
+          latestExecutionId: alert.latestExecutionId,
+        })
+      );
+      this.deliveryHistory.push({
+        alert,
+        webhookUrl: null,
+        status: 'unconfigured',
+        attemptedAt,
+      });
+      return;
+    }
+
+    try {
+      const response = await this.fetchImpl(resolvedUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ event: 'dlq_threshold_exceeded', ...alert }),
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+
+      if (response.ok) {
+        this.deliveryHistory.push({
+          alert,
+          webhookUrl: resolvedUrl,
+          status: 'delivered',
+          httpStatus: response.status,
+          attemptedAt,
+        });
+        return;
+      }
+
+      this.logger.warn(
+        `DLQ alert webhook to ${resolvedUrl} returned HTTP ${response.status} (org=${alert.organizationId})`
+      );
+      this.deliveryHistory.push({
+        alert,
+        webhookUrl: resolvedUrl,
+        status: 'failed',
+        httpStatus: response.status,
+        error: `HTTP ${response.status}`,
+        attemptedAt,
+      });
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`DLQ alert webhook to ${resolvedUrl} failed: ${message}`);
+      this.deliveryHistory.push({
+        alert,
+        webhookUrl: resolvedUrl,
+        status: 'failed',
+        error: message,
+        attemptedAt,
+      });
+    }
   }
 }
 
@@ -156,6 +263,7 @@ export function serializeDlqToCsv(entries: readonly DeadLetterQueueItemResponseD
 export class DlqService {
   private readonly alertThreshold: number;
   private readonly alertNotifier: DlqAlertNotifier;
+  private readonly fallbackWebhookNotifier = new WebhookDlqAlertNotifier();
 
   constructor(
     private readonly dlqStore: DlqStore,
@@ -163,7 +271,7 @@ export class DlqService {
     @Optional() @Inject(DLQ_ALERT_NOTIFIER_TOKEN) alertNotifier?: DlqAlertNotifier,
     @Optional() thresholdOverride?: number
   ) {
-    this.alertNotifier = alertNotifier ?? new StubDlqAlertNotifier();
+    this.alertNotifier = alertNotifier ?? new WebhookDlqAlertNotifier();
     const envThreshold = Number(process.env['DLQ_ALERT_THRESHOLD'] ?? DEFAULT_DLQ_ALERT_THRESHOLD);
     const resolved =
       thresholdOverride ??
@@ -211,14 +319,21 @@ export class DlqService {
     });
 
     if (pendingItems.length > this.alertThreshold) {
-      await this.alertNotifier.notifyOrgAdmin({
+      const alertPayload: DlqThresholdAlertPayload = {
         organizationId: params.organizationId,
         pendingCount: pendingItems.length,
         threshold: this.alertThreshold,
         latestEntryId: entry.id,
         latestExecutionId: entry.executionId,
         triggeredAt: new Date().toISOString(),
-      });
+      };
+      await this.alertNotifier.notifyOrgAdmin(alertPayload);
+      if (
+        this.alertNotifier instanceof StubDlqAlertNotifier &&
+        (process.env['DLQ_ALERT_WEBHOOK_URL']?.trim().length ?? 0) > 0
+      ) {
+        await this.fallbackWebhookNotifier.notifyOrgAdmin(alertPayload);
+      }
 
       await this.auditService.recordSecurityEvent({
         organizationId: params.organizationId,

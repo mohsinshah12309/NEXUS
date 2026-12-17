@@ -1,0 +1,49 @@
+name: Keep-Alive Heartbeat
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping-keepalive:
+    name: Ping NEXUS Keep-Alive Endpoints
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping API keep-alive endpoint
+        env:
+          NEXUS_KEEPALIVE_URL: ${{ secrets.NEXUS_KEEPALIVE_URL }}
+        run: |
+          if [ -z "$NEXUS_KEEPALIVE_URL" ]; then
+            echo "NEXUS_KEEPALIVE_URL secret is not configured; skipping API keep-alive ping."
+            exit 0
+          fi
+
+          BASE_URL="${NEXUS_KEEPALIVE_URL%/}"
+          case "$BASE_URL" in
+            */health/keepalive)
+              TARGET_URL="$BASE_URL"
+              ;;
+            *)
+              TARGET_URL="${BASE_URL}/health/keepalive"
+              ;;
+          esac
+
+          echo "Pinging API keep-alive endpoint: $TARGET_URL"
+          curl -fsS --max-time 45 --retry 2 --retry-delay 5 "$TARGET_URL" >/dev/null
+          echo "API keep-alive ping succeeded."
+
+      - name: Ping Web frontend URL (optional)
+        env:
+          NEXUS_FRONTEND_URL: ${{ secrets.NEXUS_FRONTEND_URL }}
+        run: |
+          if [ -z "$NEXUS_FRONTEND_URL" ]; then
+            echo "NEXUS_FRONTEND_URL secret is not configured; skipping frontend ping."
+            exit 0
+          fi
+
+          echo "Pinging frontend URL: $NEXUS_FRONTEND_URL"
+          curl -fsS --max-time 30 --retry 1 "$NEXUS_FRONTEND_URL" >/dev/null || echo "Frontend ping returned non-2xx; continuing without failing keep-alive."

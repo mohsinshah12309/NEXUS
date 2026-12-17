@@ -1,6 +1,6 @@
 /**
  * @nexus/mcp-server - NEXUS Model Context Protocol Server
- * Phase 55: Read-only MCP tool server with API-key auth, audit logging & @modelcontextprotocol/sdk
+ * Phase 55 & Phase 66: MCP Tool Server, Action Guards, Audit Logging & Interactive MCP App UI
  */
 
 import crypto from 'node:crypto';
@@ -11,6 +11,14 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 
+import {
+  NEXUS_MCP_APP_MIME_TYPE,
+  NEXUS_MCP_APP_RESOURCE_URI,
+  buildNexusOpsPanelHtml,
+} from './ops-panel-app';
+
+export { NEXUS_MCP_APP_MIME_TYPE, NEXUS_MCP_APP_RESOURCE_URI, buildNexusOpsPanelHtml };
+
 export interface McpAuditEntry {
   readonly timestamp: string;
   readonly toolName: string;
@@ -19,6 +27,20 @@ export interface McpAuditEntry {
   readonly readOnlyEnforced: boolean;
   readonly durationMs: number;
   readonly reason?: string | undefined;
+}
+
+export interface TriggerIncidentInput {
+  readonly title: string;
+  readonly severity: 'low' | 'medium' | 'high' | 'critical';
+  readonly description: string;
+  readonly source?: string | undefined;
+  readonly autoApprove?: boolean | undefined;
+}
+
+export interface DecideApprovalInput {
+  readonly approvalId: string;
+  readonly decision: 'approve' | 'reject';
+  readonly comment?: string | undefined;
 }
 
 export interface NexusMcpDataProvider {
@@ -32,12 +54,15 @@ export interface NexusMcpDataProvider {
     readonly limit: number;
   }): Promise<unknown>;
   listPendingApprovals(limit: number): Promise<unknown>;
+  triggerIncident?(input: TriggerIncidentInput): Promise<unknown>;
+  decideApproval?(input: DecideApprovalInput): Promise<unknown>;
 }
 
 export interface NexusMcpServerConfig {
   readonly apiBaseUrl: string;
   readonly expectedApiKey: string;
   readonly readOnly?: boolean | undefined;
+  readonly defaultApiKey?: string | undefined;
   readonly dataProvider?: NexusMcpDataProvider | undefined;
   readonly fetchImpl?: typeof fetch | undefined;
   readonly onAuditLog?: ((entry: McpAuditEntry) => void) | undefined;
@@ -50,8 +75,25 @@ export const NEXUS_MCP_READONLY_TOOLS = [
   'nexus_approvals_pending',
 ] as const;
 
+export const NEXUS_MCP_ACTION_TOOLS = ['nexus_incident_trigger', 'nexus_approval_decide'] as const;
+
+export const NEXUS_MCP_APP_TOOL = 'nexus_ops_panel' as const;
+
+export type NexusMcpToolName =
+  | (typeof NEXUS_MCP_READONLY_TOOLS)[number]
+  | (typeof NEXUS_MCP_ACTION_TOOLS)[number]
+  | typeof NEXUS_MCP_APP_TOOL
+  | 'nexus_mutating_action';
+
 function hashApiKeyFingerprint(rawKey: string): string {
   return crypto.createHash('sha256').update(rawKey).digest('hex').slice(0, 12);
+}
+
+function toStructuredObject(value: unknown): Record<string, unknown> {
+  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+    return value as Record<string, unknown>;
+  }
+  return { data: value };
 }
 
 export function extractMcpApiKey(
@@ -96,17 +138,23 @@ export function createHttpMcpDataProvider(params: {
   const baseUrl = params.apiBaseUrl.replace(/\/+$/, '');
   const fetchFn = params.fetchImpl ?? fetch;
 
-  async function fetchJson(path: string): Promise<unknown> {
+  async function requestJson(
+    method: 'GET' | 'POST',
+    path: string,
+    body?: unknown
+  ): Promise<unknown> {
     const response = await fetchFn(`${baseUrl}${path}`, {
-      method: 'GET',
+      method,
       headers: {
         Accept: 'application/json',
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         'X-Nexus-Api-Key': params.apiKey,
         Authorization: `Bearer ${params.apiKey}`,
       },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
     if (!response.ok) {
-      throw new Error(`NEXUS API error (${response.status}) on GET ${path}`);
+      throw new Error(`NEXUS API error (${response.status}) on ${method} ${path}`);
     }
     return response.json() as Promise<unknown>;
   }
@@ -115,17 +163,30 @@ export function createHttpMcpDataProvider(params: {
     listExecutions: ({ status, limit }): Promise<unknown> => {
       const qs = new URLSearchParams({ limit: String(limit) });
       if (status !== undefined) qs.set('status', status);
-      return fetchJson(`/executions/search?${qs.toString()}`);
+      return requestJson('GET', `/executions/search?${qs.toString()}`);
     },
     inspectExecution: (executionId): Promise<unknown> =>
-      fetchJson(`/executions/${encodeURIComponent(executionId)}`),
+      requestJson('GET', `/executions/${encodeURIComponent(executionId)}`),
     listAgents: ({ status, limit }): Promise<unknown> => {
       const qs = new URLSearchParams({ limit: String(limit) });
       if (status !== undefined) qs.set('status', status);
-      return fetchJson(`/agents?${qs.toString()}`);
+      return requestJson('GET', `/agents?${qs.toString()}`);
     },
     listPendingApprovals: (limit): Promise<unknown> =>
-      fetchJson(`/approvals?status=pending&limit=${limit}`),
+      requestJson('GET', `/approvals/pending?limit=${limit}`),
+    triggerIncident: (input): Promise<unknown> =>
+      requestJson('POST', '/incidents', {
+        title: input.title,
+        severity: input.severity,
+        description: input.description,
+        source: input.source ?? 'mcp',
+        ...(input.autoApprove !== undefined ? { autoApprove: input.autoApprove } : {}),
+      }),
+    decideApproval: (input): Promise<unknown> =>
+      requestJson('POST', `/approvals/${encodeURIComponent(input.approvalId)}/decision`, {
+        decision: input.decision,
+        ...(input.comment !== undefined ? { comment: input.comment } : {}),
+      }),
   };
 }
 
@@ -133,6 +194,7 @@ export class NexusMcpController {
   private readonly server: McpServer;
   private readonly readOnly: boolean;
   private readonly expectedApiKey: string;
+  private readonly defaultApiKey: string | undefined;
   private readonly provider: NexusMcpDataProvider;
   private readonly auditEntries: McpAuditEntry[] = [];
   private readonly onAuditLog?: ((entry: McpAuditEntry) => void) | undefined;
@@ -140,6 +202,7 @@ export class NexusMcpController {
   constructor(config: NexusMcpServerConfig) {
     this.readOnly = config.readOnly ?? true;
     this.expectedApiKey = config.expectedApiKey;
+    this.defaultApiKey = config.defaultApiKey;
     this.onAuditLog = config.onAuditLog;
     this.provider =
       config.dataProvider ??
@@ -154,6 +217,7 @@ export class NexusMcpController {
       version: '1.0.0',
     });
 
+    this.registerBuiltinResources();
     this.registerBuiltinTools();
   }
 
@@ -174,6 +238,38 @@ export class NexusMcpController {
     this.onAuditLog?.(entry);
   }
 
+  private registerBuiltinResources(): void {
+    this.server.registerResource(
+      'nexus_ops_panel_ui',
+      NEXUS_MCP_APP_RESOURCE_URI,
+      {
+        title: 'NEXUS Operations Panel',
+        description:
+          'Interactive self-contained MCP App HTML UI for inspecting NEXUS executions, agents, and pending approvals.',
+        mimeType: NEXUS_MCP_APP_MIME_TYPE,
+        _meta: {
+          ui: {
+            prefersBorder: true,
+          },
+        },
+      },
+      async (uri) => ({
+        contents: [
+          {
+            uri: uri.href,
+            mimeType: NEXUS_MCP_APP_MIME_TYPE,
+            text: buildNexusOpsPanelHtml(),
+            _meta: {
+              ui: {
+                prefersBorder: true,
+              },
+            },
+          },
+        ],
+      })
+    );
+  }
+
   private registerBuiltinTools(): void {
     this.server.registerTool(
       'nexus_executions_list',
@@ -187,6 +283,7 @@ export class NexusMcpController {
           headers: z.record(z.string(), z.string().optional()).optional(),
         },
         annotations: { readOnlyHint: true, destructiveHint: false },
+        _meta: { ui: { visibility: ['model', 'app'] } },
       },
       async (args) =>
         this.executeToolCall('nexus_executions_list', args.headers, () =>
@@ -205,6 +302,7 @@ export class NexusMcpController {
           headers: z.record(z.string(), z.string().optional()).optional(),
         },
         annotations: { readOnlyHint: true, destructiveHint: false },
+        _meta: { ui: { visibility: ['model', 'app'] } },
       },
       async (args) =>
         this.executeToolCall('nexus_executions_inspect', args.headers, () =>
@@ -224,6 +322,7 @@ export class NexusMcpController {
           headers: z.record(z.string(), z.string().optional()).optional(),
         },
         annotations: { readOnlyHint: true, destructiveHint: false },
+        _meta: { ui: { visibility: ['model', 'app'] } },
       },
       async (args) =>
         this.executeToolCall('nexus_agents_list', args.headers, () =>
@@ -242,21 +341,247 @@ export class NexusMcpController {
           headers: z.record(z.string(), z.string().optional()).optional(),
         },
         annotations: { readOnlyHint: true, destructiveHint: false },
+        _meta: { ui: { visibility: ['model', 'app'] } },
       },
       async (args) =>
         this.executeToolCall('nexus_approvals_pending', args.headers, () =>
           this.provider.listPendingApprovals(args.limit)
         )
     );
+
+    this.server.registerTool(
+      'nexus_incident_trigger',
+      {
+        title: 'Trigger NEXUS Incident',
+        description:
+          'Create and trigger a NEXUS incident workflow (mutating; requires explicit readOnly: false guard override).',
+        inputSchema: {
+          title: z.string().min(1),
+          severity: z.enum(['low', 'medium', 'high', 'critical']),
+          description: z.string().min(1),
+          source: z.string().optional(),
+          autoApprove: z.boolean().optional(),
+          headers: z.record(z.string(), z.string().optional()).optional(),
+        },
+        annotations: { readOnlyHint: false, destructiveHint: false },
+        _meta: { ui: { visibility: ['model', 'app'] } },
+      },
+      async (args) =>
+        this.executeToolCall(
+          'nexus_incident_trigger',
+          args.headers,
+          () =>
+            this.runTriggerIncident({
+              title: args.title,
+              severity: args.severity,
+              description: args.description,
+              source: args.source,
+              autoApprove: args.autoApprove,
+            }),
+          true
+        )
+    );
+
+    this.server.registerTool(
+      'nexus_approval_decide',
+      {
+        title: 'Decide Pending Approval',
+        description:
+          'Approve or reject a pending NEXUS human-in-the-loop approval request (mutating; requires explicit readOnly: false guard override).',
+        inputSchema: {
+          approvalId: z.string().min(1),
+          decision: z.enum(['approve', 'reject']),
+          comment: z.string().optional(),
+          headers: z.record(z.string(), z.string().optional()).optional(),
+        },
+        annotations: { readOnlyHint: false, destructiveHint: true },
+        _meta: { ui: { visibility: ['model', 'app'] } },
+      },
+      async (args) =>
+        this.executeToolCall(
+          'nexus_approval_decide',
+          args.headers,
+          () =>
+            this.runDecideApproval({
+              approvalId: args.approvalId,
+              decision: args.decision,
+              comment: args.comment,
+            }),
+          true
+        )
+    );
+
+    this.server.registerTool(
+      NEXUS_MCP_APP_TOOL,
+      {
+        title: 'NEXUS Operations Panel',
+        description:
+          'Open the interactive NEXUS Operations Panel MCP App showing live executions, agents, and pending approvals.',
+        inputSchema: {
+          view: z.enum(['overview', 'executions', 'approvals', 'agents']).optional(),
+          limit: z.number().int().min(1).max(50).optional(),
+          headers: z.record(z.string(), z.string().optional()).optional(),
+        },
+        annotations: { readOnlyHint: true, destructiveHint: false },
+        _meta: {
+          ui: {
+            resourceUri: NEXUS_MCP_APP_RESOURCE_URI,
+            visibility: ['model', 'app'],
+          },
+          'com.google.antigravity/ui': {
+            entrypoints: [
+              { type: 'aux_pane', title: 'NEXUS Ops' },
+              { type: 'global', title: 'NEXUS Ops' },
+            ],
+          },
+        },
+      },
+      async (args) =>
+        this.executeOpsPanelCall(args.headers, {
+          view: args.view ?? 'overview',
+          limit: args.limit ?? 10,
+        })
+    );
+  }
+
+  private async runTriggerIncident(input: TriggerIncidentInput): Promise<unknown> {
+    if (this.provider.triggerIncident === undefined) {
+      throw new Error('Data provider does not implement triggerIncident');
+    }
+    return this.provider.triggerIncident(input);
+  }
+
+  private async runDecideApproval(input: DecideApprovalInput): Promise<unknown> {
+    if (this.provider.decideApproval === undefined) {
+      throw new Error('Data provider does not implement decideApproval');
+    }
+    return this.provider.decideApproval(input);
+  }
+
+  private async buildOpsPanelSnapshot(params: {
+    readonly view: 'overview' | 'executions' | 'approvals' | 'agents';
+    readonly limit: number;
+  }): Promise<Record<string, unknown>> {
+    const [execRes, agentRes, approvalRes] = await Promise.allSettled([
+      this.provider.listExecutions({ limit: params.limit }),
+      this.provider.listAgents({ limit: params.limit }),
+      this.provider.listPendingApprovals(params.limit),
+    ]);
+
+    const errors: Record<string, string> = {};
+    const executions =
+      execRes.status === 'fulfilled'
+        ? execRes.value
+        : ((errors['executions'] =
+            execRes.reason instanceof Error ? execRes.reason.message : String(execRes.reason)),
+          { items: [] });
+    const agents =
+      agentRes.status === 'fulfilled'
+        ? agentRes.value
+        : ((errors['agents'] =
+            agentRes.reason instanceof Error ? agentRes.reason.message : String(agentRes.reason)),
+          { items: [] });
+    const pendingApprovals =
+      approvalRes.status === 'fulfilled'
+        ? approvalRes.value
+        : ((errors['pendingApprovals'] =
+            approvalRes.reason instanceof Error
+              ? approvalRes.reason.message
+              : String(approvalRes.reason)),
+          { items: [] });
+
+    return {
+      view: params.view,
+      readOnly: this.readOnly,
+      generatedAt: new Date().toISOString(),
+      executions,
+      agents,
+      pendingApprovals,
+      errors,
+    };
+  }
+
+  private async executeOpsPanelCall(
+    headers: Readonly<Record<string, string | undefined>> | undefined,
+    params: {
+      readonly view: 'overview' | 'executions' | 'approvals' | 'agents';
+      readonly limit: number;
+    }
+  ): Promise<CallToolResult> {
+    const startedAt = Date.now();
+    const providedKey = extractMcpApiKey(headers, this.defaultApiKey);
+    const fingerprint = providedKey !== null ? hashApiKeyFingerprint(providedKey) : null;
+
+    if (!verifyMcpApiKey({ providedKey, expectedApiKey: this.expectedApiKey })) {
+      this.recordAudit({
+        timestamp: new Date().toISOString(),
+        toolName: NEXUS_MCP_APP_TOOL,
+        outcome: 'denied',
+        keyFingerprint: fingerprint,
+        readOnlyEnforced: this.readOnly,
+        durationMs: Date.now() - startedAt,
+        reason: 'Invalid or missing MCP API key header (X-Nexus-Api-Key or Bearer)',
+      });
+      return {
+        isError: true,
+        content: [{ type: 'text', text: 'Unauthorized: invalid or missing MCP API key header' }],
+      };
+    }
+
+    try {
+      const snapshot = await this.buildOpsPanelSnapshot(params);
+      this.recordAudit({
+        timestamp: new Date().toISOString(),
+        toolName: NEXUS_MCP_APP_TOOL,
+        outcome: 'allowed',
+        keyFingerprint: fingerprint,
+        readOnlyEnforced: this.readOnly,
+        durationMs: Date.now() - startedAt,
+      });
+
+      return {
+        content: [
+          {
+            type: 'text',
+            text: `NEXUS Operations Panel snapshot (view=${params.view}, readOnly=${String(this.readOnly)}).`,
+          },
+        ],
+        structuredContent: snapshot,
+      };
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'Unknown MCP App snapshot failure';
+      this.recordAudit({
+        timestamp: new Date().toISOString(),
+        toolName: NEXUS_MCP_APP_TOOL,
+        outcome: 'error',
+        keyFingerprint: fingerprint,
+        readOnlyEnforced: this.readOnly,
+        durationMs: Date.now() - startedAt,
+        reason: msg,
+      });
+      return {
+        isError: true,
+        content: [{ type: 'text', text: msg }],
+      };
+    }
   }
 
   async invokeToolForTest(
-    toolName: (typeof NEXUS_MCP_READONLY_TOOLS)[number] | 'nexus_mutating_action',
+    toolName: NexusMcpToolName,
     params: {
       readonly headers?: Readonly<Record<string, string | undefined>> | undefined;
       readonly executionId?: string | undefined;
       readonly status?: string | undefined;
       readonly limit?: number | undefined;
+      readonly title?: string | undefined;
+      readonly severity?: 'low' | 'medium' | 'high' | 'critical' | undefined;
+      readonly description?: string | undefined;
+      readonly source?: string | undefined;
+      readonly autoApprove?: boolean | undefined;
+      readonly approvalId?: string | undefined;
+      readonly decision?: 'approve' | 'reject' | undefined;
+      readonly comment?: string | undefined;
+      readonly view?: 'overview' | 'executions' | 'approvals' | 'agents' | undefined;
     }
   ): Promise<CallToolResult> {
     if (toolName === 'nexus_mutating_action') {
@@ -285,6 +610,37 @@ export class NexusMcpController {
         return this.executeToolCall(toolName, params.headers, () =>
           this.provider.listPendingApprovals(params.limit ?? 20)
         );
+      case 'nexus_incident_trigger':
+        return this.executeToolCall(
+          toolName,
+          params.headers,
+          () =>
+            this.runTriggerIncident({
+              title: params.title ?? 'MCP Incident',
+              severity: params.severity ?? 'high',
+              description: params.description ?? 'Triggered via MCP',
+              source: params.source,
+              autoApprove: params.autoApprove,
+            }),
+          true
+        );
+      case 'nexus_approval_decide':
+        return this.executeToolCall(
+          toolName,
+          params.headers,
+          () =>
+            this.runDecideApproval({
+              approvalId: params.approvalId ?? '',
+              decision: params.decision ?? 'approve',
+              comment: params.comment,
+            }),
+          true
+        );
+      case 'nexus_ops_panel':
+        return this.executeOpsPanelCall(params.headers, {
+          view: params.view ?? 'overview',
+          limit: params.limit ?? 10,
+        });
     }
   }
 
@@ -295,7 +651,7 @@ export class NexusMcpController {
     isMutating = false
   ): Promise<CallToolResult> {
     const startedAt = Date.now();
-    const providedKey = extractMcpApiKey(headers);
+    const providedKey = extractMcpApiKey(headers, this.defaultApiKey);
     const fingerprint = providedKey !== null ? hashApiKeyFingerprint(providedKey) : null;
 
     if (this.readOnly && isMutating) {
@@ -342,6 +698,7 @@ export class NexusMcpController {
       });
       return {
         content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        structuredContent: toStructuredObject(result),
       };
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : 'Unknown MCP tool failure';

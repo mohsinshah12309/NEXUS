@@ -3,7 +3,7 @@
  * Phase 40: Hard Spending Limits (80% Alert, 100% Block on New Executions, Carry-Over & Monthly Reset)
  */
 
-import { HttpException, HttpStatus, Injectable, Optional } from '@nestjs/common';
+import { HttpException, HttpStatus, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 
 import type {
   BudgetCheckRequestDTO,
@@ -17,6 +17,9 @@ import { AuditService } from '../audit/audit.service';
 
 import { CostsStore, type PersistedBudgetLimit } from './costs.store';
 
+export const BUDGET_WEBHOOK_FETCH_TOKEN = 'NEXUS_BUDGET_WEBHOOK_FETCH';
+const DEFAULT_WEBHOOK_TIMEOUT_MS = 3000;
+
 export interface DispatchedBudgetAlert {
   readonly organizationId: string;
   readonly budgetId: string;
@@ -27,6 +30,24 @@ export interface DispatchedBudgetAlert {
   readonly effectiveLimitUsd: number;
   readonly webhookUrl: string | null;
   readonly dispatchedAt: string;
+  readonly deliveryStatus?: 'delivered' | 'failed' | 'skipped' | undefined;
+  readonly httpStatus?: number | undefined;
+  readonly deliveryError?: string | undefined;
+}
+
+function parseHttpWebhookUrl(rawUrl: string | null | undefined): string | null {
+  if (rawUrl === null || rawUrl === undefined || rawUrl.trim().length === 0) {
+    return null;
+  }
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null;
+    }
+    return parsed.toString();
+  } catch {
+    return null;
+  }
 }
 
 export function getBillingMonthWindow(now: Date = new Date()): {
@@ -53,11 +74,13 @@ export function getBillingMonthWindow(now: Date = new Date()): {
 
 @Injectable()
 export class BudgetsService {
+  private readonly logger = new Logger(BudgetsService.name);
   readonly dispatchedAlerts: DispatchedBudgetAlert[] = [];
 
   constructor(
     private readonly costsStore: CostsStore,
-    @Optional() private readonly auditService?: AuditService
+    @Optional() private readonly auditService?: AuditService,
+    @Optional() @Inject(BUDGET_WEBHOOK_FETCH_TOKEN) private readonly fetchImpl?: typeof fetch
   ) {}
 
   async upsertBudgetLimit(params: {
@@ -319,6 +342,52 @@ export class BudgetsService {
       status.periodMonth
     );
 
+    const dispatchedAt = new Date().toISOString();
+    const validWebhookUrl = parseHttpWebhookUrl(limit.webhookUrl);
+    let deliveryStatus: 'delivered' | 'failed' | 'skipped' = 'skipped';
+    let httpStatus: number | undefined;
+    let deliveryError: string | undefined;
+
+    if (validWebhookUrl !== null) {
+      const webhookPayload = {
+        event: 'budget_threshold_warning',
+        organizationId: limit.organizationId,
+        budgetId: limit.id,
+        agentId: limit.agentId,
+        periodMonth: status.periodMonth,
+        status: status.status,
+        utilizationPct: status.utilizationPct,
+        currentSpendUsd: status.currentSpendUsd,
+        effectiveLimitUsd: status.effectiveLimitUsd,
+        dispatchedAt,
+      };
+      const fetchFn = this.fetchImpl ?? fetch;
+      try {
+        const response = await fetchFn(validWebhookUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(webhookPayload),
+          signal: AbortSignal.timeout(DEFAULT_WEBHOOK_TIMEOUT_MS),
+        });
+        httpStatus = response.status;
+        if (response.ok) {
+          deliveryStatus = 'delivered';
+        } else {
+          deliveryStatus = 'failed';
+          deliveryError = `HTTP ${response.status}`;
+          this.logger.warn(
+            `Budget warning webhook to ${validWebhookUrl} failed with HTTP ${response.status}`
+          );
+        }
+      } catch (error: unknown) {
+        deliveryStatus = 'failed';
+        deliveryError = error instanceof Error ? error.message : String(error);
+        this.logger.warn(
+          `Budget warning webhook to ${validWebhookUrl} threw error: ${deliveryError}`
+        );
+      }
+    }
+
     const alert: DispatchedBudgetAlert = {
       organizationId: limit.organizationId,
       budgetId: limit.id,
@@ -328,9 +397,17 @@ export class BudgetsService {
       currentSpendUsd: status.currentSpendUsd,
       effectiveLimitUsd: status.effectiveLimitUsd,
       webhookUrl: limit.webhookUrl,
-      dispatchedAt: new Date().toISOString(),
+      dispatchedAt,
+      deliveryStatus,
+      ...(httpStatus !== undefined ? { httpStatus } : {}),
+      ...(deliveryError !== undefined ? { deliveryError } : {}),
     };
     this.dispatchedAlerts.push(alert);
+
+    const deliverySummary =
+      validWebhookUrl === null
+        ? 'webhook=unconfigured'
+        : `webhook=${deliveryStatus}${httpStatus !== undefined ? `(${httpStatus})` : ''}`;
 
     await this.auditService?.recordSecurityEvent({
       organizationId: limit.organizationId,
@@ -340,7 +417,7 @@ export class BudgetsService {
       resource: limit.agentId !== null ? `agents/${limit.agentId}/budget` : 'org/budget',
       requiredPermission: 'executions:write',
       outcome: 'allowed',
-      reason: `Budget threshold alert (${status.utilizationPct}% utilized): $${status.currentSpendUsd.toFixed(4)} / $${status.effectiveLimitUsd.toFixed(4)}`,
+      reason: `Budget threshold alert (${status.utilizationPct}% utilized): $${status.currentSpendUsd.toFixed(4)} / $${status.effectiveLimitUsd.toFixed(4)} [${deliverySummary}]`,
       ipAddress: null,
     });
   }

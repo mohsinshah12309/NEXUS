@@ -8,7 +8,7 @@ import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { HealthResponse, type HealthResponseDTO } from '@nexus/contracts';
 
-import { HealthService } from './health.service';
+import { HealthService, type KeepaliveResponse } from './health.service';
 
 @ApiTags('Health')
 @Controller('health')
@@ -21,5 +21,14 @@ export class HealthController {
   async check(): Promise<HealthResponseDTO> {
     const raw = await this.healthService.getHealth();
     return HealthResponse.parse(raw);
+  }
+
+  @Get('keepalive')
+  @ApiOperation({
+    summary: 'Lightweight keep-alive ping for uptime monitors and cold-start prevention',
+  })
+  @ApiOkResponse({ description: 'Lightweight alive status with process uptime and ISO timestamp' })
+  keepalive(): KeepaliveResponse {
+    return this.healthService.getKeepalive();
   }
 }
