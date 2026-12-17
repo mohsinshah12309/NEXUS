@@ -1,0 +1,64 @@
+name: nexus-relay
+services:
+  db:
+    image: postgres:16-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${RELAY_DB_PASSWORD:?set relay database password}
+    volumes:
+      - history:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 5s
+      retries: 20
+    networks: [private]
+  temporal:
+    image: temporalio/auto-setup:1.25.2
+    restart: unless-stopped
+    environment:
+      BIND_ON_IP: 127.0.0.1
+      TEMPORAL_ADDRESS: 127.0.0.1:7233
+      DB: postgres12
+      DB_PORT: "5432"
+      POSTGRES_USER: postgres
+      POSTGRES_PWD: ${RELAY_DB_PASSWORD:?set relay database password}
+      POSTGRES_SEEDS: db
+      DBNAME: nexus_temporal
+      VISIBILITY_DBNAME: nexus_temporal_visibility
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD","temporal","operator","cluster","health","--address","127.0.0.1:7233"]
+      interval: 10s
+      retries: 24
+    networks: [private, outbound]
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.relay
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      NEXUS_RUNTIME_ENV: /run/secrets/runtime
+      NEXUS_WORKER_ENV: /run/secrets/trust
+    secrets: [runtime, trust]
+    depends_on:
+      temporal:
+        condition: service_healthy
+    network_mode: service:temporal
+networks:
+  private:
+    internal: true
+  outbound: {}
+volumes:
+  history: {}
+secrets:
+  runtime:
+    file: ${RELAY_SECRETS:-/etc/nexus}/runtime.env
+  trust:
+    file: ${RELAY_SECRETS:-/etc/nexus}/trust.env

@@ -6,7 +6,7 @@ const { connectAndStartWorker } = require('../apps/worker/dist/worker');
 const { verifyServiceProof } = require('../packages/shared/dist/service-proof');
 const pg = require('../packages/shared/dist/database/postgres');
 const config = (path) => require('dotenv').parse(readFileSync(path));
-const env = config('.env'),
+const env = config(process.env.NEXUS_RUNTIME_ENV ?? '.env'),
   trust = config(process.env.NEXUS_WORKER_ENV ?? process.argv[2]);
 const dbConfig = pg.getPostgresConfigFromEnv(env);
 assert.equal(pg.buildPostgresPoolConfig(dbConfig).ssl.rejectUnauthorized, true);

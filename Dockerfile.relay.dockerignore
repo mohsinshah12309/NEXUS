@@ -1,0 +1,16 @@
+**
+!package.json
+!package-lock.json
+!tsconfig.base.json
+!tsconfig.build.json
+!apps/*/package.json
+!apps/worker/tsconfig.json
+!apps/worker/src/**
+!packages/*/package.json
+!packages/*/tsconfig*.json
+!packages/*/src/**
+!scripts/dashboard-worker.cjs
+**/.env*
+**/*.pem
+**/*.key
+**/node_modules/**
