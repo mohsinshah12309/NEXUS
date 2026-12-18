@@ -10,11 +10,11 @@
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Supabase-blue?logo=postgresql)](https://supabase.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-## Live Demo _(Planned — Phase 62)_
+## Live Deployment
 
-- **Frontend:** https://nexus.vercel.app (Vercel Hobby — free)
-- **Backend API:** https://nexus-api.onrender.com (Render Free — free)
-- **API Health:** `GET https://nexus-api.onrender.com/health`
+- **Frontend (Vercel):** https://nexus-ten-olive-87.vercel.app/dashboard
+- **API Health Proxy:** `GET https://nexus-ten-olive-87.vercel.app/health`
+- **Keep-Alive Ping (Render Backend):** `GET <YOUR_RENDER_API_URL>/health/keepalive` (monitored via `.github/workflows/keep-alive.yml`)
 
 ---
 
@@ -74,17 +74,17 @@ NEXUS provides one control plane for trustworthy AI agent operations:
 
 ## Tech Stack
 
-| Layer                 | Technology                                                             |
-| --------------------- | ---------------------------------------------------------------------- |
-| **Frontend**          | Next.js 14, TypeScript, Tailwind CSS, shadcn/ui, React Flow            |
-| **Backend**           | NestJS, TypeScript, Zod                                                |
-| **Durable Workflows** | Temporal (TypeScript SDK), PostgreSQL                                  |
-| **Document Store**    | MongoDB Atlas (M0 Free)                                                |
-| **AI/LLM**            | Vercel AI SDK, Ollama (local), Groq (free tier)                        |
-| **Observability**     | OpenTelemetry, SigNoz (self-hosted)                                    |
-| **Integrations**      | Model Context Protocol (MCP)                                           |
-| **CI/CD**             | GitHub Actions                                                         |
-| **Hosting**           | Vercel (frontend), Render (backend), Oracle Cloud (optional self-host) |
+| Layer                 | Technology                                                                                 |
+| --------------------- | ------------------------------------------------------------------------------------------ |
+| **Frontend**          | Next.js 14 (App Router), React 18, TypeScript, Tailwind CSS, Lucide Icons                  |
+| **Backend**           | NestJS 10, TypeScript, Zod, Express (`trust proxy`, CORS, `@nestjs/throttler`)             |
+| **Durable Workflows** | Temporal (TypeScript SDK), PostgreSQL (`worker_heartbeats` + execution checkpoints)        |
+| **Document Store**    | MongoDB Atlas (M0 Free)                                                                    |
+| **AI/LLM Gateway**    | Ollama (local default), OpenRouter (`:free` fallback), Groq, OpenAI-compatible + A2A/RAG   |
+| **Observability**     | OpenTelemetry (`OTLPTraceExporter` / Console), W3C `traceparent`, SLO & Error Budgets      |
+| **Integrations**      | Model Context Protocol (`@modelcontextprotocol/sdk` + `ui://nexus/ops-panel.html`), n8n    |
+| **CI/CD**             | GitHub Actions (`ci.yml`, `cd.yml`, `evaluations.yml`, `security.yml`, `keep-alive.yml`)   |
+| **Hosting**           | Vercel Free (Frontend), Render Free (API), Oracle Cloud Always Free ARM / Docker (Workers) |
 
 ## Repository Structure
 
@@ -110,44 +110,45 @@ NEXUS/
 │   ├── docker/           # Docker Compose
 │   └── github-actions/   # CI/CD
 ├── docs/
-│   ├── architecture/
-│   ├── adr/              # Architecture Decision Records
-│   ├── threat-model/
+│   ├── architecture/     # System design docs
+│   ├── adr/              # Architecture Decision Records (001-009)
+│   ├── threat-model/     # Security threat modeling
 │   ├── n8n/workflows/    # Importable n8n automation workflows
-│   └── operations/
-├── scripts/
-├── tests/
-├── phases.md             # 65 implementation phases
+│   ├── operations/       # Deployment & disaster-recovery runbooks
+│   ├── runbooks/         # Release rollback & operator procedures
+│   └── verification/     # Phase-by-phase verification records (72-143)
+├── scripts/              # Automation, DR backup/restore, benchmark & CI eval scripts
+├── tests/                # Unit, integration, functional, security & regression suites
+├── PHASES.md             # 143 implementation phases & single-source-of-truth status
 ├── performance-optimization.md
 ├── security-optimization.md
 ├── engineering-principles.md
 └── README.md
 ```
 
-## 65 Implementation Phases
+## Implementation Roadmap (`PHASES.md`)
 
-The project is organized into 65 detailed phases across 9 tiers (currently completed through **Phase 17**):
+NEXUS tracks **143 phases** across foundation, core durability, enterprise zero-trust security, advanced AI engineering, distributed systems resilience, and production operations:
 
-1. **Foundation & Infrastructure** (Phases 1-7)
-2. **Backend Core & Durable Execution** (Phases 8-13)
-3. **Workflow Engine & Agent Execution** (Phases 14-19)
-4. **Incident Investigation Workflow** (Phases 20-27)
-5. **Reliability & Recovery** (Phases 28-35)
-6. **Observability & Cost** (Phases 36-40)
-7. **Evaluation & Quality** (Phases 41-48)
-8. **Frontend & Developer Experience** (Phases 49-54)
-9. **Integrations & Advanced Features** (Phases 55-65)
+1. **Foundation & Core Platform (Phases 1–65):** Monorepo, polyglot DBs, NestJS API, Temporal workflows, incident agents, policy engine, OTel tracing, evaluations, Next.js UI, MCP server, SDK, CLI, CI/CD.
+2. **Core Runtime Wiring, MCP App, CORS & Live UI (Phase 66):** PostgreSQL worker history, real agent wiring, Temporal resume continuation, outbound webhooks, `ui://nexus/ops-panel.html`, keep-alive crons, and live Web UI `/api/v1/*` sync.
+3. **Production Engineering Expansion (Phases 72–143):**
+   - **Priority 1 — Core (72–83):** Outcome integrity, bounded retries, crash-safe idempotency, agent handoffs, approval correlation, policy enforcement, MCP transport/tools, trace propagation, token/cost accounting, CI evaluation gates.
+   - **Priority 2 — Advanced Engineering (84–109):** OIDC PKCE/JWKS, API key lifecycle, Secrets Vault, envelope encryption, ABAC, container sandboxing, network egress/SSRF, PII redaction, intelligent model routing, RAG + permission-aware retrieval, long-term memory, prompt versioning, human feedback loop, A2A protocol.
+   - **Priority 3 — Production Quality (110–143):** Event sourcing, CQRS, transactional outbox, rate limiting, quotas, circuit breakers, bulkheads, backpressure, worker scaling & heartbeat monitoring, distributed locks, automated backups & restore drills, SLOs/error budgets, load/stress/concurrency suites, ADRs `006`–`009`, DR runbooks, and CORS/keep-alive ops.
 
-See [`phases.md`](./phases.md) for detailed phase descriptions, acceptance criteria, and status tracking.
+See [`PHASES.md`](./PHASES.md) for the complete checklist and verification status.
 
 ## Key Engineering Documents
 
-| Document                                                       | Purpose                                                           |
-| -------------------------------------------------------------- | ----------------------------------------------------------------- |
-| [`phases.md`](./phases.md)                                     | 65 detailed implementation phases with acceptance criteria        |
-| [`performance-optimization.md`](./performance-optimization.md) | Performance SLAs, caching, load testing, monitoring               |
-| [`security-optimization.md`](./security-optimization.md)       | Auth, RBAC, policy-as-code, prompt injection defense, audit       |
-| [`engineering-principles.md`](./engineering-principles.md)     | TypeScript principles, testing, CI/CD, code review, observability |
+| Document                                                                         | Purpose                                                                  |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| [`PHASES.md`](./PHASES.md)                                                       | 143 implementation phases, capability matrix, and verification tracking  |
+| [`docs/operations/deployment.md`](./docs/operations/deployment.md)               | \$0/month deployment guide (Vercel, Render, Oracle ARM, Supabase, Atlas) |
+| [`docs/operations/disaster-recovery.md`](./docs/operations/disaster-recovery.md) | Step-by-step PostgreSQL, Temporal, and secret-rotation DR runbook        |
+| [`performance-optimization.md`](./performance-optimization.md)                   | Performance SLAs, caching, load testing, monitoring                      |
+| [`security-optimization.md`](./security-optimization.md)                         | Auth, RBAC/ABAC, policy-as-code, prompt injection defense, audit         |
+| [`engineering-principles.md`](./engineering-principles.md)                       | TypeScript principles, testing, CI/CD, code review, observability        |
 
 ## Quick Start (Local Development)
 
@@ -192,15 +193,20 @@ npm run n8n:start      # Launch local n8n (D:\n8n-global) for docs/n8n/workflows
 
 ## Environment Variables
 
-| Variable           | Required | Description                                  |
-| ------------------ | -------- | -------------------------------------------- |
-| `MONGODB_URI`      | Yes      | MongoDB Atlas connection string              |
-| `DATABASE_URL`     | Yes      | PostgreSQL (Supabase/Neon) connection string |
-| `JWT_SECRET`       | Yes      | 32+ character random secret                  |
-| `LLM_PROVIDER`     | No       | `ollama` or `groq` (default: `ollama`)       |
-| `GROQ_API_KEY`     | No       | Groq API key (free tier)                     |
-| `TEMPORAL_ADDRESS` | No       | `localhost:7233` (local) or hosted           |
-| `PORT`             | No       | `3000`                                       |
+| Variable                 | Required | Description                                                     |
+| ------------------------ | -------- | --------------------------------------------------------------- |
+| `MONGODB_URI`            | Yes      | MongoDB Atlas connection string                                 |
+| `DATABASE_URL`           | Yes      | PostgreSQL (Supabase/Neon/Local) connection string              |
+| `JWT_SECRET`             | Yes      | 32+ character random secret                                     |
+| `LLM_PROVIDER`           | No       | `ollama`, `openrouter`, `groq`, or `openai` (default: `ollama`) |
+| `LLM_FALLBACK_PROVIDERS` | No       | Comma-separated fallback chain (e.g. `openrouter,groq`)         |
+| `OPENROUTER_API_KEY`     | No       | OpenRouter API key (supports `:free` models)                    |
+| `GROQ_API_KEY`           | No       | Groq API key (free tier)                                        |
+| `TEMPORAL_ADDRESS`       | No       | `localhost:7233` (local) or hosted                              |
+| `CORS_ORIGINS`           | No       | Comma-separated canonical HTTPS origins for production API CORS |
+| `N8N_WEBHOOK_URL`        | No       | Outbound webhook URL for n8n incident intake                    |
+| `KEEPALIVE_PING_URL`     | No       | Optional self-keepalive URL (`GET /health/keepalive`)           |
+| `PORT`                   | No       | `3001` (API) / `3000` (Web)                                     |
 
 ## Security
 
@@ -257,8 +263,8 @@ MIT License — see [LICENSE](LICENSE) for details.
 
 Built by **Mohsin Shah** — demonstrating production-grade TypeScript engineering, distributed systems, AI agent reliability, and platform engineering skills.
 
-**Live Demo:** https://nexus.vercel.app  
-**API:** https://nexus-api.onrender.com/health  
+**Live Frontend:** https://nexus-ten-olive-87.vercel.app/dashboard  
+**API Health:** https://nexus-ten-olive-87.vercel.app/health  
 **Repository:** https://github.com/mohsinshah12309/NEXUS
 
 ---
