@@ -5,7 +5,7 @@
   "description": "NEXUS Next.js Frontend Dashboard",
   "main": "dist/index.js",
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev -p 3000",
     "build": "next build",
     "start": "next start",
     "lint": "eslint src --ext .ts --ext .tsx",
