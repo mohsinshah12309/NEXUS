@@ -27,14 +27,24 @@ async function request<T>(path: string, token: string, body?: unknown): Promise<
     },
     body: JSON.stringify(body),
   });
-  if (!response.ok)
+  if (!response.ok) {
+    let serverMessage: string | undefined;
+    try {
+      const errBody = (await response.json()) as { readonly message?: unknown };
+      if (typeof errBody.message === 'string' && errBody.message.trim().length > 0) {
+        serverMessage = errBody.message.trim();
+      }
+    } catch {
+      // ignore non-JSON error body
+    }
     throw Error(
       response.status === 401
         ? 'Check your email and password, then sign in again.'
         : response.status === 403
           ? 'You do not have permission to do that.'
-          : 'We could not complete your request. Please try again.'
+          : (serverMessage ?? 'We could not complete your request. Please try again.')
     );
+  }
   return (await response.json()) as T;
 }
 export function LiveIncidents({ dashboard = false }: { dashboard?: boolean }): JSX.Element {
@@ -75,6 +85,8 @@ export function LiveIncidents({ dashboard = false }: { dashboard?: boolean }): J
   const [creating, setCreating] = useState(false);
   const [review, setReview] = useState('');
   const [loaded, setLoaded] = useState(false);
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+  const [showPassword, setShowPassword] = useState(false);
   const fields = (form: unknown): Record<string, { value: string }> =>
     (form as { elements: Record<string, { value: string }> }).elements;
   return (
@@ -148,18 +160,45 @@ export function LiveIncidents({ dashboard = false }: { dashboard?: boolean }): J
             onSubmit={(ev) => {
               ev.preventDefault();
               const data = fields(ev.currentTarget);
+              const email = data['email']?.value.trim() ?? '';
+              const password = data['password']?.value ?? '';
+              const organizationName = data['organizationName']?.value.trim() ?? '';
               perform(async () => {
-                const session = await request<{ accessToken: string }>('auth/login', '', {
-                  email: data['email']?.value,
-                  password: data['password']?.value,
-                });
+                const endpoint = authMode === 'signup' ? 'auth/register' : 'auth/login';
+                const payload =
+                  authMode === 'signup'
+                    ? {
+                        email,
+                        password,
+                        ...(organizationName.length >= 2 ? { organizationName } : {}),
+                      }
+                    : { email, password };
+                const session = await request<{ accessToken: string }>(endpoint, '', payload);
                 sessionStorage.setItem('nexus.dashboard', session.accessToken);
                 setToken(session.accessToken);
               });
             }}
           >
-            <h2>Sign in</h2>
-            <p>Use your workspace account to continue.</p>
+            <h2>{authMode === 'signup' ? 'Create account' : 'Sign in'}</h2>
+            <p>
+              {authMode === 'signup'
+                ? 'Create a workspace account to start investigating incidents.'
+                : 'Use your workspace account to continue.'}
+            </p>
+            {authMode === 'signup' && (
+              <label>
+                Workspace name (optional)
+                <input
+                  name="organizationName"
+                  type="text"
+                  minLength={2}
+                  maxLength={100}
+                  autoComplete="organization"
+                  enterKeyHint="next"
+                  placeholder="Acme Operations"
+                />
+              </label>
+            )}
             <label>
               Email address
               <input
@@ -167,21 +206,71 @@ export function LiveIncidents({ dashboard = false }: { dashboard?: boolean }): J
                 name="email"
                 type="email"
                 autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                enterKeyHint="next"
                 placeholder="you@company.com"
               />
             </label>
             <label>
-              Password
+              <span
+                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+              >
+                <span>Password</span>
+                <button
+                  type="button"
+                  aria-pressed={showPassword}
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  style={{
+                    background: 'transparent',
+                    color: 'inherit',
+                    border: 'none',
+                    padding: 0,
+                    font: 'inherit',
+                    fontSize: '0.82rem',
+                    textDecoration: 'underline',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {showPassword ? 'Hide' : 'Show'}
+                </button>
+              </span>
               <input
                 required
                 name="password"
-                type="password"
-                autoComplete="current-password"
-                placeholder="Enter your password"
+                type={showPassword ? 'text' : 'password'}
+                minLength={8}
+                autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
+                enterKeyHint="done"
+                placeholder={authMode === 'signup' ? 'Minimum 8 characters' : 'Enter your password'}
               />
             </label>
             <button type="submit" disabled={busy}>
-              {busy ? 'Signing in…' : 'Sign in'}
+              {busy
+                ? authMode === 'signup'
+                  ? 'Creating account…'
+                  : 'Signing in…'
+                : authMode === 'signup'
+                  ? 'Create account'
+                  : 'Sign in'}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setAuthMode((prev) => (prev === 'signin' ? 'signup' : 'signin'));
+                setNotice('');
+              }}
+              style={{
+                background: 'transparent',
+                color: 'inherit',
+                border: '1px solid currentColor',
+                opacity: 0.85,
+              }}
+            >
+              {authMode === 'signin'
+                ? 'New to NEXUS? Create an account'
+                : 'Already have an account? Sign in'}
             </button>
           </form>
         </div>

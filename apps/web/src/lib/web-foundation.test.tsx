@@ -5,6 +5,7 @@ import AgentsPage from '../app/agents/page';
 import NotFound from '../app/not-found';
 import SettingsPage from '../app/settings/page';
 import { LoginForm } from '../components/auth/LoginForm';
+import { LiveIncidents } from '../components/dashboard/LiveIncidents';
 import { NexusNavShell } from '../components/layout/NexusNavShell';
 import {
   SettingsConsole,
@@ -193,5 +194,11 @@ describe('Phase 49 Next.js Frontend Foundation tests', () => {
     const settingsHtml = renderToStaticMarkup(<SettingsPage />);
     expect(settingsHtml).toContain('OpenRouter');
     expect(settingsHtml).toContain('Groq');
+
+    const dashboardHtml = renderToStaticMarkup(<LiveIncidents dashboard />);
+    expect(dashboardHtml).toContain('New to NEXUS? Create an account');
+
+    const loginSignupHtml = renderToStaticMarkup(<LoginForm />);
+    expect(loginSignupHtml).toContain('New to NEXUS? Create an account');
   });
 });

@@ -31,14 +31,19 @@ export function LoginForm({
       .catch(() => undefined);
     return (): void => controller.abort();
   }, [apiBaseUrl]);
+  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   return (
     <NexusCard
-      title="Sign in to NEXUS Operations"
-      subtitle="Enter your workspace email and password."
+      title={mode === 'signup' ? 'Create NEXUS Operations Account' : 'Sign in to NEXUS Operations'}
+      subtitle={
+        mode === 'signup'
+          ? 'Create a workspace account with email and password.'
+          : 'Enter your workspace email and password.'
+      }
     >
       {oidcEnabled ? (
         <a className="nx-btn" href={`${apiBaseUrl}/auth/oidc/login`}>
@@ -47,8 +52,8 @@ export function LoginForm({
       ) : null}
       <form
         method="POST"
-        action={`${apiBaseUrl}/auth/login?redirect=${encodeURIComponent(redirectTo)}`}
-        aria-label="NEXUS Sign In Form"
+        action={`${apiBaseUrl}/auth/${mode === 'signup' ? 'register' : 'login'}?redirect=${encodeURIComponent(redirectTo)}`}
+        aria-label={mode === 'signup' ? 'NEXUS Sign Up Form' : 'NEXUS Sign In Form'}
         onSubmit={(event): void => {
           if (!isTargetFormValid(event.currentTarget)) {
             event.preventDefault();
@@ -60,6 +65,21 @@ export function LoginForm({
         }}
         style={{ display: 'grid', gap: '1rem', maxInlineSize: '26rem' }}
       >
+        {mode === 'signup' ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+            <label htmlFor="nexus-login-org">Workspace name (optional)</label>
+            <input
+              id="nexus-login-org"
+              name="organizationName"
+              type="text"
+              minLength={2}
+              maxLength={100}
+              autoComplete="organization"
+              enterKeyHint="next"
+              className="nx-input"
+            />
+          </div>
+        ) : null}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
           <label htmlFor="nexus-login-email">
             Work email <span aria-hidden="true">*</span>
@@ -106,7 +126,7 @@ export function LoginForm({
             type={showPassword ? 'text' : 'password'}
             required
             minLength={8}
-            autoComplete="current-password"
+            autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
             enterKeyHint="done"
             aria-describedby="nexus-login-pw-hint"
             aria-invalid={errorMessage !== null ? true : undefined}
@@ -124,7 +144,27 @@ export function LoginForm({
         ) : null}
 
         <NexusButton type="submit" variant="primary" disabled={submitting}>
-          {submitting ? 'Signing in...' : 'Sign in'}
+          {submitting
+            ? mode === 'signup'
+              ? 'Creating account...'
+              : 'Signing in...'
+            : mode === 'signup'
+              ? 'Create account'
+              : 'Sign in'}
+        </NexusButton>
+
+        <NexusButton
+          type="button"
+          variant="secondary"
+          disabled={submitting}
+          onClick={(): void => {
+            setMode((prev) => (prev === 'signin' ? 'signup' : 'signin'));
+            setErrorMessage(null);
+          }}
+        >
+          {mode === 'signin'
+            ? 'New to NEXUS? Create an account'
+            : 'Already have an account? Sign in'}
         </NexusButton>
       </form>
     </NexusCard>
