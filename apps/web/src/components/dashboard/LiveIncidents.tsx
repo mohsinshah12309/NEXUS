@@ -87,6 +87,7 @@ export function LiveIncidents({ dashboard = false }: { dashboard?: boolean }): J
   const [loaded, setLoaded] = useState(false);
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
   const [showPassword, setShowPassword] = useState(false);
+  const [needsOrgId, setNeedsOrgId] = useState(false);
   const fields = (form: unknown): Record<string, { value: string }> =>
     (form as { elements: Record<string, { value: string }> }).elements;
   return (
@@ -163,6 +164,7 @@ export function LiveIncidents({ dashboard = false }: { dashboard?: boolean }): J
               const email = data['email']?.value.trim() ?? '';
               const password = data['password']?.value ?? '';
               const organizationName = data['organizationName']?.value.trim() ?? '';
+              const organizationId = data['organizationId']?.value.trim() ?? '';
               perform(async () => {
                 const endpoint = authMode === 'signup' ? 'auth/register' : 'auth/login';
                 const payload =
@@ -172,10 +174,22 @@ export function LiveIncidents({ dashboard = false }: { dashboard?: boolean }): J
                         password,
                         ...(organizationName.length >= 2 ? { organizationName } : {}),
                       }
-                    : { email, password };
-                const session = await request<{ accessToken: string }>(endpoint, '', payload);
-                sessionStorage.setItem('nexus.dashboard', session.accessToken);
-                setToken(session.accessToken);
+                    : {
+                        email,
+                        password,
+                        ...(organizationId.length > 0 ? { organizationId } : {}),
+                      };
+                try {
+                  const session = await request<{ accessToken: string }>(endpoint, '', payload);
+                  sessionStorage.setItem('nexus.dashboard', session.accessToken);
+                  setNeedsOrgId(false);
+                  setToken(session.accessToken);
+                } catch (err: unknown) {
+                  if (err instanceof Error && err.message.includes('organizationId')) {
+                    setNeedsOrgId(true);
+                  }
+                  throw err;
+                }
               });
             }}
           >
@@ -185,6 +199,20 @@ export function LiveIncidents({ dashboard = false }: { dashboard?: boolean }): J
                 ? 'Create a workspace account to start investigating incidents.'
                 : 'Use your workspace account to continue.'}
             </p>
+            {authMode === 'signin' && needsOrgId && (
+              <label>
+                Workspace ID (organizationId)
+                <input
+                  required
+                  name="organizationId"
+                  type="text"
+                  autoComplete="off"
+                  spellCheck={false}
+                  enterKeyHint="next"
+                  placeholder="Paste your organization UUID"
+                />
+              </label>
+            )}
             {authMode === 'signup' && (
               <label>
                 Workspace name (optional)
