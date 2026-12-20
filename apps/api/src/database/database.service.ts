@@ -3,7 +3,12 @@
  * Phase 10: Lazy pooled Drizzle/PostgreSQL client lifecycle for API modules
  */
 
-import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  type OnApplicationBootstrap,
+  type OnModuleDestroy,
+} from '@nestjs/common';
 
 import {
   type NexusPgDatabase,
@@ -14,7 +19,7 @@ import {
 } from '@nexus/shared';
 
 @Injectable()
-export class DatabaseService implements OnModuleDestroy {
+export class DatabaseService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(DatabaseService.name);
   private client: PostgresClientHandle | undefined;
 
@@ -23,6 +28,11 @@ export class DatabaseService implements OnModuleDestroy {
       const config = getPostgresConfigFromEnv(process.env, 'relational');
       this.client = createPostgresClient({
         ...config,
+        // The session write and the three permission reads share this pool.
+        minConnections:
+          process.env['NODE_ENV'] === 'production'
+            ? Math.min(4, config.maxConnections ?? 4)
+            : config.minConnections,
         logger: {
           info: (message, meta): void => {
             this.logger.log(JSON.stringify({ message, ...meta }));
@@ -40,6 +50,22 @@ export class DatabaseService implements OnModuleDestroy {
     return this.client;
   }
 
+  async onApplicationBootstrap(): Promise<void> {
+    if (
+      process.env['NODE_ENV'] !== 'production' ||
+      (process.env['DATABASE_URL']?.trim() ?? '') === ''
+    )
+      return;
+    // pg's minimum only retains existing connections. Establish them once before
+    // the service accepts traffic. No polling or background keepalive job.
+    const pool = this.getClient().pool;
+    const count = Math.min(4, pool.options.max ?? 4);
+    const results = await Promise.allSettled(
+      Array.from({ length: count }, () => pool.query('SELECT 1'))
+    );
+    if (results.some((r) => r.status === 'rejected'))
+      this.logger.warn('Some database connections will be opened on demand.');
+  }
   getDb(): NexusPgDatabase {
     return this.getClient().db;
   }
