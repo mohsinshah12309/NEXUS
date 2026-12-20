@@ -3,7 +3,17 @@
  * Phase 10: /auth/register, /auth/login, /auth/refresh, /auth/logout, /auth/me
  */
 
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Query,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle, Throttle, ThrottlerGuard } from '@nestjs/throttler';
 
@@ -23,6 +33,7 @@ import {
 import type { AuthenticatedUser } from '@nexus/shared';
 
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
+import { SessionDashboard } from '../../session-dashboard';
 
 import { AUTH_RATE_LIMIT_MAX_REQUESTS, AUTH_RATE_LIMIT_WINDOW_MS } from './auth.constants';
 import { AuthService } from './auth.service';
@@ -33,7 +44,15 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard';
 @Controller('auth')
 @UseGuards(ThrottlerGuard)
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly modules: ModuleRef
+  ) {}
+  // The dashboard provider lives in the application module to avoid importing the
+  // incident and permission modules back into AuthModule.
+  private dashboard(enabled?: string): SessionDashboard | undefined {
+    return enabled === '1' ? this.modules.get(SessionDashboard, { strict: false }) : undefined;
+  }
 
   @Post('register')
   @HttpCode(HttpStatus.CREATED)
@@ -42,9 +61,10 @@ export class AuthController {
   })
   @ApiOperation({ summary: 'Register a new user account and issue JWT tokens' })
   async register(
-    @Body(new ZodValidationPipe(RegisterRequest)) body: RegisterRequestDTO
+    @Body(new ZodValidationPipe(RegisterRequest)) body: RegisterRequestDTO,
+    @Query('dashboard') dashboard?: string
   ): Promise<AuthTokenResponseDTO> {
-    return this.authService.register(body);
+    return this.authService.register(body, this.dashboard(dashboard));
   }
 
   @Post('login')
@@ -54,9 +74,10 @@ export class AuthController {
   })
   @ApiOperation({ summary: 'Authenticate with email and password to receive JWT tokens' })
   async login(
-    @Body(new ZodValidationPipe(LoginRequest)) body: LoginRequestDTO
+    @Body(new ZodValidationPipe(LoginRequest)) body: LoginRequestDTO,
+    @Query('dashboard') dashboard?: string
   ): Promise<AuthTokenResponseDTO> {
-    return this.authService.login(body);
+    return this.authService.login(body, this.dashboard(dashboard));
   }
 
   @Post('refresh')

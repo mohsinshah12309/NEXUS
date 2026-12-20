@@ -1,6 +1,6 @@
 /**
  * @nexus/api - Authentication & JWT Service
- * Phase 10: Login, register, refresh token rotation, logout, bcrypt (12 rounds), and JWT signing/verification
+ * Phase 10: Login, register, refresh token rotation, logout, Argon2id with legacy bcrypt verification, and JWT signing/verification
  */
 
 import crypto from 'node:crypto';
@@ -14,6 +14,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import * as argon2 from 'argon2';
 import * as bcrypt from 'bcrypt';
 
 import {
@@ -30,9 +31,10 @@ import {
   asUserId,
 } from '@nexus/shared';
 
+import type { SessionDashboard } from '../../session-dashboard';
+
 import {
   ACCESS_TOKEN_EXPIRES_IN_SECONDS,
-  BCRYPT_SALT_ROUNDS,
   REFRESH_TOKEN_EXPIRES_IN_SECONDS,
 } from './auth.constants';
 import {
@@ -82,14 +84,23 @@ export class AuthService {
   }
 
   async hashPassword(password: string): Promise<string> {
-    return bcrypt.hash(password, BCRYPT_SALT_ROUNDS);
+    return argon2.hash(password, {
+      type: argon2.argon2id,
+      memoryCost: 19456,
+      timeCost: 2,
+      parallelism: 1,
+    });
   }
 
   async verifyPassword(password: string, passwordHash: string): Promise<boolean> {
+    if (passwordHash.startsWith('$argon2id$')) return argon2.verify(passwordHash, password);
     return bcrypt.compare(password, passwordHash);
   }
 
-  async register(input: RegisterRequestDTO): Promise<AuthTokenResponseDTO> {
+  async register(
+    input: RegisterRequestDTO,
+    dashboard?: SessionDashboard
+  ): Promise<AuthTokenResponseDTO> {
     const email = input.email.trim().toLowerCase();
     const passwordHash = await this.hashPassword(input.password);
 
@@ -129,10 +140,10 @@ export class AuthService {
       });
     }
 
-    return this.issueSessionTokens(user, crypto.randomUUID());
+    return this.startSession(user, dashboard);
   }
 
-  async login(input: LoginRequestDTO): Promise<AuthTokenResponseDTO> {
+  async login(input: LoginRequestDTO, dashboard?: SessionDashboard): Promise<AuthTokenResponseDTO> {
     const email = input.email.trim().toLowerCase();
     const matches = await this.authStore.findActiveUsersByEmail(email, input.organizationId);
 
@@ -156,7 +167,22 @@ export class AuthService {
       throw new UnauthorizedException('Invalid email or password');
     }
 
-    return this.issueSessionTokens(user, crypto.randomUUID());
+    // A legacy bcrypt password may have been truncated at 72 bytes. Don't
+    // bind a longer, unverified suffix to an account during migration.
+    if (user.passwordHash.startsWith('$2') && Buffer.byteLength(input.password) < 72) {
+      const replacement = await this.hashPassword(input.password);
+      const updated = await this.authStore.replacePasswordHash(
+        user.id,
+        user.passwordHash,
+        replacement
+      );
+      if (!updated) {
+        const current = await this.authStore.findUserById(user.id);
+        if (!current || !(await this.verifyPassword(input.password, current.passwordHash)))
+          throw new UnauthorizedException('Invalid email or password');
+      }
+    }
+    return this.startSession(user, dashboard);
   }
 
   async refresh(refreshToken: string): Promise<AuthTokenResponseDTO> {
@@ -265,6 +291,29 @@ export class AuthService {
     return this.verifyToken(token, 'refresh');
   }
 
+  private async startSession(
+    user: AuthUserRecord,
+    dashboard?: SessionDashboard
+  ): Promise<AuthTokenResponseDTO> {
+    const session = this.issueSessionTokens(user, crypto.randomUUID());
+    if (!dashboard) return session;
+    // A slow or unavailable dashboard must not turn successful auth into an error.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const [tokens, snapshot] = await Promise.all([
+        session,
+        Promise.race([
+          dashboard.read(user.organizationId, user.id).catch(() => undefined),
+          new Promise<undefined>((resolve) => {
+            timer = setTimeout(() => resolve(undefined), 650);
+          }),
+        ]),
+      ]);
+      return snapshot ? Object.assign(tokens, { dashboard: snapshot }) : tokens;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   private async issueSessionTokens(
     user: AuthUserRecord,
     tokenFamily: string

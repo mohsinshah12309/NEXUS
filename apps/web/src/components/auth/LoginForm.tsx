@@ -10,6 +10,8 @@ import { useEffect, useState } from 'react';
 import { isTargetFormValid } from '../ui/form-helpers';
 import { NexusButton, NexusCard } from '../ui/primitives';
 
+import { offerDashboard } from './dashboard-handoff';
+
 export interface LoginFormProps {
   readonly onSignedIn?: (token: string) => void;
   readonly apiBaseUrl?: string | undefined;
@@ -76,17 +78,21 @@ export function LoginForm({ onSignedIn, apiBaseUrl = '/api/v1' }: LoginFormProps
               ? { organizationId: form['organizationId']?.value.trim() }
               : {}),
           };
-          void fetch(apiBaseUrl + '/auth/' + (mode === 'signup' ? 'register' : 'login'), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-            cache: 'no-store',
-            redirect: 'error',
-            signal: AbortSignal.timeout(90000),
-          })
+          void fetch(
+            apiBaseUrl + '/auth/' + (mode === 'signup' ? 'register' : 'login') + '?dashboard=1',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload),
+              cache: 'no-store',
+              redirect: 'error',
+              signal: AbortSignal.timeout(90000),
+            }
+          )
             .then(async (response) => {
               const body = (await response.json().catch(() => null)) as {
                 accessToken?: unknown;
+                dashboard?: Parameters<typeof offerDashboard>[1];
                 message?: unknown;
               } | null;
               if (
@@ -95,6 +101,7 @@ export function LoginForm({ onSignedIn, apiBaseUrl = '/api/v1' }: LoginFormProps
                 body.accessToken.length > 0
               ) {
                 sessionStorage.setItem('nexus.dashboard', body.accessToken);
+                offerDashboard(body.accessToken, body.dashboard);
                 if (onSignedIn) onSignedIn(body.accessToken);
                 else
                   (

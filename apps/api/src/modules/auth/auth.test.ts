@@ -128,6 +128,12 @@ class InMemoryAuthStore extends AuthStore {
     return user;
   }
 
+  async replacePasswordHash(userId: string, previous: string, next: string): Promise<boolean> {
+    const user = this.users.get(userId);
+    if (!user || user.passwordHash !== previous) return false;
+    this.users.set(userId, { ...user, passwordHash: next });
+    return true;
+  }
   async findUserById(userId: string): Promise<AuthUserRecord | undefined> {
     const user = this.users.get(userId);
     if (user === undefined || user.deletedAt !== null) {
@@ -267,7 +273,7 @@ describe('Phase 10 AuthService, JwtAuthGuard, and RolesGuard unit tests', () => 
     expect(REFRESH_TOKEN_EXPIRES_IN_SECONDS).toBe(604800);
   });
 
-  it('should register a new organization admin with bcrypt-12 hash and SHA-256 refresh token hash', async () => {
+  it('should register a new organization admin with Argon2id hash and SHA-256 refresh token hash', async () => {
     const { store, jwtService, authService } = createAuthFixture();
 
     const result = await authService.register({
@@ -283,7 +289,7 @@ describe('Phase 10 AuthService, JwtAuthGuard, and RolesGuard unit tests', () => 
     expect(result.user.role).toBe('admin');
 
     const storedUser = store.users.get(result.user.id);
-    expect(storedUser?.passwordHash).toMatch(/^\$2[aby]\$12\$/);
+    expect(storedUser?.passwordHash).toContain('$argon2id$v=19$m=19456,t=2,p=1$');
     expect(
       await authService.verifyPassword('VeryStrongPassword!123', storedUser?.passwordHash ?? '')
     ).toBe(true);
@@ -301,6 +307,23 @@ describe('Phase 10 AuthService, JwtAuthGuard, and RolesGuard unit tests', () => 
     expect(decodedAccess.exp - decodedAccess.iat).toBe(900);
   });
 
+  it('only migrates a bcrypt record on a verified login, and can sign in again', async () => {
+    const { store, authService } = createAuthFixture();
+    const input = { email: 'upgrade@example.com', password: 'migration-check' };
+    const { user } = await authService.register(input);
+    const oldHash = await bcrypt.hash(input.password, 4);
+    const record = store.users.get(user.id);
+    if (!record) throw new Error('missing test account');
+    store.users.set(user.id, { ...record, passwordHash: oldHash });
+    await expect(authService.login({ ...input, password: 'incorrect' })).rejects.toBeInstanceOf(
+      UnauthorizedException
+    );
+    expect(store.users.get(user.id)?.passwordHash).toBe(oldHash);
+    await authService.login(input);
+    expect(store.users.get(user.id)?.passwordHash).toContain('$argon2id$');
+    await expect(authService.login(input)).resolves.toHaveProperty('accessToken');
+    expect(await store.replacePasswordHash(user.id, oldHash, 'stale')).toBe(false);
+  });
   it('should assign viewer role when joining an existing organization and reject duplicate email or missing org', async () => {
     const { authService } = createAuthFixture();
 

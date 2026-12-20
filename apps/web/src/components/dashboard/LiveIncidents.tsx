@@ -1,26 +1,12 @@
 'use client';
 import { useRef, useState, useEffect, useCallback } from 'react';
 
+import { takeDashboard, type Incident, type Approval } from '../auth/dashboard-handoff';
 import { LoginForm } from '../auth/LoginForm';
 import { SceneIntro } from '../layout/Studio';
 
 import { Practice } from './Practice';
 
-type Incident = {
-  id: string;
-  title: string;
-  status: string;
-  workflowTriggerStatus: string;
-  temporalRunId: string | null;
-};
-type Approval = {
-  id: string;
-  action: string;
-  reason: string;
-  incidentId: string;
-  expiresAt: string;
-  context: { evidence: string[]; system: string };
-};
 class RequestFailure extends Error {
   constructor(readonly status: number) {
     super(status === 403 ? 'Your role does not allow this action.' : 'Please try again shortly.');
@@ -127,7 +113,13 @@ export function LiveIncidents({ dashboard = false }: { dashboard?: boolean }): J
         fetching = false;
       });
     };
-    refresh();
+    const snapshot = takeDashboard(token);
+    if (snapshot) {
+      setJobs(snapshot.jobs);
+      setPending(snapshot.pending);
+      setLoaded(true);
+      setSync('');
+    } else refresh();
     const timer = setInterval(refresh, 15000);
     return (): void => {
       clearInterval(timer);

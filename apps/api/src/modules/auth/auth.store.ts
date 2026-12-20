@@ -94,6 +94,8 @@ export abstract class AuthStore {
 
   abstract createUser(input: CreateUserInput): Promise<AuthUserRecord>;
 
+  abstract replacePasswordHash(userId: string, previous: string, next: string): Promise<boolean>;
+
   abstract findUserById(userId: string): Promise<AuthUserRecord | undefined>;
 
   abstract findActiveUsersByEmail(

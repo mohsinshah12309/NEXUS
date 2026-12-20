@@ -1,6 +1,6 @@
 /**
  * @nexus/api - Authentication & JWT Module
- * Phase 10: Provides JWT auth, bcrypt hashing, refresh token rotation, and rate-limited endpoints
+ * Phase 10: Provides JWT auth, Argon2id hashing, refresh token rotation, and rate-limited endpoints
  */
 
 import { Module } from '@nestjs/common';

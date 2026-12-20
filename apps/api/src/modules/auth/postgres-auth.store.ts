@@ -221,6 +221,15 @@ export class PostgresAuthStore extends AuthStore {
       : undefined;
   }
 
+  async replacePasswordHash(userId: string, previous: string, next: string): Promise<boolean> {
+    const rows = await this.databaseService
+      .getDb()
+      .update(users)
+      .set({ passwordHash: next })
+      .where(and(eq(users.id, userId), eq(users.passwordHash, previous), isNull(users.deletedAt)))
+      .returning({ id: users.id });
+    return rows.length === 1;
+  }
   async findUserById(userId: string): Promise<AuthUserRecord | undefined> {
     const db = this.databaseService.getDb();
     const rows = await db
