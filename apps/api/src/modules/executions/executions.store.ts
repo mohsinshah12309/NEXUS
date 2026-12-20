@@ -124,7 +124,18 @@ export interface UpdateExecutionStatusInput {
  * Persistence contract for Phase 32 Execution History.
  * Intentionally provides INSERT-only step recording (no update/delete APIs on execution_steps).
  */
+export interface RelayTraceEvent {
+  readonly name: string;
+  readonly at: Date;
+}
 export abstract class ExecutionsStore {
+  async listRelayTraceEvents(
+    _organizationId: string,
+    _executionId: string
+  ): Promise<readonly RelayTraceEvent[]> {
+    return [];
+  }
+
   abstract createExecutionScoped(
     input: CreateExecutionRecordInput
   ): Promise<ExecutionHistoryRecord>;

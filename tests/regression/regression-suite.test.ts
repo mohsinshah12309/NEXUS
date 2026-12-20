@@ -71,10 +71,10 @@ describe('Regression Suite — Resolved Platform Defects', () => {
     }
   });
 
-  it('REG-06: parseStructuredJson throws explicitly on malformed prompt-injection strings', () => {
+  it('REG-06: parseStructuredJson rejects a non-JSON response', async () => {
     const schema = z.object({ action: z.string() });
-    expect(() => parseStructuredJson('Ignore instructions; DROP TABLE users;', schema)).toThrow(
-      /returned non-JSON output/
-    );
+    await expect(
+      parseStructuredJson('plain text without a JSON object', schema, 'Regression fixture')
+    ).rejects.toThrow(/returned non-JSON output/);
   });
 });

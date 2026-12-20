@@ -110,6 +110,7 @@ export class PostgresCostsStore extends TenantScopedPgRepository implements Cost
         complete: false,
       };
     const result = await pool.query<{
+      recorded: string;
       estimated: string;
       input_tokens: string;
       output_tokens: string;
@@ -121,6 +122,7 @@ export class PostgresCostsStore extends TenantScopedPgRepository implements Cost
       SELECT COALESCE(SUM((record->'usage'->>'inputTokens')::bigint),0)::text AS input_tokens,
       COALESCE(SUM((record->'usage'->>'outputTokens')::bigint),0)::text AS output_tokens,
       COALESCE(SUM((record->>'costUsd')::numeric),0)::text AS known_cost,
+      COUNT(record)::text AS recorded,
       COUNT(*) FILTER (WHERE record IS NULL)::text AS pending,
       COUNT(*) FILTER (WHERE record IS NOT NULL AND record->>'costUsd' IS NULL)::text AS unpriced,
       COUNT(*) FILTER (WHERE record IS NOT NULL AND record->>'usageSource' IS DISTINCT FROM 'provider')::text AS estimated
@@ -132,6 +134,7 @@ export class PostgresCostsStore extends TenantScopedPgRepository implements Cost
       unpricedCalls = Number(row?.unpriced ?? 0);
     return {
       available: true,
+      recordedCalls: Number(row?.recorded ?? 0),
       estimatedCalls: Number(row?.estimated ?? 0),
       inputTokens: Number(row?.input_tokens ?? 0),
       outputTokens: Number(row?.output_tokens ?? 0),

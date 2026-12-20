@@ -2,6 +2,7 @@ const { readFileSync } = require('node:fs'),
   { randomUUID } = require('node:crypto'),
   assert = require('node:assert/strict');
 const { Client, Connection } = require('@temporalio/client');
+const { PostgresUsageLedger } = require('../apps/worker/dist/activities/llm-usage');
 const { connectAndStartWorker } = require('../apps/worker/dist/worker');
 const { verifyServiceProof } = require('../packages/shared/dist/service-proof');
 const pg = require('../packages/shared/dist/database/postgres');
@@ -17,6 +18,7 @@ const dbConfig = pg.getPostgresConfigFromEnv(env);
 assert.equal(pg.buildPostgresPoolConfig(dbConfig).ssl.rejectUnauthorized, true);
 const { pool } = pg.createPostgresClient(dbConfig);
 const query = (sql, args) => pool.query(sql, args);
+const usageLedger = new PostgresUsageLedger(pool);
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const address = process.env.TEMPORAL_ADDRESS || '127.0.0.1:7233',
   namespace = 'nexus-default',
@@ -26,6 +28,14 @@ const verify = (input) => verifyServiceProof(input, { ...trust, NODE_ENV: 'produ
 async function infer(stage, input) {
   verify(input);
   assert.ok(['critical', 'high', 'medium', 'low'].includes(input.severity));
+  const usageBinding = {
+    id: randomUUID(),
+    organizationId: input.organizationId,
+    executionId: input.executionId,
+    provider: 'openrouter',
+    requestedModel: 'openrouter/free',
+  };
+  await usageLedger.reserve(usageBinding);
   const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
     method: 'POST',
     redirect: 'error',
@@ -55,6 +65,18 @@ async function infer(stage, input) {
     text = data.choices?.[0]?.message?.content?.trim();
   if (!text || !data.model.endsWith(':free') || data.usage?.cost !== 0)
     throw Error('Free inference unavailable');
+  const { prompt_tokens: inputTokens, completion_tokens: outputTokens } = data.usage;
+  const hasTokens = [inputTokens, outputTokens].every(
+    (value) => Number.isSafeInteger(value) && value >= 0
+  );
+  await usageLedger.complete({
+    ...usageBinding,
+    model: data.model,
+    usage: { inputTokens: hasTokens ? inputTokens : 0, outputTokens: hasTokens ? outputTokens : 0 },
+    usageSource: hasTokens ? 'provider' : 'unknown',
+    price: null,
+    costUsd: 0,
+  });
   return { text: text.slice(0, 500), model: data.model, cost: 0 };
 }
 // Each probe serves one job only on an ephemeral loopback socket.

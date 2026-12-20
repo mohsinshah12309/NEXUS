@@ -328,8 +328,6 @@ describe('Functional End-to-End Platform Workflows', () => {
       'set',
       '--base-url',
       'https://nexus-api.onrender.com/api/v1',
-      '--api-key',
-      'nexus_live_functional_key',
     ]);
     await cli.parseAsync(['node', 'nexus', '--output', 'json', 'agents', 'list']);
     expect(outputs.some((line) => line.includes('triage-v1'))).toBe(true);

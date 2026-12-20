@@ -69,6 +69,7 @@
     }
   },
   "active": false,
+  "tags": [],
   "settings": {
     "executionOrder": "v1",
     "saveDataSuccessExecution": "none",

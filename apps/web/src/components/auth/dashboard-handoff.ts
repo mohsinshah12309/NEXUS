@@ -3,6 +3,7 @@ export type Incident = {
   title: string;
   status: string;
   workflowTriggerStatus: string;
+  executionId?: string | null;
   temporalRunId: string | null;
 };
 export type Approval = {

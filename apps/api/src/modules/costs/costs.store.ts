@@ -83,6 +83,7 @@ export interface UpsertBudgetLimitInput {
 }
 
 export interface ProviderUsageSummary {
+  readonly recordedCalls?: number;
   readonly available: boolean;
   readonly inputTokens: number;
   readonly outputTokens: number;

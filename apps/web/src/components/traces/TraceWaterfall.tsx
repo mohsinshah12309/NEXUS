@@ -9,6 +9,7 @@ import { useCallback, useMemo, useState } from 'react';
 
 import { NexusWebApiClient } from '../../lib/api-client';
 import { useLiveApiSync } from '../../lib/use-live-api-sync';
+import { ExecutionUsage } from '../costs/ExecutionUsage';
 import { SceneIntro } from '../layout/Studio';
 import { LiveSyncStatusBar } from '../ui/LiveSyncStatusBar';
 
@@ -108,9 +109,17 @@ export function TraceWaterfall({
         const searchRes = await client.searchExecutions({ page: 1, limit: 1 }, signal);
         const latestItem = searchRes.items[0];
         if (latestItem === undefined) {
-          return report;
+          const { items } = await client.request<{
+            items: Array<{ executionId: string | null; workflowTriggerStatus: string }>;
+          }>('/incidents', { signal });
+          const incident = items.find(
+            (i) => i.workflowTriggerStatus === 'triggered' && i.executionId !== null
+          );
+          if (typeof incident?.executionId !== 'string') return report;
+          resolvedId = incident.executionId;
+        } else {
+          resolvedId = latestItem.id;
         }
-        resolvedId = latestItem.id;
       }
       const exported = await client.getExecutionTrace(resolvedId, signal);
       return exported.report;
@@ -192,6 +201,19 @@ export function TraceWaterfall({
         <h1>Trace Inspector</h1>
         <small>{liveReport.executionId ?? liveReport.traceId}</small>
       </SceneIntro>
+      {liveReport.spans.some(
+        (span) => span.attributes['nexus.evidence.source'] === 'incident_receipts'
+      ) ? (
+        <p>
+          Incident timeline from persisted workflow and approval timestamps. Markers show recorded
+          events. Individual activity timings are unavailable for this run.
+        </p>
+      ) : null}
+      {typeof liveReport.executionId === 'string' &&
+      /^[0-9a-f-]{36}$/i.test(liveReport.executionId) &&
+      sync.status === 'connected' ? (
+        <ExecutionUsage key={liveReport.executionId} executionId={liveReport.executionId} />
+      ) : null}
       <header>
         <div
           style={{

@@ -7,7 +7,7 @@ import { UsersService } from './modules/users/users.service';
 interface Snapshot {
   jobs: Pick<
     IncidentRecord,
-    'id' | 'title' | 'status' | 'workflowTriggerStatus' | 'temporalRunId'
+    'id' | 'title' | 'status' | 'workflowTriggerStatus' | 'temporalRunId' | 'executionId'
   >[];
   pending: Array<{
     id: string;
@@ -36,13 +36,16 @@ export class SessionDashboard {
     ]);
     // Login is read-only. Normal polling still runs the expiry and escalation sweep.
     return {
-      jobs: jobs.map(({ id, title, status, workflowTriggerStatus, temporalRunId }) => ({
-        id,
-        title,
-        status,
-        workflowTriggerStatus,
-        temporalRunId,
-      })),
+      jobs: jobs.map(
+        ({ id, title, status, workflowTriggerStatus, temporalRunId, executionId }) => ({
+          id,
+          title,
+          status,
+          workflowTriggerStatus,
+          temporalRunId,
+          executionId,
+        })
+      ),
       pending: pending
         .filter((a) => a.expiresAt.getTime() > Date.now())
         .map(({ id, incidentId, action, reason, expiresAt, context }) => ({

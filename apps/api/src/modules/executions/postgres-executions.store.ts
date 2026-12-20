@@ -21,6 +21,7 @@ import {
   type CreateExecutionRecordInput,
   type ExecutionAggregateStats,
   type ExecutionHistoryRecord,
+  type RelayTraceEvent,
   type ExecutionSearchMatch,
   type ExecutionStatsFilter,
   type ExecutionStepHistoryRecord,
@@ -101,6 +102,39 @@ export class PostgresExecutionsStore extends TenantScopedPgRepository implements
     super();
   }
 
+  async listRelayTraceEvents(
+    organizationId: string,
+    executionId: string
+  ): Promise<readonly RelayTraceEvent[]> {
+    const org = this.requireOrganizationId(organizationId);
+    const pool = this.databaseService.getClient().pool;
+    const installed = await pool.query<{ installed: boolean }>(
+      "SELECT to_regclass('nexus_private.dashboard_jobs') IS NOT NULL AS installed"
+    );
+    if (installed.rows[0]?.installed !== true) return [];
+    const { rows } = await pool.query<RelayTraceEvent>(
+      `
+      SELECT event.name, event.at
+      FROM incidents i
+      JOIN nexus_private.dashboard_jobs j ON j.id=i.execution_id
+        AND j.payload->>'incidentId'=i.id::text
+        AND j.payload->>'organizationId'=i.organization_id::text
+      LEFT JOIN approval_requests a ON a.id=j.approval_id
+        AND a.organization_id=i.organization_id AND a.incident_id=i.id AND a.execution_id=j.id
+      CROSS JOIN LATERAL (VALUES
+        ('Incident queued', j.created_at),
+        ('Human review requested', a.created_at),
+        ('Human decision recorded', a.decided_at),
+        ('Isolated fixture reset', j.restored_at),
+        ('Workflow finished', j.finished_at)
+      ) AS event(name,at)
+      WHERE i.organization_id=$1 AND i.execution_id=$2
+      AND event.at IS NOT NULL
+      ORDER BY event.at, event.name`,
+      [org, executionId]
+    );
+    return rows;
+  }
   async createExecutionScoped(input: CreateExecutionRecordInput): Promise<ExecutionHistoryRecord> {
     const db = this.databaseService.getDb();
     const scopedOrgId = this.requireOrganizationId(input.organizationId);

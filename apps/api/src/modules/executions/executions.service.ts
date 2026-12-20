@@ -436,7 +436,7 @@ export class ExecutionsService {
       true
     );
     if (record === undefined) {
-      throw new NotFoundException(`Execution "${executionId}" not found`);
+      return this.getRelayTrace(organizationId, executionId);
     }
 
     const fromGlobal = this.observability.getTraceStore().exportTraceJson(executionId, {
@@ -524,6 +524,36 @@ export class ExecutionsService {
       report: fallbackReport,
       resourceSpans: [],
     };
+  }
+
+  private async getRelayTrace(
+    organizationId: string,
+    executionId: string
+  ): Promise<ExportedTraceJson> {
+    const events = await this.executionsStore.listRelayTraceEvents(organizationId, executionId);
+    const traceId = executionId.replace(/-/g, '').padEnd(32, '0').slice(0, 32);
+    const store = new TraceStore();
+    events.forEach(({ name, at }, idx) => {
+      const time = at.getTime();
+      store.recordSpan({
+        traceId,
+        spanId: traceId.slice(0, 12) + (idx + 1).toString(16).padStart(4, '0'),
+        name,
+        category: 'orchestration',
+        startTimeMs: time,
+        endTimeMs: time,
+        durationMs: 0,
+        status: 'OK',
+        executionId,
+        organizationId,
+        attributes: { 'nexus.evidence.source': 'incident_receipts' },
+        events: [],
+        links: [],
+      });
+    });
+    const exported = store.exportTraceJson(traceId, { organizationId });
+    if (exported === undefined) throw new NotFoundException(`Execution "${executionId}" not found`);
+    return exported;
   }
 
   async getExecutionCostBreakdown(

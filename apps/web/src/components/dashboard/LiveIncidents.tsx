@@ -338,6 +338,9 @@ export function LiveIncidents({ dashboard = false }: { dashboard?: boolean }): J
               <div className="job-line" key={j.id}>
                 <strong>{j.title}</strong>
                 <span>{j.status}</span>
+                {typeof j.executionId === 'string' && j.workflowTriggerStatus === 'triggered' ? (
+                  <a href={'/traces/' + encodeURIComponent(j.executionId)}>Trace and usage</a>
+                ) : null}
               </div>
             ))}
           </div>

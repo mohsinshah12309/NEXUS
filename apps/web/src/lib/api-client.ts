@@ -237,7 +237,17 @@ export class NexusWebApiClient {
 
   constructor(config: NexusWebApiClientConfig) {
     this.baseUrl = config.baseUrl.replace(/\/+$/, '');
-    this.getAccessToken = config.getAccessToken;
+    this.getAccessToken =
+      config.getAccessToken ??
+      (this.baseUrl === '/api/v1'
+        ? (): string | null => {
+            try {
+              return globalThis.sessionStorage?.getItem('nexus.dashboard') ?? null;
+            } catch {
+              return null;
+            }
+          }
+        : undefined);
     this.fetchImpl = config.fetchImpl ?? fetch;
     this.timeoutMs = config.timeoutMs ?? 15000;
   }
@@ -278,6 +288,8 @@ export class NexusWebApiClient {
         method,
         headers: requestHeaders,
         credentials: 'include',
+        cache: 'no-store',
+        redirect: 'error',
         signal,
         ...(payload !== undefined ? { body: payload } : {}),
       });

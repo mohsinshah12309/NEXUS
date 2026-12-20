@@ -23,6 +23,7 @@ import {
   type EvalUiVersionComparison,
   classifyEvalFailureType,
 } from './eval-types';
+import { PublishedBenchmark } from './PublishedBenchmark';
 
 export interface EvaluationsDashboardProps {
   readonly organizationName: string;
@@ -123,12 +124,12 @@ export function EvaluationsDashboard({
       const mappedRuns = runsRes.items.map(mapApiEvalRunToRow);
       const latestApiReport = runsRes.items[0];
       return {
-        report: latestApiReport !== undefined ? mapApiEvalReportToUi(latestApiReport) : report,
-        datasetCount: casesRes.items.length > 0 ? casesRes.items.length : datasetCount,
-        runs: mappedRuns.length > 0 ? mappedRuns : runs,
+        report: latestApiReport !== undefined ? mapApiEvalReportToUi(latestApiReport) : undefined,
+        datasetCount: casesRes.items.length,
+        runs: mappedRuns,
       };
     },
-    [client, datasetCount, report, runs]
+    [client]
   );
 
   const sync = useLiveApiSync<EvalLivePayload>({
@@ -189,14 +190,14 @@ export function EvaluationsDashboard({
       const mappedRow = mapApiEvalRunToRow(created);
       sync.setLiveData((prev) => ({
         report: mappedReport,
-        datasetCount: Math.max(prev.datasetCount, created.totalCases),
+        datasetCount: prev.datasetCount,
         runs: [mappedRow, ...prev.runs.filter((r) => r.runId !== mappedRow.runId)],
       }));
       if (mappedReport.failedCases[0] !== undefined) {
         setSelectedCase(mappedReport.failedCases[0]);
       }
       setActionStatus(
-        `Completed baseline evaluation run ${created.runId}: ${(created.passRate * 100).toFixed(1)}% pass rate.`
+        `Completed offline evaluation run ${created.runId}: ${(created.passRate * 100).toFixed(1)}% pass rate.`
       );
     } catch (err: unknown) {
       setActionError(
@@ -213,6 +214,11 @@ export function EvaluationsDashboard({
         <h1>Evaluations</h1>
         {!organizationName.startsWith('NEXUS ') && <small>{organizationName}</small>}
       </SceneIntro>
+      <PublishedBenchmark />
+      <p>
+        Workspace evaluation reports are stored separately. A report with
+        EVALUATION_EXECUTOR_NOT_CONFIGURED indicates the workspace has no connected executor.
+      </p>
       <header
         style={{
           display: 'flex',

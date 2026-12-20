@@ -189,6 +189,7 @@ describe('Phase 45 Readiness Scorecard UI unit tests', () => {
     expect(withCanary).toContain('Healthy canary samples across full window');
 
     const empty = renderToStaticMarkup(<ReleasesPage />);
-    expect(empty).toContain('Incident Investigation Agent (0/100)');
+    expect(empty).toContain('Release evidence filters');
+    expect(empty).not.toContain('0/100');
   });
 });
