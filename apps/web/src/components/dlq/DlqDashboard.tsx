@@ -9,6 +9,7 @@ import { useCallback, useMemo, useState } from 'react';
 
 import { NexusWebApiClient } from '../../lib/api-client';
 import { formatApiErrorMessage, useLiveApiSync } from '../../lib/use-live-api-sync';
+import { SceneIntro } from '../layout/Studio';
 import { LiveSyncStatusBar } from '../ui/LiveSyncStatusBar';
 
 import type { DlqUiEntry, DlqUiMetrics } from './dlq-types';
@@ -110,6 +111,10 @@ export function DlqDashboard({
 
   return (
     <section aria-label="Dead Letter Queue Console">
+      <SceneIntro route="dlq">
+        <h1>Failed jobs</h1>
+        {!organizationName.startsWith('NEXUS ') && <small>{organizationName}</small>}
+      </SceneIntro>
       <header>
         <div
           style={{
@@ -121,8 +126,6 @@ export function DlqDashboard({
           }}
         >
           <div>
-            <h1>Failed jobs</h1>
-            {!organizationName.startsWith('NEXUS ') && <small>{organizationName}</small>}
             <p>
               Pending: {liveMetrics.pendingCount} / Threshold: {liveMetrics.alertThreshold} · Total
               Entries: {liveMetrics.totalEntries}

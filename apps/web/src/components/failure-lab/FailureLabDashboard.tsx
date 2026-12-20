@@ -18,6 +18,7 @@ import {
 import { NexusWebApiClient } from '../../lib/api-client';
 import { buildPdfDataHref } from '../../lib/pdf-export';
 import { formatApiErrorMessage, useLiveApiSync } from '../../lib/use-live-api-sync';
+import { SceneIntro } from '../layout/Studio';
 import { readTargetValue } from '../ui/form-helpers';
 import { LiveSyncStatusBar } from '../ui/LiveSyncStatusBar';
 import { NexusBadge, NexusButton, NexusCard } from '../ui/primitives';
@@ -128,6 +129,10 @@ export function FailureLabDashboard({
 
   return (
     <section aria-label="Failure Lab Chaos Injection" style={{ display: 'grid', gap: '1.25rem' }}>
+      <SceneIntro route="failure-lab">
+        <h1>Failure Lab</h1>
+        {!organizationName.startsWith('NEXUS ') && <small>{organizationName}</small>}
+      </SceneIntro>
       <header
         style={{
           display: 'flex',
@@ -138,8 +143,6 @@ export function FailureLabDashboard({
         }}
       >
         <div>
-          <h1>Failure Lab</h1>
-          {!organizationName.startsWith('NEXUS ') && <small>{organizationName}</small>}
           <p className="nx-muted">
             Controlled fault injection into agent workflows.{' '}
             <NexusBadge variant={environment === 'production' ? 'danger' : 'success'}>

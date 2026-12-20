@@ -5,6 +5,8 @@
  * Phase 45: Weighted Score (Tests 30%, Eval 25%, Security 20%, Ops 25%) & Checklist Explanations
  */
 
+import { SceneIntro } from '../layout/Studio';
+
 import type {
   UiAgentReleaseItem,
   UiAgentVersionItem,
@@ -40,10 +42,13 @@ export function ReadinessScorecardPanel({
 
   return (
     <section aria-label="Production Readiness Scorecard">
+      <SceneIntro route="releases">
+        <h1>Releases</h1>
+      </SceneIntro>
       <header>
-        <h1>
+        <h2>
           Production Readiness Scorecard — {scorecard.agentName} ({scorecard.readinessScore}/100)
-        </h1>
+        </h2>
         <p>
           Weighted Pillars: Tests (30%) <strong>{scorecard.categoryScores.tests}</strong> · Eval
           (25%) <strong>{scorecard.categoryScores.eval}</strong> · Security (20%){' '}

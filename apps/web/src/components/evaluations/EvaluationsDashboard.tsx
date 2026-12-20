@@ -10,6 +10,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { type ApiOfflineEvaluationReport, NexusWebApiClient } from '../../lib/api-client';
 import { buildPdfDataHref } from '../../lib/pdf-export';
 import { formatApiErrorMessage, useLiveApiSync } from '../../lib/use-live-api-sync';
+import { SceneIntro } from '../layout/Studio';
 import { LiveSyncStatusBar } from '../ui/LiveSyncStatusBar';
 import { NexusBadge, NexusButton, NexusCard } from '../ui/primitives';
 
@@ -208,6 +209,10 @@ export function EvaluationsDashboard({
 
   return (
     <section aria-label="Evaluation Quality Center" style={{ display: 'grid', gap: '1.25rem' }}>
+      <SceneIntro route="evaluations">
+        <h1>Evaluations</h1>
+        {!organizationName.startsWith('NEXUS ') && <small>{organizationName}</small>}
+      </SceneIntro>
       <header
         style={{
           display: 'flex',
@@ -218,8 +223,6 @@ export function EvaluationsDashboard({
         }}
       >
         <div>
-          <h1>Evaluations</h1>
-          {!organizationName.startsWith('NEXUS ') && <small>{organizationName}</small>}
           <p className="nx-muted">Configured Test Cases: {liveDatasetCount}</p>
         </div>
 

@@ -192,6 +192,9 @@ describe('Phase 49 Next.js Frontend Foundation tests', () => {
     const agentsHtml = renderToStaticMarkup(<AgentsPage />);
     expect(agentsHtml).toContain('Incident resolution workflow');
     expect(agentsHtml).toContain('Shared evidence');
+    expect(agentsHtml).toContain('Multi-Agent Orchestration');
+    expect(agentsHtml).toContain('Hide controls');
+    expect(agentsHtml).toContain('Reset view');
 
     const settingsHtml = renderToStaticMarkup(<SettingsPage />);
     expect(settingsHtml).toContain('OpenRouter');

@@ -9,6 +9,7 @@ import { useCallback, useMemo, useState } from 'react';
 
 import { NexusWebApiClient } from '../../lib/api-client';
 import { useLiveApiSync } from '../../lib/use-live-api-sync';
+import { SceneIntro } from '../layout/Studio';
 import { LiveSyncStatusBar } from '../ui/LiveSyncStatusBar';
 
 import {
@@ -187,6 +188,10 @@ export function TraceWaterfall({
       aria-label="Distributed Execution Trace Waterfall"
       style={{ display: 'grid', gap: '1rem' }}
     >
+      <SceneIntro route="traces">
+        <h1>Trace Inspector</h1>
+        <small>{liveReport.executionId ?? liveReport.traceId}</small>
+      </SceneIntro>
       <header>
         <div
           style={{
@@ -198,8 +203,6 @@ export function TraceWaterfall({
           }}
         >
           <div>
-            <h1>Trace Inspector</h1>
-            <small>{liveReport.executionId ?? liveReport.traceId}</small>
             <p>
               Trace ID: <code>{liveReport.traceId}</code> · Total Duration:{' '}
               <strong>{formatTraceDuration(liveReport.totalDurationMs)}</strong> · Median Span:{' '}

@@ -13,7 +13,8 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 
 import { OidcLogout } from '../auth/OidcLogout';
 
-import { Studio } from './Studio';
+import { scenes, type SceneKey } from './scenes';
+import { SceneContext, Studio } from './Studio';
 
 export type NexusNavRoute =
   | 'login'
@@ -357,6 +358,13 @@ export function NexusNavShell({
           <div className="studio-links">
             <button onClick={() => setView('3D Studio')}>◇ Open 3D Studio</button>
             <button onClick={() => setView('All 13')}>⊞ Browse all 13 screens</button>
+            <Link className="workspace-id" href="/settings">
+              <b>NX</b>
+              <span>
+                {organizationName}
+                <small>Workspace settings</small>
+              </span>
+            </Link>
           </div>
         </div>
       </header>
@@ -365,7 +373,7 @@ export function NexusNavShell({
         <div className="nexus-utility-bar">
           <div className="nexus-utility-crumb">
             <span>
-              NEXUS /
+              NEXUS{'  '}/{'  '}
               {view === 'Screen'
                 ? activeItem?.code + ' · ' + (activeItem?.label ?? currentRoute)
                 : view}
@@ -396,9 +404,17 @@ export function NexusNavShell({
 
         <main id="main-content" tabIndex={-1} className="nexus-main">
           <div hidden={view !== 'Screen'} className="page-view">
-            {children}
+            <SceneContext.Provider
+              value={view === 'Screen' ? (): void => setView('3D Studio') : null}
+            >
+              {children}
+            </SceneContext.Provider>
           </div>
-          {view === '3D Studio' && <Studio />}
+          {view === '3D Studio' && (
+            <Studio
+              initial={Object.hasOwn(scenes, currentRoute) ? (currentRoute as SceneKey) : 'agents'}
+            />
+          )}
           {view === 'All 13' && (
             <>
               <h1>All screens</h1>

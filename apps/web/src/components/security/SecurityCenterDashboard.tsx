@@ -8,6 +8,7 @@
 
 import { useState } from 'react';
 
+import { SceneIntro } from '../layout/Studio';
 import { readTargetValue } from '../ui/form-helpers';
 import { NexusBadge, NexusButton, NexusCard } from '../ui/primitives';
 
@@ -69,6 +70,10 @@ export function SecurityCenterDashboard({
 
   return (
     <section aria-label="NEXUS Security Center" style={{ display: 'grid', gap: '1.25rem' }}>
+      <SceneIntro route="security">
+        <h1>Security</h1>
+        {!organizationName.startsWith('NEXUS ') && <small>{organizationName}</small>}
+      </SceneIntro>
       <header
         style={{
           display: 'flex',
@@ -79,8 +84,6 @@ export function SecurityCenterDashboard({
         }}
       >
         <div>
-          <h1>Security</h1>
-          {!organizationName.startsWith('NEXUS ') && <small>{organizationName}</small>}
           <p className="nx-muted">
             Policy-as-Code enforcement, least-privilege permissions matrix, red-team defenses &amp;
             immutable audit trail.

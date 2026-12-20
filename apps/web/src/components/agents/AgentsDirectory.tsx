@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { mapApiAgentToUiSummary, NexusWebApiClient } from '../../lib/api-client';
 import { useLiveApiSync } from '../../lib/use-live-api-sync';
+import { SceneIntro } from '../layout/Studio';
 import { LiveSyncStatusBar } from '../ui/LiveSyncStatusBar';
 import {
   NexusBadge,
@@ -102,6 +103,28 @@ export function AgentsDirectory({
 
   return (
     <section aria-label="Agents Directory" style={{ display: 'grid', gap: '1.25rem' }}>
+      <SceneIntro route="agents">
+        <h1>Agents &amp; Team</h1>
+        {!organizationName.startsWith('NEXUS ') && <small>{organizationName}</small>}
+      </SceneIntro>
+      <div className="stats">
+        <div>
+          Registered agents<strong>{liveAgents.length}</strong>
+          <span>All versions</span>
+        </div>
+        <div>
+          Production<strong>{liveAgents.filter((a) => a.status === 'production').length}</strong>
+          <span>Released agents</span>
+        </div>
+        <div>
+          Staging<strong>{liveAgents.filter((a) => a.status === 'staging').length}</strong>
+          <span>Under review</span>
+        </div>
+        <div>
+          Model types<strong>{new Set(liveAgents.map((a) => a.modelName)).size}</strong>
+          <span>{sync.status === 'connected' ? 'Current data' : 'Preview data'}</span>
+        </div>
+      </div>
       <header>
         <div
           style={{
@@ -112,14 +135,6 @@ export function AgentsDirectory({
             gap: '0.75rem',
           }}
         >
-          <div>
-            <h1>Agents &amp; Team</h1>
-            {!organizationName.startsWith('NEXUS ') && <small>{organizationName}</small>}
-            <p className="nx-muted">
-              Easy-to-follow autonomous agents working in parallel and sharing verified context
-              across durable Temporal workflows.
-            </p>
-          </div>
           <LiveSyncStatusBar
             status={sync.status}
             isSyncing={sync.isSyncing}

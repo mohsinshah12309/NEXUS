@@ -7,6 +7,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 
+import { SceneIntro } from '../layout/Studio';
 import { readTargetValue } from '../ui/form-helpers';
 import { NexusBadge, NexusButton, NexusCard } from '../ui/primitives';
 
@@ -131,11 +132,10 @@ export function SettingsConsole({
 
   return (
     <section aria-label="Organization Settings Console" style={{ display: 'grid', gap: '1.25rem' }}>
-      <header>
+      <SceneIntro route="settings">
         <h1>Settings</h1>
         {!organizationName.startsWith('NEXUS ') && <small>{organizationName}</small>}
-        <p className="nx-muted">Review connectivity, notifications and spending limits.</p>
-      </header>
+      </SceneIntro>
 
       <div
         style={{

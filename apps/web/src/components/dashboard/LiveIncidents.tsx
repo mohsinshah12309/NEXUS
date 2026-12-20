@@ -1,6 +1,8 @@
 'use client';
 import { useState, useEffect, useCallback } from 'react';
 
+import { SceneIntro } from '../layout/Studio';
+
 import { Practice } from './Practice';
 
 type Incident = {
@@ -96,9 +98,14 @@ export function LiveIncidents({ dashboard = false }: { dashboard?: boolean }): J
     (form as { elements: Record<string, { value: string }> }).elements;
   return (
     <div className="incident-space">
+      {!dashboard && (
+        <SceneIntro route="approvals">
+          <h1>Approval requests</h1>
+        </SceneIntro>
+      )}
       <div className="incident-title">
         <div>
-          <h1>{dashboard ? 'Incident overview' : 'Approval requests'}</h1>
+          {dashboard && <h1>Incident overview</h1>}
           <p>
             {dashboard
               ? 'Track investigations and review proposed fixes.'

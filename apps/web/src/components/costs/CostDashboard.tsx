@@ -9,6 +9,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 
 import { NexusWebApiClient } from '../../lib/api-client';
 import { useLiveApiSync } from '../../lib/use-live-api-sync';
+import { SceneIntro } from '../layout/Studio';
 import { LiveSyncStatusBar } from '../ui/LiveSyncStatusBar';
 
 import type {
@@ -107,6 +108,10 @@ export function CostDashboard({
 
   return (
     <section aria-label="Cost Estimation Dashboard">
+      <SceneIntro route="costs">
+        <h1>Costs</h1>
+        {!organizationName.startsWith('NEXUS ') && <small>{organizationName}</small>}
+      </SceneIntro>
       <header>
         <div
           style={{
@@ -118,8 +123,6 @@ export function CostDashboard({
           }}
         >
           <div>
-            <h1>Costs</h1>
-            {!organizationName.startsWith('NEXUS ') && <small>{organizationName}</small>}
             <p>
               Organization Spend ({displayGranularity}):{' '}
               <strong>{formatUsd4(liveTotalCostUsd)} USD</strong>

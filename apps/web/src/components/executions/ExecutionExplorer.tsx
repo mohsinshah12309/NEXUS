@@ -9,6 +9,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 
 import { NexusWebApiClient } from '../../lib/api-client';
 import { useLiveApiSync } from '../../lib/use-live-api-sync';
+import { SceneIntro } from '../layout/Studio';
 import { readTargetValue } from '../ui/form-helpers';
 import { LiveSyncStatusBar } from '../ui/LiveSyncStatusBar';
 
@@ -101,6 +102,9 @@ export function ExecutionExplorer({
 
   return (
     <section aria-label="Execution Explorer">
+      <SceneIntro route="executions">
+        <h1>Executions</h1>
+      </SceneIntro>
       <header>
         <div
           style={{
@@ -111,10 +115,6 @@ export function ExecutionExplorer({
             gap: '0.75rem',
           }}
         >
-          <div>
-            <h1>Executions</h1>
-            <p>Find runs by agent, tool or error and review their outcomes.</p>
-          </div>
           <LiveSyncStatusBar
             status={sync.status}
             isSyncing={sync.isSyncing}

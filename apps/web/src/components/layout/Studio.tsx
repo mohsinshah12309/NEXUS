@@ -1,6 +1,8 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, type ReactNode, useEffect, useRef, useState } from 'react';
 import type { BufferGeometry, Mesh } from 'three';
+
+import { scenes, buildScene, type SceneKey } from './scenes';
 type StageElement = HTMLDivElement & {
   clientWidth: number;
   clientHeight: number;
@@ -15,10 +17,49 @@ const browser = globalThis as unknown as {
     disconnect(): void;
   };
 };
-export function Studio(): JSX.Element {
+export const SceneContext = createContext<(() => void) | null>(null);
+export function SceneIntro({
+  route,
+  children,
+}: {
+  route: SceneKey;
+  children: ReactNode;
+}): JSX.Element {
+  const open = useContext(SceneContext);
+  return (
+    <div className="scene-intro">
+      <header>
+        <small>{scenes[route][0]}</small>
+        {children}
+        <p>{scenes[route][1]}</p>
+      </header>
+      {open && <Studio initial={route} open={open} />}
+    </div>
+  );
+}
+export function Studio({
+  initial = 'agents',
+  open,
+}: {
+  initial?: SceneKey;
+  open?: () => void;
+}): JSX.Element {
   const host = useRef<HTMLDivElement>(null);
   const [paused, pause] = useState(false);
-  const [model, select] = useState('Orchestration');
+  const [model, select] = useState<SceneKey>(initial);
+  const embedded = open !== undefined;
+  const [show, toggle] = useState(true);
+  const [value, change] = useState(initial === 'releases' ? 30 : 0);
+  const amount = useRef(0),
+    pulse = useRef(0);
+  useEffect(() => {
+    amount.current = value / 100;
+  }, [value]);
+  useEffect(() => {
+    change(model === 'releases' ? 30 : 0);
+    pulse.current = 0;
+    fail(false);
+  }, [model]);
   const [fallback, fail] = useState(false);
   const reset = useRef<() => void>(() => undefined);
   const stop = useRef(false);
@@ -57,53 +98,34 @@ export function Studio(): JSX.Element {
           scene.add(light);
         }
         const grid = new T.GridHelper(30, 50, 0xb0b6cf, 0xd2d6e5);
-        grid.position.y = -1.3;
+        grid.position.y = -1.52;
+        grid.material.transparent = true;
+        grid.material.opacity = 0.28;
         scene.add(grid);
-        const materials = [0x5240e3, 0x263859, 0xe6edff, 0x21bfaa].map(
-          (color) => new T.MeshStandardMaterial({ color, metalness: 0.38, roughness: 0.24 })
+        const materials = [0x7554ef, 0x394962, 0xe3e8f6, 0x19aca1, 0xf39a39, 0x7e62ff].map(
+          (color) =>
+            new T.MeshStandardMaterial({
+              color,
+              metalness: 0.38,
+              roughness: 0.21,
+              wireframe: color === 0x7e62ff,
+            })
         );
         function part(geometry: BufferGeometry, index: number, parent = system): Mesh {
           const mesh = new T.Mesh(geometry, materials[index]);
           parent.add(mesh);
           return mesh;
         }
-        function ring(radius: number, color: number, parent = system): void {
-          part(new T.TorusGeometry(radius, 0.019, 10, 112), color, parent).rotation.x = Math.PI / 2;
-        }
-        const shield = model === 'Policy';
-        const core = part(
-          shield
-            ? new T.OctahedronGeometry(1.16)
-            : model === 'Recovery'
-              ? new T.TorusKnotGeometry(0.62, 0.21, 140, 20)
-              : new T.DodecahedronGeometry(0.94),
-          shield ? 3 : 2
-        );
-        ring(1.26, 0, undefined);
-        part(new T.TorusGeometry(1.15, 0.037, 12, 100), 0).rotation.y = 0.7;
-        ring(2.37, 2);
-        for (let i = 0; i < 3; i++) {
-          const node = new T.Group(),
-            a = (i * 2 * Math.PI) / 3;
-          node.position.set(2.37 * Math.sin(a), 0, 2.37 * Math.cos(a));
-          system.add(node);
-          part(new T.IcosahedronGeometry(0.36, 2), i === 1 ? 0 : 1, node);
-          ring(0.5, 2, node);
-        }
-        const bead = new T.SphereGeometry(0.044, 8, 8);
-        for (let i = 0; i < 48; i++)
-          part(bead, i % 4).position.set(
-            2.37 * Math.sin(i),
-            0.19 * Math.cos(i * 5),
-            2.37 * Math.cos(i)
-          );
+        const animate = buildScene(T, model, system, part);
+        let elapsed = 0;
         reset.current = (): void => {
           controls.reset();
-          system.rotation.y = core.rotation.y = 0;
+          elapsed = 0;
+          pulse.current = 0;
         };
         const resize = new browser.ResizeObserver(() => {
           camera.aspect = el.clientWidth / Math.max(el.clientHeight, 1);
-          camera.zoom = Math.min(1, camera.aspect);
+          camera.zoom = Math.min(embedded ? 1.06 : 1.18, camera.aspect * 0.86);
           camera.updateProjectionMatrix();
           renderer.setSize(el.clientWidth, el.clientHeight);
         });
@@ -113,10 +135,15 @@ export function Studio(): JSX.Element {
           if (time - last < 32) return;
           const delta = Math.min(time - last, 64) / 1000;
           last = time;
+          if (!el.clientWidth) return;
           if (!stop.current) {
-            system.rotation.y += delta * 0.24;
-            core.rotation.y -= delta * 0.68;
+            elapsed += delta;
+            pulse.current = Math.max(0, pulse.current - delta * 0.7);
           }
+          animate(
+            elapsed,
+            model === 'failure-lab' ? Math.sin(Math.PI * pulse.current) : amount.current
+          );
           renderer.render(scene, camera);
         });
         dispose = (): void => {
@@ -139,35 +166,89 @@ export function Studio(): JSX.Element {
       closed = true;
       dispose();
     };
-  }, [model]);
+  }, [model, embedded]);
   return (
-    <div className="studio">
-      <h1>3D Studio</h1>
-      <p>Explore the investigation workflow. Drag to orbit and scroll to zoom.</p>
-      <div className="switches">
-        {['Orchestration', 'Policy', 'Recovery'].map((x) => (
-          <button key={x} aria-pressed={x === model} onClick={() => select(x)}>
-            {x}
-          </button>
-        ))}
-      </div>
-      <div className="stage" ref={host}>
-        {fallback && <div>WebGL unavailable · Triage → Review → Verify</div>}
-      </div>
-      <div className="incident-actions">
-        <button disabled={fallback} onClick={() => pause(!paused)}>
-          {paused ? 'Play' : 'Pause'}
-        </button>
-        <button disabled={fallback} onClick={() => reset.current()}>
-          Reset view
-        </button>
-        <span>
-          {model === 'Policy'
-            ? 'An operator approves changes before execution.'
-            : model === 'Recovery'
-              ? 'A health check verifies the fix.'
-              : 'Three agents share one durable workflow.'}
-        </span>
+    <div className={embedded ? 'studio embedded' : 'studio expanded'}>
+      {!embedded && (
+        <>
+          <h1>3D Spatial Studio</h1>
+          <label>
+            Workflow scene{' '}
+            <select
+              value={model}
+              onChange={(e) => select((e.currentTarget as unknown as { value: SceneKey }).value)}
+            >
+              {(Object.keys(scenes) as SceneKey[]).map((x) => (
+                <option key={x} value={x}>
+                  {scenes[x][2]}
+                </option>
+              ))}
+            </select>
+          </label>
+        </>
+      )}
+      <div className="viewport">
+        <div className="stage" ref={host}>
+          {fallback && <p role="status">WebGL unavailable. {scenes[model][3]}</p>}
+        </div>
+        <div className="scene-caption">
+          <strong>{scenes[model][2]}</strong>
+          <span>{scenes[model][3]}</span>
+        </div>
+        {!fallback && (
+          <div className="scene-controls">
+            <button aria-expanded={show} onClick={() => toggle(!show)}>
+              {show ? '⌄ Hide controls' : '⌃ Show controls'}
+            </button>
+            {show && (
+              <div className="scene-dock">
+                <button onClick={() => pause(!paused)}>{paused ? '▷ Play' : 'Ⅱ Pause'}</button>
+                <button
+                  onClick={() => {
+                    reset.current();
+                    change(model === 'releases' ? 30 : 0);
+                  }}
+                >
+                  ↺ Reset view
+                </button>
+                {model === 'approvals' && (
+                  <button aria-pressed={value === 100} onClick={() => change(value ? 0 : 100)}>
+                    {value ? 'Lock preview' : 'Unlock preview'}
+                  </button>
+                )}
+                {model === 'failure-lab' && (
+                  <button
+                    onClick={() => {
+                      pulse.current = 1;
+                      pause(false);
+                    }}
+                  >
+                    Inject pulse
+                  </button>
+                )}
+                {model === 'releases' && (
+                  <label>
+                    Canary {value}%{' '}
+                    <input
+                      type="range"
+                      value={value}
+                      step={10}
+                      onChange={(e) =>
+                        change(Number((e.currentTarget as unknown as { value: string }).value))
+                      }
+                    />
+                  </label>
+                )}
+                {embedded && (
+                  <button className="expand" onClick={open}>
+                    ↗ 3D Studio
+                  </button>
+                )}
+                <span>Drag to orbit · Scroll to zoom</span>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
