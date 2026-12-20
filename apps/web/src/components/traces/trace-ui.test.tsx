@@ -124,7 +124,7 @@ describe('Phase 37 Distributed Tracing Waterfall UI unit tests', () => {
     };
 
     const html = renderToStaticMarkup(<TraceWaterfall report={report} />);
-    expect(html).toContain('Distributed Trace — exec-ui-123');
+    expect(html).toContain('<h1>Trace Inspector</h1><small>exec-ui-123</small>');
     expect(html).toContain('Slow Span Anomaly Detected: 1 span(s) exceeded 2x median duration');
     expect(html).toContain('Parallel Group #1');
     expect(html).toContain('Slow Anomaly (6.67x median)');

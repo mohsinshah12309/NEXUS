@@ -79,7 +79,8 @@ export function SecurityCenterDashboard({
         }}
       >
         <div>
-          <h1>Security &amp; Governance Center — {organizationName}</h1>
+          <h1>Security</h1>
+          {!organizationName.startsWith('NEXUS ') && <small>{organizationName}</small>}
           <p className="nx-muted">
             Policy-as-Code enforcement, least-privilege permissions matrix, red-team defenses &amp;
             immutable audit trail.

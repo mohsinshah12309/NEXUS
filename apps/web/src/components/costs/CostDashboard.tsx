@@ -118,7 +118,8 @@ export function CostDashboard({
           }}
         >
           <div>
-            <h1>Cost &amp; Model Pricing — {organizationName}</h1>
+            <h1>Costs</h1>
+            {!organizationName.startsWith('NEXUS ') && <small>{organizationName}</small>}
             <p>
               Organization Spend ({displayGranularity}):{' '}
               <strong>{formatUsd4(liveTotalCostUsd)} USD</strong>

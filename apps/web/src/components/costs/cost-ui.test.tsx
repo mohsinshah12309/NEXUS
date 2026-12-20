@@ -54,7 +54,7 @@ describe('Phase 39 Cost Estimation UI unit tests', () => {
       />
     );
 
-    expect(html).toContain('Cost &amp; Model Pricing — Acme SRE');
+    expect(html).toContain('<h1>Costs</h1><small>Acme SRE</small>');
     expect(html).toContain('$0.0425 USD');
     expect(html).toContain('Local ($0.0000)');
     expect(html).toContain('Projected Total: <strong>$0.0500</strong>');

@@ -1,6 +1,8 @@
 'use client';
 import { useState, useEffect, useCallback } from 'react';
 
+import { Practice } from './Practice';
+
 type Incident = {
   id: string;
   title: string;
@@ -88,6 +90,8 @@ export function LiveIncidents({ dashboard = false }: { dashboard?: boolean }): J
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
   const [showPassword, setShowPassword] = useState(false);
   const [needsOrgId, setNeedsOrgId] = useState(false);
+  const [login, showLogin] = useState(false);
+  if (!token && !login) return <Practice dashboard={dashboard} login={() => showLogin(true)} />;
   const fields = (form: unknown): Record<string, { value: string }> =>
     (form as { elements: Record<string, { value: string }> }).elements;
   return (
@@ -123,6 +127,7 @@ export function LiveIncidents({ dashboard = false }: { dashboard?: boolean }): J
           </div>
         )}
       </div>
+      {!token && <button onClick={() => showLogin(false)}>← Back to practice</button>}
       {notice && <p role="status">{notice}</p>}
       {!token ? (
         <div className="welcome-panel">

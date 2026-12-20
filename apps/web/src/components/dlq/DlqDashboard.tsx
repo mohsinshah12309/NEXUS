@@ -121,7 +121,8 @@ export function DlqDashboard({
           }}
         >
           <div>
-            <h1>Dead Letter Queue — {organizationName}</h1>
+            <h1>Failed jobs</h1>
+            {!organizationName.startsWith('NEXUS ') && <small>{organizationName}</small>}
             <p>
               Pending: {liveMetrics.pendingCount} / Threshold: {liveMetrics.alertThreshold} · Total
               Entries: {liveMetrics.totalEntries}

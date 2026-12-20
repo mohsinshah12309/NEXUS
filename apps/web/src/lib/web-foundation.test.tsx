@@ -175,7 +175,9 @@ describe('Phase 49 Next.js Frontend Foundation tests', () => {
       </NexusNavShell>
     );
     expect(shellHtml).toContain('Workspace');
-    expect(shellHtml).toContain('More tools');
+    expect(shellHtml).toContain('Operations tools');
+    expect(shellHtml).toContain('3D Studio');
+    expect(shellHtml).toContain('All 13');
     expect(shellHtml).toContain('data-frequency="high"');
 
     const confirmBtnHtml = renderToStaticMarkup(
@@ -188,15 +190,15 @@ describe('Phase 49 Next.js Frontend Foundation tests', () => {
     expect(confirmBtnHtml).toContain('Saved');
 
     const agentsHtml = renderToStaticMarkup(<AgentsPage />);
-    expect(agentsHtml).toContain('Parallel Multi-Agent Team Collaboration');
-    expect(agentsHtml).toContain('AgentTeamBus');
+    expect(agentsHtml).toContain('Incident resolution workflow');
+    expect(agentsHtml).toContain('Shared evidence');
 
     const settingsHtml = renderToStaticMarkup(<SettingsPage />);
     expect(settingsHtml).toContain('OpenRouter');
     expect(settingsHtml).toContain('Groq');
 
     const dashboardHtml = renderToStaticMarkup(<LiveIncidents dashboard />);
-    expect(dashboardHtml).toContain('New to NEXUS? Create an account');
+    expect(dashboardHtml).toContain('Practice workspace');
 
     const loginSignupHtml = renderToStaticMarkup(<LoginForm />);
     expect(loginSignupHtml).toContain('New to NEXUS? Create an account');

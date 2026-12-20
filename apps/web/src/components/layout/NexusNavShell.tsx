@@ -13,7 +13,10 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 
 import { OidcLogout } from '../auth/OidcLogout';
 
+import { Studio } from './Studio';
+
 export type NexusNavRoute =
+  | 'login'
   | 'dashboard'
   | 'agents'
   | 'executions'
@@ -28,6 +31,7 @@ export type NexusNavRoute =
   | 'settings';
 
 const icons: Record<NexusNavRoute, string> = {
+  login: 'M3 12h12m-4-4 4 4-4 4M14 3h7v18h-7',
   dashboard: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   agents:
     'M12 3v4 M5 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2 M9 12v3 M15 12v3',
@@ -53,7 +57,7 @@ interface NavItem {
   readonly code: string;
   readonly label: string;
   readonly href: string;
-  readonly tier: 'core' | 'tools';
+  readonly tier: 'core' | 'tools' | 'auth';
 }
 
 interface DomElementLike {
@@ -101,6 +105,7 @@ const NAV_ITEMS: readonly NavItem[] = [
   { key: 'releases', code: '10', label: 'Releases', href: '/releases', tier: 'tools' },
   { key: 'costs', code: '11', label: 'Costs', href: '/costs', tier: 'tools' },
   { key: 'dlq', code: '12', label: 'Failed jobs', href: '/dlq', tier: 'tools' },
+  { key: 'login', label: 'Sign in', href: '/login', code: '00', tier: 'auth' },
 ];
 
 const CORE_NAV_ITEMS = NAV_ITEMS.filter((item) => item.tier === 'core');
@@ -183,7 +188,16 @@ export function NexusNavShell({
   }, [syncLayout]);
 
   const activeItem = NAV_ITEMS.find((item) => item.key === currentRoute) ?? NAV_ITEMS[0];
-  const [toolsExpanded, setToolsExpanded] = useState<boolean>(activeItem?.tier === 'tools');
+  const [toolsExpanded, setToolsExpanded] = useState<boolean>(true);
+  const [view, setView] = useState('Screen');
+  const [dark, setDark] = useState(false);
+  useEffect(() => {
+    setDark(localStorage.getItem('nx-theme') === 'dark');
+  }, []);
+  function theme(): void {
+    localStorage.setItem('nx-theme', dark ? 'light' : 'dark');
+    setDark(!dark);
+  }
 
   const headerClass = [
     'nexus-site-header',
@@ -197,7 +211,7 @@ export function NexusNavShell({
     .join(' ');
 
   return (
-    <div className="nexus-shell">
+    <div className="nexus-shell" data-dark={dark} data-route={currentRoute}>
       <a href="#main-content" className="nexus-skip-link">
         Skip to main content
       </a>
@@ -287,7 +301,7 @@ export function NexusNavShell({
                     setToolsExpanded((prev) => !prev);
                   }}
                 >
-                  <span>More tools</span>
+                  <span>Operations tools</span>
                   <span aria-hidden="true">{toolsExpanded ? '−' : '+'}</span>
                 </button>
                 <ul
@@ -328,27 +342,108 @@ export function NexusNavShell({
                   })}
                 </ul>
               </li>
+              <li>
+                <div className="nexus-nav-section-label">Authentication</div>
+                <Link
+                  className="nexus-nav-link"
+                  aria-current={currentRoute === 'login' ? 'page' : undefined}
+                  href="/login"
+                >
+                  <span>↪ Sign in</span>
+                </Link>
+              </li>
             </ul>
           </nav>
+          <div className="studio-links">
+            <button onClick={() => setView('3D Studio')}>◇ Open 3D Studio</button>
+            <button onClick={() => setView('All 13')}>⊞ Browse all 13 screens</button>
+          </div>
         </div>
       </header>
 
       <div className="nexus-workspace-column">
         <div className="nexus-utility-bar">
           <div className="nexus-utility-crumb">
-            <span>{activeItem?.label ?? currentRoute}</span>
+            <span>
+              NEXUS /
+              {view === 'Screen'
+                ? activeItem?.code + ' · ' + (activeItem?.label ?? currentRoute)
+                : view}
+            </span>
           </div>
           <div className="nexus-utility-actions">
+            <div className="switches">
+              {['Screen', '3D Studio', 'All 13', 'Spec'].map((v) => (
+                <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>
+                  {v}
+                </button>
+              ))}
+            </div>
+            <button
+              className="theme"
+              aria-label={dark ? 'Use light mode' : 'Use dark mode'}
+              onClick={theme}
+            >
+              {dark ? '☀' : '☾'}
+            </button>
             <OidcLogout />
 
-            <Link href="/settings" data-frequency="high">
-              Settings
+            <Link aria-label="Settings" href="/settings" data-frequency="high">
+              ⚙
             </Link>
           </div>
         </div>
 
         <main id="main-content" tabIndex={-1} className="nexus-main">
-          {children}
+          <div hidden={view !== 'Screen'} className="page-view">
+            {children}
+          </div>
+          {view === '3D Studio' && <Studio />}
+          {view === 'All 13' && (
+            <>
+              <h1>All screens</h1>
+              <div className="atlas">
+                {NAV_ITEMS.map((item) => (
+                  <Link key={item.key} href={item.href} onClick={() => setView('Screen')}>
+                    <svg
+                      width="32"
+                      height="32"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      fill="none"
+                    >
+                      <path d={icons[item.key]} />
+                    </svg>
+                    {item.code} · {item.label}
+                  </Link>
+                ))}
+              </div>
+            </>
+          )}
+          {view === 'Spec' && (
+            <div className="incident-box">
+              <h1>{activeItem?.label}</h1>
+              <p>
+                {[
+                  'Access your workspace.',
+                  'Investigate incidents and verify recovery.',
+                  'Inspect agents and their handoffs.',
+                  'Search runs and open replay details.',
+                  'Review proposed actions and confirm decisions.',
+                  'Manage account and service access.',
+                  'Inspect latency across spans.',
+                  'Compare quality scores and failed cases.',
+                  'Inspect policies and audit events.',
+                  'Test recovery scenarios.',
+                  'Compare versions and rollout progress.',
+                  'Review model spend and usage.',
+                  'Inspect jobs that exhausted retries.',
+                ][Number(activeItem?.code)] ?? 'Access your workspace.'}
+              </p>
+              <button onClick={() => setView('Screen')}>Return to screen</button>
+            </div>
+          )}
         </main>
       </div>
     </div>

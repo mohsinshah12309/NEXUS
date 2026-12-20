@@ -112,7 +112,7 @@ export function ExecutionExplorer({
           }}
         >
           <div>
-            <h1>Execution Explorer</h1>
+            <h1>Executions</h1>
             <p>Find runs by agent, tool or error and review their outcomes.</p>
           </div>
           <LiveSyncStatusBar

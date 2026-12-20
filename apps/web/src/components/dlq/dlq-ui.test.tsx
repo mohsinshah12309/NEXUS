@@ -40,7 +40,7 @@ describe('Phase 35 Dead Letter Queue UI unit tests', () => {
       />
     );
 
-    expect(html).toContain('Dead Letter Queue — Acme Reliability');
+    expect(html).toContain('<h1>Failed jobs</h1><small>Acme Reliability</small>');
     expect(html).toContain('Org Admin Alert: Pending DLQ queue (6) exceeds threshold (5)');
     expect(html).toContain('Execution exec-dead-1');
     expect(html).toContain('5/5 deployment rollback retries timed out');

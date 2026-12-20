@@ -113,7 +113,8 @@ export function AgentsDirectory({
           }}
         >
           <div>
-            <h1>Agents &amp; Workflows — {organizationName}</h1>
+            <h1>Agents &amp; Team</h1>
+            {!organizationName.startsWith('NEXUS ') && <small>{organizationName}</small>}
             <p className="nx-muted">
               Easy-to-follow autonomous agents working in parallel and sharing verified context
               across durable Temporal workflows.
@@ -132,8 +133,8 @@ export function AgentsDirectory({
       </header>
 
       <NexusCard
-        title="Parallel Multi-Agent Team Collaboration"
-        subtitle="TriageAgent and InvestigationAgent run together and share messages via AgentTeamBus before remediation planning"
+        title="Incident resolution workflow"
+        subtitle="Triage and investigation run together. Agents compare evidence before proposing a fix."
         maskReveal
         focused={teamPreviewState === 'confirmed' ? true : undefined}
       >
@@ -147,7 +148,7 @@ export function AgentsDirectory({
         >
           <div>
             <p style={{ margin: '0 0 0.25rem', fontWeight: 600 }}>
-              1. Parallel Intake <NexusBadge variant="info">Promise.all</NexusBadge>
+              1. Parallel Intake <NexusBadge variant="info">Parallel</NexusBadge>
             </p>
             <p className="nx-muted" style={{ margin: 0, fontSize: '0.84rem' }}>
               Triage &amp; Investigation launch side-by-side in Round 1 for faster incident
@@ -156,7 +157,7 @@ export function AgentsDirectory({
           </div>
           <div>
             <p style={{ margin: '0 0 0.25rem', fontWeight: 600 }}>
-              2. Peer Message Bus <NexusBadge variant="success">AgentTeamBus</NexusBadge>
+              2. Peer Message Bus <NexusBadge variant="success">Shared evidence</NexusBadge>
             </p>
             <p className="nx-muted" style={{ margin: 0, fontSize: '0.84rem' }}>
               Agents exchange typed hypotheses, evidence, and critiques strictly inside your tenant.
@@ -164,7 +165,7 @@ export function AgentsDirectory({
           </div>
           <div>
             <p style={{ margin: '0 0 0.25rem', fontWeight: 600 }}>
-              3. Human-Safe Plan <NexusBadge variant="neutral">HITL Gate</NexusBadge>
+              3. Human-Safe Plan <NexusBadge variant="neutral">Approval required</NexusBadge>
             </p>
             <p className="nx-muted" style={{ margin: 0, fontSize: '0.84rem' }}>
               RemediationPlanner merges team messages and waits for your approval before high-risk

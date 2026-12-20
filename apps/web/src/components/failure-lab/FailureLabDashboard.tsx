@@ -138,7 +138,8 @@ export function FailureLabDashboard({
         }}
       >
         <div>
-          <h1>Failure Lab Chaos Console — {organizationName}</h1>
+          <h1>Failure Lab</h1>
+          {!organizationName.startsWith('NEXUS ') && <small>{organizationName}</small>}
           <p className="nx-muted">
             Controlled fault injection into agent workflows.{' '}
             <NexusBadge variant={environment === 'production' ? 'danger' : 'success'}>

@@ -132,7 +132,8 @@ export function SettingsConsole({
   return (
     <section aria-label="Organization Settings Console" style={{ display: 'grid', gap: '1.25rem' }}>
       <header>
-        <h1>Workspace Settings — {organizationName}</h1>
+        <h1>Settings</h1>
+        {!organizationName.startsWith('NEXUS ') && <small>{organizationName}</small>}
         <p className="nx-muted">Review connectivity, notifications and spending limits.</p>
       </header>
 

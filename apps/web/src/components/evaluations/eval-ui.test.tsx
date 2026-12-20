@@ -38,7 +38,7 @@ describe('Phase 41 Evaluation Quality Center UI unit tests', () => {
       />
     );
 
-    expect(html).toContain('Evaluation Quality Center — Acme AI');
+    expect(html).toContain('<h1>Evaluations</h1><small>Acme AI</small>');
     expect(html).toContain('Configured Test Cases: 52');
     expect(html).toContain('96.2%');
     expect(html).toContain('Regression Detected');

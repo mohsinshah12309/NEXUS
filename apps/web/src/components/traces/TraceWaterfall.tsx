@@ -198,7 +198,8 @@ export function TraceWaterfall({
           }}
         >
           <div>
-            <h1>Distributed Trace — {liveReport.executionId ?? liveReport.traceId}</h1>
+            <h1>Trace Inspector</h1>
+            <small>{liveReport.executionId ?? liveReport.traceId}</small>
             <p>
               Trace ID: <code>{liveReport.traceId}</code> · Total Duration:{' '}
               <strong>{formatTraceDuration(liveReport.totalDurationMs)}</strong> · Median Span:{' '}

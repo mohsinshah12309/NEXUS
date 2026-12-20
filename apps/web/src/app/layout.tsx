@@ -2,7 +2,9 @@ import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 
 import './globals.css';
+import '@fontsource-variable/plus-jakarta-sans/index.css';
 import './workspace.css';
+import './studio.css';
 
 export const metadata: Metadata = {
   title: 'NEXUS — AI Agent Reliability & Operations Platform',

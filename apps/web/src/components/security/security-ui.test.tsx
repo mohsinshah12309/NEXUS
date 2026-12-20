@@ -51,7 +51,7 @@ describe('Phase 52 Security Center UI unit tests', () => {
     expect(csv).toContain('secops@nexus.dev');
 
     const html = renderToStaticMarkup(<SecurityCenterPage />);
-    expect(html).toContain('Security &amp; Governance Center');
+    expect(html).toContain('<h1>Security</h1>');
     expect(html).toContain('Policy-as-Code Rules');
     expect(html).toContain('Edit Rules');
     expect(html).toContain('Policy Violations');

@@ -88,6 +88,8 @@ describe('Phase 50 Operations Dashboard UI unit tests', () => {
     const pageHtml = renderToStaticMarkup(<DashboardPage />);
     expect(pageHtml).toContain('aria-current="page"');
     expect(pageHtml).not.toMatch(/LIVE PROXY|\/api\/v1|82%|Operational Alerts|Core Workspace/);
-    expect(pageHtml).toContain('Email address');
+    expect(pageHtml).toContain('Practice workspace');
+    expect(pageHtml).toContain('Search incidents');
+    expect(pageHtml).toContain('Sign in');
   });
 });

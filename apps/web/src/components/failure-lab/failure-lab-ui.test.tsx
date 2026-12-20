@@ -8,7 +8,7 @@ import { FailureLabDashboard } from './FailureLabDashboard';
 describe('Phase 54 Failure Lab Chaos Injection UI unit tests', () => {
   it('renders all 6 chaos scenarios, configuration fields, resilience score, safety guard & PDF export', () => {
     const html = renderToStaticMarkup(<FailureLabPage />);
-    expect(html).toContain('Failure Lab Chaos Console');
+    expect(html).toContain('<h1>Failure Lab</h1>');
     expect(html).toContain('llm_timeout');
     expect(html).toContain('worker_crash');
     expect(html).toContain('duplicate_webhook');

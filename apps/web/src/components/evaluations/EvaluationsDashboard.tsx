@@ -218,7 +218,8 @@ export function EvaluationsDashboard({
         }}
       >
         <div>
-          <h1>Evaluation Quality Center — {organizationName}</h1>
+          <h1>Evaluations</h1>
+          {!organizationName.startsWith('NEXUS ') && <small>{organizationName}</small>}
           <p className="nx-muted">Configured Test Cases: {liveDatasetCount}</p>
         </div>
 
