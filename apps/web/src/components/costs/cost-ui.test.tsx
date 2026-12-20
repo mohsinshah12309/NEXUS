@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import CostsPage from '../../app/costs/page';
+import CostsPage from '../../app/costs/view';
 
 import { CostDashboard } from './CostDashboard';
 

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import ApprovalsPage from '../../app/approvals/page';
+import ApprovalsPage from '../../app/approvals/view';
 
 import { canBulkSelectForLowRiskDecision, formatDecisionLatency } from './approval-types';
 import { ApprovalsDashboard } from './ApprovalsDashboard';

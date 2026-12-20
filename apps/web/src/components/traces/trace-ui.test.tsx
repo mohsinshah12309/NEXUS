@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import TracePage from '../../app/traces/[id]/page';
+import TracePage from '../../app/traces/[id]/view';
 
 import { formatTraceDuration, type TraceUiReport } from './trace-types';
 import { TraceWaterfall } from './TraceWaterfall';

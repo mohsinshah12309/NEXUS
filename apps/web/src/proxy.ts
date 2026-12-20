@@ -8,7 +8,7 @@ import { NextResponse } from 'next/server';
 
 import { evaluateAuthMiddleware } from './lib/auth-session';
 
-export function middleware(request: NextRequest): NextResponse {
+export function proxy(request: NextRequest): NextResponse {
   const enforceAuth = process.env['NEXUS_ENFORCE_WEB_AUTH'] === 'true';
   const decision = evaluateAuthMiddleware({
     pathname: request.nextUrl.pathname,

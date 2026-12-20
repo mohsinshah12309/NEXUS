@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import ExecutionReplayPage from '../../app/executions/[id]/replay/page';
+import ExecutionReplayPage from '../../app/executions/[id]/replay/view';
 
 import { type ReplayUiTimeline, formatStepDuration } from './replay-types';
 import { ReplayTimeline } from './ReplayTimeline';

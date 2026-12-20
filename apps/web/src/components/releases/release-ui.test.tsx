@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import ReleasesPage from '../../app/releases/page';
+import ReleasesPage from '../../app/releases/view';
 
 import { ReadinessScorecardPanel } from './ReadinessScorecardPanel';
 

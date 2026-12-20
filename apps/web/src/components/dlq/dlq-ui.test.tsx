@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import DlqPage from '../../app/dlq/page';
+import DlqPage from '../../app/dlq/view';
 
 import { DlqDashboard } from './DlqDashboard';
 

@@ -2,13 +2,13 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
 import AgentsPage from '../app/agents/page';
-import ApprovalsPage from '../app/approvals/page';
-import CostsPage from '../app/costs/page';
-import DlqPage from '../app/dlq/page';
-import EvaluationsPage from '../app/evaluations/page';
-import ExecutionsExplorerPage from '../app/executions/page';
+import ApprovalsPage from '../app/approvals/view';
+import CostsPage from '../app/costs/view';
+import DlqPage from '../app/dlq/view';
+import EvaluationsPage from '../app/evaluations/view';
+import ExecutionsExplorerPage from '../app/executions/view';
 import FailureLabPage from '../app/failure-lab/page';
-import TracePage from '../app/traces/[id]/page';
+import TracePage from '../app/traces/[id]/view';
 import { mapApiEvalReportToUi } from '../components/evaluations/EvaluationsDashboard';
 import { LiveSyncStatusBar } from '../components/ui/LiveSyncStatusBar';
 
