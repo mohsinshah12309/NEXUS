@@ -220,6 +220,8 @@ async function main() {
   lock.on('error', () => process.exit(1));
   if (!(await lock.query('select pg_try_advisory_lock(19283452) as leader')).rows[0].leader)
     process.exit(0);
+  if (managed && process.env.NEXUS_WITH_BACKGROUND === 'true')
+    require('../apps/worker/dist/main.js');
   const worker = await connectAndStartWorker({ address, namespace, taskQueue }, activities);
   worker.runPromise.then(
     () => process.exit(1),

@@ -91,8 +91,20 @@ async function run() {
     'SERVICE_TRUSTED_PUBLIC_KEYS_JSON={}',
     image,
   ];
-  start('-dashboard', config);
-  start('-general', [...config, 'node', 'apps/worker/dist/main.js']);
+  if (process.argv.includes('--combined')) {
+    config.splice(
+      -1,
+      0,
+      '-e',
+      'NEXUS_WITH_BACKGROUND=true',
+      '-e',
+      'NODE_OPTIONS=--max-old-space-size=270'
+    );
+    start('-dashboard', config);
+  } else {
+    start('-dashboard', config);
+    start('-general', [...config, 'node', 'apps/worker/dist/main.js']);
+  }
   await waitFor(
     'dashboard heartbeat',
     () =>
