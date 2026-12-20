@@ -1,9 +1,11 @@
-import { describe, expect, it } from 'vitest';
 import { ConflictException } from '@nestjs/common';
+import { describe, expect, it } from 'vitest';
+
 import { type AuthenticatedUser, evaluateCanaryHealth, selectCanaryCohort } from '@nexus/shared';
+
 import type { AgentRecord, AgentsStore } from './agents.store';
-import type { CanaryDeploymentRecord, CanaryStore } from './canary.store';
 import { CanaryService } from './canary.service';
+import type { CanaryDeploymentRecord, CanaryStore } from './canary.store';
 
 function makeActor(): AuthenticatedUser {
   return {

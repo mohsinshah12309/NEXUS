@@ -1,9 +1,12 @@
-import { describe, expect, it, vi } from 'vitest';
 import { ForbiddenException } from '@nestjs/common';
+import { describe, expect, it, vi } from 'vitest';
+
 import { asOrganizationId, asUserId, type AuthenticatedUser } from '@nexus/shared';
+
 import type { AuditService } from '../audit/audit.service';
-import type { ChaosExperimentRecord, FailureLabStore } from './failure-lab.store';
+
 import { FailureLabService } from './failure-lab.service';
+import type { ChaosExperimentRecord, FailureLabStore } from './failure-lab.store';
 
 class InMemoryFailureLabStore implements FailureLabStore {
   public readonly items: ChaosExperimentRecord[] = [];
