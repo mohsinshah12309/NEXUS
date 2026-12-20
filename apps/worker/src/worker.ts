@@ -194,7 +194,9 @@ export async function connectAndStartWorker(
       connection,
       namespace: config.namespace,
       taskQueue: config.taskQueue,
-      workflowsPath: resolveWorkflowsPath(),
+      ...(process.env['NEXUS_WORKFLOW_BUNDLE'] === 'true'
+        ? { workflowBundle: { codePath: path.resolve(__dirname, 'incident.bundle.js') } }
+        : { workflowsPath: resolveWorkflowsPath() }),
       activities,
     });
   } catch (error: unknown) {

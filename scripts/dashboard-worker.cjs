@@ -6,14 +6,19 @@ const { connectAndStartWorker } = require('../apps/worker/dist/worker');
 const { verifyServiceProof } = require('../packages/shared/dist/service-proof');
 const pg = require('../packages/shared/dist/database/postgres');
 const config = (path) => require('dotenv').parse(readFileSync(path));
-const env = config(process.env.NEXUS_RUNTIME_ENV ?? '.env'),
-  trust = config(process.env.NEXUS_WORKER_ENV ?? process.argv[2]);
+const { temporalTlsOptions } = require('../packages/shared/dist/database/service-tls');
+const managed = process.env.NEXUS_MANAGED_ENV === 'true';
+const env = managed ? process.env : config(process.env.NEXUS_RUNTIME_ENV ?? '.env'),
+  trust = managed ? process.env : config(process.env.NEXUS_WORKER_ENV ?? process.argv[2]);
+if (!env.OPENROUTER_API_KEY || !trust.SERVICE_TRUSTED_PUBLIC_KEYS_JSON)
+  throw Error('Worker configuration missing');
+
 const dbConfig = pg.getPostgresConfigFromEnv(env);
 assert.equal(pg.buildPostgresPoolConfig(dbConfig).ssl.rejectUnauthorized, true);
 const { pool } = pg.createPostgresClient(dbConfig);
 const query = (sql, args) => pool.query(sql, args);
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const address = '127.0.0.1:7233',
+const address = process.env.TEMPORAL_ADDRESS || '127.0.0.1:7233',
   namespace = 'nexus-default',
   taskQueue = 'dashboard-fixtures-v1';
 const verify = (input) => verifyServiceProof(input, { ...trust, NODE_ENV: 'production' });
@@ -209,7 +214,7 @@ async function sync(client, row) {
   });
 }
 async function main() {
-  const connection = await Connection.connect({ address }),
+  const connection = await Connection.connect({ address, ...temporalTlsOptions(address) }),
     client = new Client({ connection, namespace });
   const lock = await pool.connect();
   lock.on('error', () => process.exit(1));

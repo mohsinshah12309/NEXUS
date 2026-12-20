@@ -12,20 +12,22 @@ import { initializeNexusOpenTelemetry } from '@nexus/observability';
 import { createExecutionHistoryStoreFromEnv } from './activities/execution-history';
 import { createRuntimeIncidentActivities } from './activities/incident.activities';
 import { runEventRelay } from './event-relay';
-import { runWorkerWithReconnect } from './worker';
+import { connectAndStartWorker, runWorkerWithReconnect } from './worker';
 import { startWorkerHeartbeatLoop } from './worker-heartbeat';
 
-loadEnv({ path: path.resolve(process.cwd(), '.env') });
+for (const key of ['NEXUS_RUNTIME_ENV', 'NEXUS_WORKER_ENV']) {
+  const filename = process.env[key];
+  if (filename !== undefined && loadEnv({ path: filename }).error)
+    throw new Error('Could not read ' + key);
+}
+if (process.env['NEXUS_RUNTIME_ENV'] === undefined)
+  loadEnv({ path: path.resolve(process.cwd(), '.env') });
 
 async function bootstrap(): Promise<void> {
   const telemetry = initializeNexusOpenTelemetry({ serviceName: 'nexus-worker' });
   const abortController = new AbortController();
   const historyStore = createExecutionHistoryStoreFromEnv(process.env);
   const activities = createRuntimeIncidentActivities(process.env, { historyStore });
-  const heartbeatLoop = await startWorkerHeartbeatLoop({
-    env: process.env,
-    signal: abortController.signal,
-  });
 
   const stop = (): void => {
     abortController.abort();
@@ -36,7 +38,29 @@ async function bootstrap(): Promise<void> {
   const eventRelay = runEventRelay(abortController.signal);
   try {
     await runWorkerWithReconnect({
-      activities,
+      createWorker: async (config) => {
+        const worker = await connectAndStartWorker(config, activities);
+        // Startup may wait on PostgreSQL while the Temporal run is already settling.
+        void worker.runPromise.catch(() => undefined);
+        try {
+          const heartbeat = await startWorkerHeartbeatLoop({
+            env: process.env,
+            taskQueue: config.taskQueue,
+            workerId: worker.worker.options.identity,
+          });
+          const runPromise = worker.runPromise.then(
+            async () => heartbeat.stop(),
+            async (error: unknown) => {
+              await heartbeat.stop();
+              throw error;
+            }
+          );
+          return { ...worker, runPromise };
+        } catch (error) {
+          await worker.shutdown();
+          throw error;
+        }
+      },
       signal: abortController.signal,
       onConnected: (_worker, attempt) => {
         // eslint-disable-next-line no-console
@@ -51,7 +75,7 @@ async function bootstrap(): Promise<void> {
     });
   } finally {
     abortController.abort();
-    await heartbeatLoop.stop();
+
     await eventRelay;
     await historyStore.close?.().catch(() => undefined);
     await telemetry.shutdown();
