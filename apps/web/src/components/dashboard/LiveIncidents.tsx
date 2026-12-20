@@ -60,6 +60,15 @@ export function LiveIncidents({ dashboard = false }: { dashboard?: boolean }): J
   useEffect(() => {
     setToken(sessionStorage.getItem('nexus.dashboard') ?? '');
   }, []);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!busy) {
+      setSlow(false);
+      return;
+    }
+    const timer = setTimeout(() => setSlow(true), 4000);
+    return (): void => clearTimeout(timer);
+  }, [busy]);
   const reload = useCallback(async () => {
     const [j, p] = await Promise.all([
       request<{ items: Incident[] }>('incidents', token),
@@ -72,8 +81,16 @@ export function LiveIncidents({ dashboard = false }: { dashboard?: boolean }): J
   }, [token]);
   useEffect(() => {
     if (!token) return;
+    let fetching = false;
     const refresh = (): void => {
-      void reload().catch(() => setNotice('Unable to refresh. Check access or sign in again.'));
+      const browser = globalThis as { document?: { hidden?: boolean } };
+      if (fetching || browser.document?.hidden === true) return;
+      fetching = true;
+      void reload()
+        .catch(() => setNotice('Unable to refresh. Check access or sign in again.'))
+        .finally(() => {
+          fetching = false;
+        });
     };
     refresh();
     const timer = setInterval(refresh, 15000);
@@ -93,7 +110,18 @@ export function LiveIncidents({ dashboard = false }: { dashboard?: boolean }): J
   const [showPassword, setShowPassword] = useState(false);
   const [needsOrgId, setNeedsOrgId] = useState(false);
   const [login, showLogin] = useState(false);
-  if (!token && !login) return <Practice dashboard={dashboard} login={() => showLogin(true)} />;
+  if (!token && !login)
+    return (
+      <Practice
+        dashboard={dashboard}
+        login={() => {
+          showLogin(true);
+          void fetch('/health', { cache: 'no-store', signal: AbortSignal.timeout(90000) }).catch(
+            () => undefined
+          );
+        }}
+      />
+    );
   const fields = (form: unknown): Record<string, { value: string }> =>
     (form as { elements: Record<string, { value: string }> }).elements;
   return (
@@ -135,6 +163,9 @@ export function LiveIncidents({ dashboard = false }: { dashboard?: boolean }): J
         )}
       </div>
       {!token && <button onClick={() => showLogin(false)}>← Back to practice</button>}
+      {slow && busy && (
+        <p role="status">The service is starting up. Keep this page open while we wait.</p>
+      )}
       {notice && <p role="status">{notice}</p>}
       {!token ? (
         <div className="welcome-panel">
