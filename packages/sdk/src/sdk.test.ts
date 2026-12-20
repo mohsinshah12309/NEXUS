@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { NexusAuthError, NexusClient, NexusRateLimitError, NexusValidationError } from './index';
+import type { NexusRateLimitError } from './index';
+import { NexusAuthError, NexusClient, NexusValidationError } from './index';
 
 describe('Phase 56 @nexus/sdk Developer SDK tests', () => {
   it('validates workflows locally, retries transient failures, maps typed errors & iterates cursors', async () => {

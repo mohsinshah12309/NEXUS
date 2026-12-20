@@ -90,6 +90,13 @@ export function Practice({
             Track investigations, verify root-cause evidence and approve proposed fixes before
             agents make changes.
           </p>
+          {dashboard && (
+            <p>
+              <a href="https://github.com/mohsinshah12309/NEXUS/blob/master/docs/showcase-verification.md">
+                See the verified recovery run
+              </a>
+            </p>
+          )}
         </div>
         <div className="incident-actions">
           <button

@@ -40,9 +40,11 @@ import {
 import {
   type AuthOrganizationMembershipRecord,
   type AuthUserRecord,
+  type InsertRefreshTokenInput,
   AuthStore,
 } from './auth.store';
 
+type TokenIdentity = Pick<AuthUserRecord, 'id' | 'organizationId' | 'email' | 'role'>;
 function toOrganizationSlug(rawName: string): string {
   const base = rawName
     .toLowerCase()
@@ -132,12 +134,27 @@ export class AuthService {
       const organizationName = input.organizationName?.trim() ?? `${emailLocalPart} Workspace`;
       const organizationSlug = toOrganizationSlug(organizationName);
 
+      // Generate identifiers on the server. Nothing is returned until all four
+      // records commit atomically. A brand-new workspace has no prior incidents.
+      const identity: TokenIdentity = {
+        id: crypto.randomUUID(),
+        organizationId: crypto.randomUUID(),
+        email,
+        role: 'admin',
+      };
+      const prepared = await this.prepareTokens(identity, crypto.randomUUID());
       user = await this.authStore.createOrganizationWithAdminUser({
+        session: prepared.record,
         organizationName,
         organizationSlug,
         email,
         passwordHash,
       });
+      return {
+        ...prepared.tokens,
+        user: toAuthUserResponse(user),
+        ...(dashboard ? { dashboard: { jobs: [], pending: [] } } : {}),
+      };
     }
 
     return this.startSession(user, dashboard);
@@ -318,30 +335,42 @@ export class AuthService {
     user: AuthUserRecord,
     tokenFamily: string
   ): Promise<AuthTokenResponseDTO> {
+    const prepared = await this.prepareTokens(user, tokenFamily);
+    await this.authStore.insertRefreshToken(prepared.record);
+    return { ...prepared.tokens, user: toAuthUserResponse(user) };
+  }
+
+  private async prepareTokens(
+    user: TokenIdentity,
+    tokenFamily: string
+  ): Promise<{
+    record: InsertRefreshTokenInput;
+    tokens: Omit<AuthTokenResponseDTO, 'user'>;
+  }> {
     const [accessToken, refreshToken] = await Promise.all([
       this.signAccessToken(user),
       this.signRefreshToken(user, tokenFamily),
     ]);
 
-    await this.authStore.insertRefreshToken({
-      userId: user.id,
-      organizationId: user.organizationId,
-      tokenFamily,
-      tokenHash: hashRefreshToken(refreshToken),
-      expiresAt: new Date(Date.now() + REFRESH_TOKEN_EXPIRES_IN_SECONDS * 1000),
-    });
-
     return {
-      accessToken,
-      refreshToken,
-      tokenType: 'Bearer',
-      expiresIn: ACCESS_TOKEN_EXPIRES_IN_SECONDS,
-      refreshExpiresIn: REFRESH_TOKEN_EXPIRES_IN_SECONDS,
-      user: toAuthUserResponse(user),
+      record: {
+        userId: user.id,
+        organizationId: user.organizationId,
+        tokenFamily,
+        tokenHash: hashRefreshToken(refreshToken),
+        expiresAt: new Date(Date.now() + REFRESH_TOKEN_EXPIRES_IN_SECONDS * 1000),
+      },
+      tokens: {
+        accessToken,
+        refreshToken,
+        tokenType: 'Bearer',
+        expiresIn: ACCESS_TOKEN_EXPIRES_IN_SECONDS,
+        refreshExpiresIn: REFRESH_TOKEN_EXPIRES_IN_SECONDS,
+      },
     };
   }
 
-  private async signAccessToken(user: AuthUserRecord): Promise<string> {
+  private async signAccessToken(user: TokenIdentity): Promise<string> {
     const payload: AuthTokenPayload = {
       sub: asUserId(user.id),
       orgId: asOrganizationId(user.organizationId),
@@ -358,7 +387,7 @@ export class AuthService {
     });
   }
 
-  private async signRefreshToken(user: AuthUserRecord, familyId: string): Promise<string> {
+  private async signRefreshToken(user: TokenIdentity, familyId: string): Promise<string> {
     const payload: AuthTokenPayload = {
       sub: asUserId(user.id),
       orgId: asOrganizationId(user.organizationId),

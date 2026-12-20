@@ -35,6 +35,7 @@ export interface AuthRefreshTokenRecord {
 }
 
 export interface CreateOrgWithAdminInput {
+  readonly session: InsertRefreshTokenInput;
   readonly organizationName: string;
   readonly organizationSlug: string;
   readonly email: string;

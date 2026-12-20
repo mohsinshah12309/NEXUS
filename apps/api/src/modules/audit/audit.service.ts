@@ -93,9 +93,7 @@ export class AuditService {
     return this.auditStore.insertAuditLog(input);
   }
 
-  async exportEvidence(
-    actor: AuthenticatedUser
-  ): Promise<{
+  async exportEvidence(actor: AuthenticatedUser): Promise<{
     manifest: {
       version: number;
       organizationId: string;

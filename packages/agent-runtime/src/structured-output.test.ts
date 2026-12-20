@@ -46,20 +46,18 @@ it('blocks an invalid model decision before tool invocation and records the reje
     llmProvider: {
       name: 'mock',
       generate: vi.fn(),
-      complete: vi
-        .fn()
-        .mockResolvedValue({
-          content: JSON.stringify({
-            action: 'call_tool',
-            toolName: 123,
-            toolInput: {},
-            rationale: 'invalid',
-          }),
-          provider: 'mock',
-          model: 'mock',
-          usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
-          durationMs: 1,
+      complete: vi.fn().mockResolvedValue({
+        content: JSON.stringify({
+          action: 'call_tool',
+          toolName: 123,
+          toolInput: {},
+          rationale: 'invalid',
         }),
+        provider: 'mock',
+        model: 'mock',
+        usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+        durationMs: 1,
+      }),
     },
   });
   await expect(

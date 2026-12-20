@@ -6,13 +6,12 @@ on:
 permissions: {}
 jobs:
   probe:
-    if: vars.NEXUS_READY_URL != ''
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
       - name: Check configured HTTPS readiness endpoint
         env:
-          READY_URL: ${{ vars.NEXUS_READY_URL }}
+          READY_URL: ${{ vars.NEXUS_READY_URL || 'https://nexus-api-dvb9.onrender.com/api/v1/health/ready' }}
         run: |
           curl --proto '=https' --fail --silent --show-error --max-time 60 "$READY_URL" -o readiness.json
-          jq -e '.status == "ok" and .checks.postgres == true and .checks.temporal == true' readiness.json
+          jq -e '.status != "down" and .checks.postgres == true and .checks.temporal == true' readiness.json

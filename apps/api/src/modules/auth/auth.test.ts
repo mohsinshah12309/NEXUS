@@ -73,7 +73,7 @@ class InMemoryAuthStore extends AuthStore {
     }
 
     const org: AuthOrganizationRecord = {
-      id: crypto.randomUUID(),
+      id: input.session.organizationId,
       name: input.organizationName,
       slug: input.organizationSlug,
     };
@@ -81,7 +81,7 @@ class InMemoryAuthStore extends AuthStore {
 
     const now = new Date();
     const user: AuthUserRecord = {
-      id: crypto.randomUUID(),
+      id: input.session.userId,
       organizationId: org.id,
       email: input.email,
       passwordHash: input.passwordHash,
@@ -97,6 +97,7 @@ class InMemoryAuthStore extends AuthStore {
       role: 'admin',
       isOwner: true,
     });
+    await this.insertRefreshToken(input.session);
     return user;
   }
 

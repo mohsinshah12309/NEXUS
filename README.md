@@ -1,6 +1,6 @@
 # NEXUS — AI Agent Reliability & Operations Platform
 
-> **TypeScript-native enterprise platform for building, governing, observing, evaluating, and recovering AI agents that perform real business operations.**
+> **TypeScript portfolio project for AI-assisted incident investigation and human-approved recovery on an isolated test service.**
 
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-blue?logo=typescript)](https://www.typescriptlang.org/)
 [![NestJS](https://img.shields.io/badge/NestJS-10.x-red?logo=nestjs)](https://nestjs.com/)
@@ -14,7 +14,8 @@
 
 - **Frontend (Vercel):** https://nexus-ten-olive-87.vercel.app/dashboard
 - **API Health Proxy:** `GET https://nexus-ten-olive-87.vercel.app/health`
-- **Keep-Alive Ping (Render Backend):** `GET <YOUR_RENDER_API_URL>/health/keepalive` (monitored via `.github/workflows/keep-alive.yml`)
+- **API, database and worker readiness:** [Live probe](https://nexus-api-dvb9.onrender.com/api/v1/health/ready)
+- **Demo evidence and limitations:** [Showcase verification](./docs/showcase-verification.md)
 
 ---
 
@@ -169,7 +170,7 @@ npm run dev:infrastructure
 cp .env.example .env
 # Or for local Docker services: cp .env.local.example .env.local
 
-# 5. Verify TypeScript, linting, formatting, tests, and build
+# 5. Verify TypeScript, linting, formatting, tests, and build (Node.js 22 or later)
 npm run type-check
 npm run lint
 npm run format:check
@@ -180,13 +181,14 @@ npm run build
 npx tsx scripts/verify-mongo.ts
 npx tsx scripts/verify-postgres.ts
 
-# 7. Run API and Frontend in development mode
+# 7. Run the API, frontend, and Temporal worker
 npm run dev
 # Or run individually:
 npm run dev:api        # or: cd apps/api && npm run start:dev
 npm run dev:web
+npm run dev:worker
 npm run n8n:start      # Launch local n8n (D:\n8n-global) for docs/n8n/workflows
-# API Health: http://localhost:3000/health | Swagger UI: http://localhost:3000/docs | API: /api/v1/{auth,organizations,users,agents,executions}
+# API Health: http://localhost:3001/health | Swagger UI: http://localhost:3001/api/docs | API: /api/v1/{auth,organizations,users,agents,executions}
 ```
 
 > **Note:** Local Docker services expose PostgreSQL (`5432` with `nexus_relational` & `nexus_temporal`), Temporal (`7233`), Temporal UI (`8080`), Redis (`6379`), MongoDB (`27017`), and optional Ollama (`11434`, `--profile llm`).
@@ -250,7 +252,7 @@ See [`engineering-principles.md`](./engineering-principles.md) for the metrics m
 
 1. Fork the repository
 2. Create a feature branch (`git checkout -b feature/phase-XX`)
-3. Implement the phase following [`phases.md`](./phases.md)
+3. Implement the phase following [`PHASES.md`](./PHASES.md)
 4. Write tests and update documentation
 5. Commit and push (`git push origin feature/phase-XX`)
 6. Open a Pull Request

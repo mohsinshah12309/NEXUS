@@ -10,7 +10,7 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "concurrently \"npm:dev:api\" \"npm:dev:web\"",
+    "dev": "concurrently --kill-others-on-fail \"npm:dev:api\" \"npm:dev:web\" \"npm:dev:worker\"",
     "dev:api": "cd apps/api && npm run dev",
     "dev:web": "cd apps/web && npm run dev",
     "dev:infrastructure": "docker compose up -d --wait",
@@ -29,7 +29,8 @@
     "prepare": "husky",
     "test": "vitest run",
     "test:unit": "vitest run packages apps",
-    "test:integration": "vitest run tests/integration"
+    "test:integration": "vitest run tests/integration",
+    "dev:worker": "npm --workspace @nexus/worker run dev"
   },
   "devDependencies": {
     "@types/js-yaml": "^4.0.9",

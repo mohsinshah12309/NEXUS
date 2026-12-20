@@ -43,7 +43,7 @@ describe('verified service transport', () => {
     const result = temporalTlsOptions('remote', {
       TEMPORAL_TLS_CA_PEM: '-----BEGIN CERTIFICATE-----',
       TEMPORAL_TLS_CERT_PEM: '-----BEGIN CERTIFICATE-----',
-      TEMPORAL_TLS_KEY_PEM: '-----BEGIN PRIVATE KEY-----',
+      TEMPORAL_TLS_KEY_PEM: 'fixture PRIVATE KEY placeholder',
     });
     expect(result.tls?.clientCertPair?.key).toBeInstanceOf(Buffer);
   });

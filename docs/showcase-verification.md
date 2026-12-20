@@ -1,0 +1,16 @@
+# NEXUS showcase verification
+
+NEXUS investigates a simulated service outage, asks a human to approve the proposed reset, and checks that the service recovered. Start at the [dashboard](https://nexus-ten-olive-87.vercel.app/dashboard). The signed-out workspace shows sample data. The signed-in incident flow runs against an isolated test service.
+
+## Verified incident run
+
+On December 20, 2026, the deployed dashboard submitted a synthetic incident while its test service returned HTTP 503. The API created a signed job and the Northflank worker ran the Temporal workflow. Triage, investigation, and planning recorded OpenRouter results. Temporal retried transient inference failures. The workflow remained pending until a test reviewer recorded the operator's approval. The worker reset the fixture, a separate HTTP probe returned 200, and the workflow completed with 47 history events. The local worker was offline during the cloud verification. The remediation targeted the isolated fixture.
+
+| Capability                                                | Evidence available                                                                                                                                                                                                                    |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Incident intake, persistence, human approval and recovery | Verified in the authenticated cloud run above. The [readiness endpoint](https://nexus-api-dvb9.onrender.com/api/v1/health/ready) checks database reachability and Temporal readiness.                                                 |
+| Automated evaluations                                     | The [Evaluation CI Gate](https://github.com/mohsinshah12309/NEXUS/actions/workflows/evaluations.yml) runs [incident contracts](./evaluations/incident-contracts-v2.json) on fixed cases. The public UI can have an empty run history. |
+| n8n incident event                                        | A deployed receiver accepted an authenticated test event. See the [workflow export](./n8n/workflows/nexus-incident-created.json).                                                                                                     |
+| Traces, costs and release readiness                       | The product includes operational views. An execution-to-trace walkthrough, a benchmark comparison, and a release decision backed by a displayed run are still to be verified through the public experience.                           |
+| Failure Lab                                               | The public page uses practice data. The HTTP 503 run tested an isolated reset and the retry path.                                                                                                                                     |
+| Production readiness                                      | GitHub Actions shows the actual status of each check. A successful deploy is a separate signal from the repository quality and security gates.                                                                                        |

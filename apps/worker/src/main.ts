@@ -20,8 +20,10 @@ for (const key of ['NEXUS_RUNTIME_ENV', 'NEXUS_WORKER_ENV']) {
   if (filename !== undefined && loadEnv({ path: filename }).error)
     throw new Error('Could not read ' + key);
 }
-if (process.env['NEXUS_RUNTIME_ENV'] === undefined)
+if (process.env['NEXUS_RUNTIME_ENV'] === undefined) {
   loadEnv({ path: path.resolve(process.cwd(), '.env') });
+  loadEnv({ path: path.resolve(process.cwd(), '../../.env') });
+}
 
 async function bootstrap(): Promise<void> {
   const telemetry = initializeNexusOpenTelemetry({ serviceName: 'nexus-worker' });

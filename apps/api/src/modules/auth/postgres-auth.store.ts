@@ -84,23 +84,37 @@ export class PostgresAuthStore extends AuthStore {
   }
 
   async createOrganizationWithAdminUser(input: CreateOrgWithAdminInput): Promise<AuthUserRecord> {
-    // A single Postgres statement commits all three rows together, even over a remote pool.
+    // A single Postgres statement commits the workspace, owner, membership and session together, even over a remote pool.
     try {
       const { rows } = await this.databaseService.getClient().pool.query<AuthUserRecord>(
         `WITH workspace AS (
-          INSERT INTO organizations (name, slug, plan) VALUES ($1, $2, 'free') RETURNING id
+          INSERT INTO organizations (id, name, slug, plan) VALUES ($5, $1, $2, 'free') RETURNING id
         ), owner_user AS (
-          INSERT INTO users (organization_id, email, password_hash, role)
-          SELECT id, $3, $4, 'admin' FROM workspace
+          INSERT INTO users (id, organization_id, email, password_hash, role)
+          SELECT $6, id, $3, $4, 'admin' FROM workspace
           RETURNING id, organization_id, email, password_hash, role, created_at, updated_at, deleted_at
         ), membership AS (
           INSERT INTO organization_members (organization_id, user_id, role, is_owner)
           SELECT organization_id, id, 'admin', true FROM owner_user RETURNING user_id
+        ), issued AS (
+          INSERT INTO refresh_tokens (user_id, organization_id, token_family, token_hash, expires_at)
+          SELECT id, organization_id, $7, $8, $9 FROM owner_user
+          RETURNING user_id
         )
         SELECT id, organization_id AS "organizationId", email, password_hash AS "passwordHash",
                role, created_at AS "createdAt", updated_at AS "updatedAt", deleted_at AS "deletedAt"
-        FROM owner_user JOIN membership ON membership.user_id = owner_user.id`,
-        [input.organizationName, input.organizationSlug, input.email, input.passwordHash]
+        FROM owner_user JOIN membership ON membership.user_id = owner_user.id JOIN issued ON issued.user_id = owner_user.id`,
+        [
+          input.organizationName,
+          input.organizationSlug,
+          input.email,
+          input.passwordHash,
+          input.session.organizationId,
+          input.session.userId,
+          input.session.tokenFamily,
+          input.session.tokenHash,
+          input.session.expiresAt,
+        ]
       );
       if (!rows[0]) throw new Error('Missing workspace owner');
       return rows[0];
