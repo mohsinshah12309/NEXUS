@@ -10,6 +10,8 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
+import * as bcrypt from 'bcrypt';
+import legacy from 'bcryptjs';
 import { describe, expect, it } from 'vitest';
 
 import { asOrganizationId, asUserId } from '@nexus/shared';
@@ -36,6 +38,11 @@ import { Roles } from './decorators/roles.decorator';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
 
+it('keeps existing bcryptjs accounts compatible with native bcrypt and rollback', async () => {
+  const password = 'nexus-test-✓';
+  expect(await bcrypt.compare(password, await legacy.hash(password, 4))).toBe(true);
+  expect(await legacy.compare(password, await bcrypt.hash(password, 4))).toBe(true);
+});
 const TEST_JWT_SECRET = '0123456789abcdef0123456789abcdef';
 
 /**

@@ -1,6 +1,7 @@
 'use client';
-import { useState, useEffect, useCallback } from 'react';
+import { useRef, useState, useEffect, useCallback } from 'react';
 
+import { LoginForm } from '../auth/LoginForm';
 import { SceneIntro } from '../layout/Studio';
 
 import { Practice } from './Practice';
@@ -20,35 +21,21 @@ type Approval = {
   expiresAt: string;
   context: { evidence: string[]; system: string };
 };
+class RequestFailure extends Error {
+  constructor(readonly status: number) {
+    super(status === 403 ? 'Your role does not allow this action.' : 'Please try again shortly.');
+  }
+}
 async function request<T>(path: string, token: string, body?: unknown): Promise<T> {
   const response = await fetch('/api/v1/' + path, {
     method: body === undefined ? 'GET' : 'POST',
     cache: 'no-store',
     redirect: 'error',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token.length > 0 ? { Authorization: 'Bearer ' + token } : {}),
-    },
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+    signal: AbortSignal.timeout(body === undefined ? 12000 : 90000),
     body: JSON.stringify(body),
   });
-  if (!response.ok) {
-    let serverMessage: string | undefined;
-    try {
-      const errBody = (await response.json()) as { readonly message?: unknown };
-      if (typeof errBody.message === 'string' && errBody.message.trim().length > 0) {
-        serverMessage = errBody.message.trim();
-      }
-    } catch {
-      // ignore non-JSON error body
-    }
-    throw Error(
-      response.status === 401
-        ? 'Check your email and password, then sign in again.'
-        : response.status === 403
-          ? 'You do not have permission to do that.'
-          : (serverMessage ?? 'We could not complete your request. Please try again.')
-    );
-  }
+  if (!response.ok) throw new RequestFailure(response.status);
   return (await response.json()) as T;
 }
 export function LiveIncidents({ dashboard = false }: { dashboard?: boolean }): JSX.Element {
@@ -69,16 +56,66 @@ export function LiveIncidents({ dashboard = false }: { dashboard?: boolean }): J
     const timer = setTimeout(() => setSlow(true), 4000);
     return (): void => clearTimeout(timer);
   }, [busy]);
+
+  const [login, showLogin] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [review, setReview] = useState('');
+  const [sync, setSync] = useState('');
+  const generation = useRef(0);
+  const reset = useCallback((expired: boolean) => {
+    generation.current++;
+    sessionStorage.removeItem('nexus.dashboard');
+    setToken('');
+    setPending([]);
+    setJobs([]);
+    setLoaded(false);
+    setReview('');
+    setNotice('');
+    setSync('');
+    setCreating(false);
+    showLogin(expired);
+  }, []);
   const reload = useCallback(async () => {
-    const [j, p] = await Promise.all([
-      request<{ items: Incident[] }>('incidents', token),
-      request<{ items: Approval[] }>('approvals/pending', token),
-    ]);
     if (sessionStorage.getItem('nexus.dashboard') !== token) return;
-    setJobs(j.items);
-    setPending(p.items);
-    setLoaded(true);
-  }, [token]);
+    const id = ++generation.current;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const [j, p] = await Promise.all([
+          request<{ items: Incident[] }>('incidents', token),
+          request<{ items: Approval[] }>('approvals/pending', token),
+        ]);
+        if (id !== generation.current) return;
+        if (!Array.isArray(j.items) || !Array.isArray(p.items)) throw new Error();
+        setJobs(j.items);
+        setPending(p.items);
+        setLoaded(true);
+        setSync('');
+        return;
+      } catch (err) {
+        if (id !== generation.current) return;
+        const status = err instanceof RequestFailure ? err.status : 0;
+        if (status === 401) {
+          reset(true);
+          return;
+        }
+        if (status === 403) {
+          setJobs([]);
+          setPending([]);
+          setLoaded(false);
+          setSync('Workspace access is restricted.');
+          return;
+        }
+        if (attempt === 0 && (!status || status >= 500 || status === 408)) {
+          await new Promise<void>((resolve) => setTimeout(resolve, 350));
+          if (id !== generation.current) return;
+          continue;
+        }
+        setSync('Updates paused. Retrying automatically.');
+        return;
+      }
+    }
+  }, [token, reset]);
   useEffect(() => {
     if (!token) return;
     let fetching = false;
@@ -86,42 +123,31 @@ export function LiveIncidents({ dashboard = false }: { dashboard?: boolean }): J
       const browser = globalThis as { document?: { hidden?: boolean } };
       if (fetching || browser.document?.hidden === true) return;
       fetching = true;
-      void reload()
-        .catch(() => setNotice('Unable to refresh. Check access or sign in again.'))
-        .finally(() => {
-          fetching = false;
-        });
+      void reload().finally(() => {
+        fetching = false;
+      });
     };
     refresh();
     const timer = setInterval(refresh, 15000);
-    return (): void => clearInterval(timer);
+    return (): void => {
+      clearInterval(timer);
+      generation.current++;
+    };
   }, [token, reload]);
   function perform(fn: () => Promise<void>): void {
     setBusy(true);
     setNotice('');
     void fn()
-      .catch((err: unknown) => setNotice(err instanceof Error ? err.message : 'Request failed'))
+      .catch((err: unknown) =>
+        err instanceof RequestFailure && err.status === 401
+          ? reset(true)
+          : setNotice(
+              err instanceof RequestFailure ? err.message : 'Check your connection and try again.'
+            )
+      )
       .finally(() => setBusy(false));
   }
-  const [creating, setCreating] = useState(false);
-  const [review, setReview] = useState('');
-  const [loaded, setLoaded] = useState(false);
-  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
-  const [showPassword, setShowPassword] = useState(false);
-  const [needsOrgId, setNeedsOrgId] = useState(false);
-  const [login, showLogin] = useState(false);
-  if (!token && !login)
-    return (
-      <Practice
-        dashboard={dashboard}
-        login={() => {
-          showLogin(true);
-          void fetch('/health', { cache: 'no-store', signal: AbortSignal.timeout(90000) }).catch(
-            () => undefined
-          );
-        }}
-      />
-    );
+  if (!token && !login) return <Practice dashboard={dashboard} login={() => showLogin(true)} />;
   const fields = (form: unknown): Record<string, { value: string }> =>
     (form as { elements: Record<string, { value: string }> }).elements;
   return (
@@ -145,20 +171,7 @@ export function LiveIncidents({ dashboard = false }: { dashboard?: boolean }): J
             <button disabled={busy} onClick={() => perform(reload)}>
               Refresh
             </button>
-            <button
-              onClick={() => {
-                sessionStorage.removeItem('nexus.dashboard');
-                setToken('');
-                setPending([]);
-                setJobs([]);
-                setLoaded(false);
-                setReview('');
-                setNotice('');
-                setCreating(false);
-              }}
-            >
-              Sign out
-            </button>
+            <button onClick={() => reset(false)}>Sign out</button>
           </div>
         )}
       </div>
@@ -166,6 +179,7 @@ export function LiveIncidents({ dashboard = false }: { dashboard?: boolean }): J
       {slow && busy && (
         <p role="status">The service is starting up. Keep this page open while we wait.</p>
       )}
+      {sync && <small aria-live="polite">{sync}</small>}
       {notice && <p role="status">{notice}</p>}
       {!token ? (
         <div className="welcome-panel">
@@ -199,151 +213,7 @@ export function LiveIncidents({ dashboard = false }: { dashboard?: boolean }): J
               ))}
             </svg>
           </div>
-          <form
-            className="incident-login"
-            onSubmit={(ev) => {
-              ev.preventDefault();
-              const data = fields(ev.currentTarget);
-              const email = data['email']?.value.trim() ?? '';
-              const password = data['password']?.value ?? '';
-              const organizationName = data['organizationName']?.value.trim() ?? '';
-              const organizationId = data['organizationId']?.value.trim() ?? '';
-              perform(async () => {
-                const endpoint = authMode === 'signup' ? 'auth/register' : 'auth/login';
-                const payload =
-                  authMode === 'signup'
-                    ? {
-                        email,
-                        password,
-                        ...(organizationName.length >= 2 ? { organizationName } : {}),
-                      }
-                    : {
-                        email,
-                        password,
-                        ...(organizationId.length > 0 ? { organizationId } : {}),
-                      };
-                try {
-                  const session = await request<{ accessToken: string }>(endpoint, '', payload);
-                  sessionStorage.setItem('nexus.dashboard', session.accessToken);
-                  setNeedsOrgId(false);
-                  setToken(session.accessToken);
-                } catch (err: unknown) {
-                  if (err instanceof Error && err.message.includes('organizationId')) {
-                    setNeedsOrgId(true);
-                  }
-                  throw err;
-                }
-              });
-            }}
-          >
-            <h2>{authMode === 'signup' ? 'Create account' : 'Sign in'}</h2>
-            <p>
-              {authMode === 'signup'
-                ? 'Create a workspace account to start investigating incidents.'
-                : 'Use your workspace account to continue.'}
-            </p>
-            {authMode === 'signin' && needsOrgId && (
-              <label>
-                Workspace ID (organizationId)
-                <input
-                  required
-                  name="organizationId"
-                  type="text"
-                  autoComplete="off"
-                  spellCheck={false}
-                  enterKeyHint="next"
-                  placeholder="Paste your organization UUID"
-                />
-              </label>
-            )}
-            {authMode === 'signup' && (
-              <label>
-                Workspace name (optional)
-                <input
-                  name="organizationName"
-                  type="text"
-                  minLength={2}
-                  maxLength={100}
-                  autoComplete="organization"
-                  enterKeyHint="next"
-                  placeholder="Acme Operations"
-                />
-              </label>
-            )}
-            <label>
-              Email address
-              <input
-                required
-                name="email"
-                type="email"
-                autoComplete="username"
-                autoCapitalize="none"
-                spellCheck={false}
-                enterKeyHint="next"
-                placeholder="you@company.com"
-              />
-            </label>
-            <label>
-              <span
-                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-              >
-                <span>Password</span>
-                <button
-                  type="button"
-                  aria-pressed={showPassword}
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  style={{
-                    background: 'transparent',
-                    color: 'inherit',
-                    border: 'none',
-                    padding: 0,
-                    font: 'inherit',
-                    fontSize: '0.82rem',
-                    textDecoration: 'underline',
-                    cursor: 'pointer',
-                  }}
-                >
-                  {showPassword ? 'Hide' : 'Show'}
-                </button>
-              </span>
-              <input
-                required
-                name="password"
-                type={showPassword ? 'text' : 'password'}
-                minLength={8}
-                autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
-                enterKeyHint="done"
-                placeholder={authMode === 'signup' ? 'Minimum 8 characters' : 'Enter your password'}
-              />
-            </label>
-            <button type="submit" disabled={busy}>
-              {busy
-                ? authMode === 'signup'
-                  ? 'Creating account…'
-                  : 'Signing in…'
-                : authMode === 'signup'
-                  ? 'Create account'
-                  : 'Sign in'}
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setAuthMode((prev) => (prev === 'signin' ? 'signup' : 'signin'));
-                setNotice('');
-              }}
-              style={{
-                background: 'transparent',
-                color: 'inherit',
-                border: '1px solid currentColor',
-                opacity: 0.85,
-              }}
-            >
-              {authMode === 'signin'
-                ? 'New to NEXUS? Create an account'
-                : 'Already have an account? Sign in'}
-            </button>
-          </form>
+          <LoginForm onSignedIn={setToken} />
         </div>
       ) : (
         <>

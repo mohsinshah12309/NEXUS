@@ -84,48 +84,26 @@ export class PostgresAuthStore extends AuthStore {
   }
 
   async createOrganizationWithAdminUser(input: CreateOrgWithAdminInput): Promise<AuthUserRecord> {
-    const db = this.databaseService.getDb();
-
+    // A single Postgres statement commits all three rows together, even over a remote pool.
     try {
-      return await db.transaction(async (tx) => {
-        const [org] = await tx
-          .insert(organizations)
-          .values({
-            name: input.organizationName,
-            slug: input.organizationSlug,
-            plan: 'free',
-          })
-          .returning({
-            id: organizations.id,
-          });
-
-        if (org === undefined) {
-          throw new Error('Failed to create organization record');
-        }
-
-        const [createdUser] = await tx
-          .insert(users)
-          .values({
-            organizationId: org.id,
-            email: input.email,
-            passwordHash: input.passwordHash,
-            role: 'admin',
-          })
-          .returning(USER_SELECT_COLUMNS);
-
-        if (createdUser === undefined) {
-          throw new Error('Failed to create user record');
-        }
-
-        await tx.insert(organizationMembers).values({
-          organizationId: org.id,
-          userId: createdUser.id,
-          role: 'admin',
-          isOwner: true,
-        });
-
-        return createdUser;
-      });
+      const { rows } = await this.databaseService.getClient().pool.query<AuthUserRecord>(
+        `WITH workspace AS (
+          INSERT INTO organizations (name, slug, plan) VALUES ($1, $2, 'free') RETURNING id
+        ), owner_user AS (
+          INSERT INTO users (organization_id, email, password_hash, role)
+          SELECT id, $3, $4, 'admin' FROM workspace
+          RETURNING id, organization_id, email, password_hash, role, created_at, updated_at, deleted_at
+        ), membership AS (
+          INSERT INTO organization_members (organization_id, user_id, role, is_owner)
+          SELECT organization_id, id, 'admin', true FROM owner_user RETURNING user_id
+        )
+        SELECT id, organization_id AS "organizationId", email, password_hash AS "passwordHash",
+               role, created_at AS "createdAt", updated_at AS "updatedAt", deleted_at AS "deletedAt"
+        FROM owner_user JOIN membership ON membership.user_id = owner_user.id`,
+        [input.organizationName, input.organizationSlug, input.email, input.passwordHash]
+      );
+      if (!rows[0]) throw new Error('Missing workspace owner');
+      return rows[0];
     } catch (error: unknown) {
       if (isUniqueViolationError(error)) {
         throw new ConflictException('Email or organization slug is already registered');
