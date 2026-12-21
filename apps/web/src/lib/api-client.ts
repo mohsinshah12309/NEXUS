@@ -248,7 +248,7 @@ export class NexusWebApiClient {
             }
           }
         : undefined);
-    this.fetchImpl = config.fetchImpl ?? fetch;
+    this.fetchImpl = config.fetchImpl ?? globalThis.fetch.bind(globalThis);
     this.timeoutMs = config.timeoutMs ?? 15000;
   }
 
